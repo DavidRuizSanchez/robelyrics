@@ -145,6 +145,15 @@
 
 .mapa-robe footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--linea); font-family: var(--mono); font-size: 10.5px; letter-spacing: 1px; color: var(--gris); line-height: 1.7; }
 .mapa-robe footer a { color: var(--suave); }
+.mapa-robe details.creditos { margin-top: 16px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.5px; color: var(--gris); line-height: 1.7; }
+.mapa-robe details.creditos summary { letter-spacing: 1px; color: var(--suave); cursor: pointer; list-style: none; }
+.mapa-robe details.creditos summary::-webkit-details-marker { display: none; }
+.mapa-robe details.creditos summary::after { content: " +"; color: var(--rojo); }
+.mapa-robe details.creditos[open] summary::after { content: " −"; }
+.mapa-robe details.creditos ul { list-style: none; padding: 0; margin: 10px 0; display: flex; flex-direction: column; gap: 4px; }
+.mapa-robe details.creditos .cr-t { color: var(--suave); }
+.mapa-robe details.creditos p { margin: 8px 0 0; }
+.mapa-robe details.creditos a { color: var(--suave); overflow-wrap: anywhere; }
 
 @media (max-width: 1023px) {
   .mapa-robe .cuerpo { grid-template-columns: minmax(0, 1fr); gap: 28px; }

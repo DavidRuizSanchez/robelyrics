@@ -13,7 +13,11 @@ import { select } from "d3-selection";
 import { zoom as d3zoom, zoomIdentity, zoomTransform, type ZoomTransform } from "d3-zoom";
 import "d3-transition";
 
-export type Figura = { id: string; s: string; m: string; p: string; c?: string };
+export type Figura = { id: string; s: string; m: string; p: string };
+// Crédito de la foto de la que parte una ilustración: t = qué es, g = commons | cc0 | prensa,
+// a = autor (vacío si la página no lo da), md = medio, l/lu = licencia y su URL, u = página de la
+// foto, w = «foto» o «imagen», x = nota (el autor del mural).
+export type Credito = { t: string; g: string; a: string; md: string; l: string; lu: string; u: string; w: string; x: string };
 export type Nodo = { id: string; e: number; f: string; t: string; l: string; n: string; i: Figura[]; h: boolean; pts: string[] };
 export type Concierto = { f: string; o: string; a: number | null; d: string; q: string; v: string };
 export type Punto = {
@@ -23,7 +27,7 @@ export type Punto = {
 };
 export type Etapa = { n: number; nombre: string; anios: string; intro: string; hitos: number; lugares: number };
 export type Datos = {
-  etapas: Etapa[]; nodos: Nodo[]; puntos: Punto[]; vive: string[]; n_espana: number; n_america: number;
+  etapas: Etapa[]; nodos: Nodo[]; puntos: Punto[]; vive: string[]; n_espana: number; n_america: number; creditos: Credito[];
   base: { provincias: string[]; canarias: string[]; america: string[]; recuadro_canarias: number[]; recuadro_america: number[] };
 };
 
@@ -497,7 +501,7 @@ export function montar(D: Datos): () => void {
 
   if (!estrecho()) ($("leyenda-caja") as HTMLDetailsElement).open = true;
   $("pie").append(
-    "Ilustraciones propias. Contornos: Natural Earth (dominio público) y provincias de click_that_hood. ",
+    "Ilustraciones de Entre Interiores. Contornos: Natural Earth (dominio público) y provincias de click_that_hood. ",
     "Parte de los conciertos procede de ", el("a", { href: "https://www.setlist.fm/", target: "_blank", rel: "noopener" }, "setlist.fm"), ".");
   pintar();
 

@@ -11,10 +11,50 @@
 // estudios (`lib/estudios.ts`), así que no sale en /estudios, ni en el sitemap, ni en la newsletter.
 
 import { useEffect, useState } from "react";
-import { montar, type Datos } from "./montar";
+import { montar, type Credito, type Datos } from "./montar";
 import "./mapa-robe.css";
 
 const pad = (n: number) => String(n).padStart(2, "0");
+
+const enlace = (href: string, texto: string) => (
+  <a href={href} target="_blank" rel="noopener">{texto}</a>
+);
+
+// Créditos de las fotos de las que parten las ilustraciones, todos juntos al final (David,
+// 24-11-2026): Commons con su licencia, prensa con autor y medio. Salen de CREDITOS.csv.
+function Creditos({ creditos }: { creditos: Credito[] }) {
+  const hayBySa = creditos.some((c) => c.l.startsWith("CC BY-SA"));
+  return (
+    <details className="creditos">
+      <summary>CRÉDITOS DE LAS IMÁGENES</summary>
+      <ul>
+        {creditos.map((c, i) => {
+          const de = c.a ? <>a partir de una {c.w} de {c.a}</> : <>a partir de una {c.w} publicada en</>;
+          let origen;
+          // «una foto de Hoy (Hoy)» o «de la Diputación de Cáceres (Diputación de Cáceres)» sobra
+          const autorEsMedio = c.a.toLowerCase().includes(c.md.toLowerCase());
+          if (c.g === "prensa") origen = !c.a ? <> {enlace(c.u, c.md)}</> : autorEsMedio ? <> ({enlace(c.u, "ver la foto")})</> : <> ({enlace(c.u, c.md)})</>;
+          else if (c.g === "cc0") origen = <> ({enlace(c.u, "Wikimedia Commons")}, dominio público)</>;
+          else origen = <> ({enlace(c.u, "Wikimedia Commons")}, {enlace(c.lu, c.l)})</>;
+          return (
+            <li key={i}>
+              <span className="cr-t">{c.t}</span>: {de}
+              {origen}
+              {c.x ? <>; {c.x}</> : null}.
+            </li>
+          );
+        })}
+      </ul>
+      {hayBySa ? (
+        <p>
+          Las ilustraciones hechas a partir de una foto con licencia CC BY-SA se publican con licencia{" "}
+          {enlace("https://creativecommons.org/licenses/by-sa/4.0/deed.es", "CC BY-SA 4.0")}.
+        </p>
+      ) : null}
+      <p>Las portadas de los discos son de sus autores y sus discográficas. El resto de ilustraciones no parten de ninguna foto.</p>
+    </details>
+  );
+}
 
 export default function MapaRobe({ datos }: { datos: Datos }) {
   const [montado, setMontado] = useState(false);
@@ -102,6 +142,7 @@ export default function MapaRobe({ datos }: { datos: Datos }) {
           </div>
         </div>
         <footer id="pie" />
+        <Creditos creditos={datos.creditos} />
       </div>
       <div className="velo" id="velo" hidden />
       <button type="button" className="volver" id="volver" hidden />

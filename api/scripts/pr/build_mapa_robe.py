@@ -14,7 +14,8 @@ ilustraciones en bruto) y escribe en `web/`:
 
 Lo que viaja además del texto, para no tener que rehacer nada al lanzar:
 - `v` en cada concierto: el nivel de evidencia (A/B/C) del dataset de conciertos.
-- `c` en cada imagen: la licencia o el crédito de su referencia, si consta.
+- `creditos`: autor, medio y licencia de la foto de la que parte cada ilustración
+  (`CREDITOS.csv`); la página los enseña juntos al final.
 De setlist.fm solo llega el recuento de setlists por ciudad, nunca sus filas.
 
 Hasta el lanzamiento la página NO está en el registro de estudios (`web/lib/estudios.ts`
@@ -64,8 +65,9 @@ def main() -> int:
     pies = json.loads((H / "ilustraciones_web.json").read_text())
     base = json.loads((H / "mapa" / "mapa_base.json").read_text())
     puntos = json.loads((H / "mapa" / "puntos_web.json").read_text())
-    creditos = {r["id"]: r["licencia_referencia"] for r in csv.DictReader(open(H / "prueba_ilustraciones" / "ILUSTRACIONES.csv"))
-                if r.get("licencia_referencia")}
+    # Créditos de las ilustraciones hechas a partir de una foto (CREDITOS.csv, con su evidencia):
+    # Commons con su licencia y prensa con autor y medio (criterio de David, 24-11-2026).
+    creditos = {r["id"]: r for r in csv.DictReader(open(H / "CREDITOS.csv"))}
 
     (IMG / "min").mkdir(parents=True, exist_ok=True)
     usadas: set[str] = set()
@@ -77,7 +79,7 @@ def main() -> int:
         for ilu in ilus:
             s, m = imagen(ilu)
             usadas.add(ilu)
-            figuras.append({"id": ilu, "s": s, "m": m, "p": pies[ilu], **({"c": creditos[ilu]} if ilu in creditos else {})})
+            figuras.append({"id": ilu, "s": s, "m": m, "p": pies[ilu]})
         nodos.append({"id": n["id"], "e": n["etapa"], "f": n["fecha"], "t": n["titulo"], "l": n.get("lugar", ""),
                       "n": n.get("nota", ""), "i": figuras, "h": bool(n.get("homenaje")),
                       "pts": [p["id"] for p in puntos if n["id"] in p["nodos"]]})
@@ -94,7 +96,23 @@ def main() -> int:
     etapas = [{"n": e["n"], "nombre": e["nombre"], "anios": e["anios"], "intro": e["intro"],
                "hitos": sum(1 for x in nodos if x["e"] == e["n"]),
                "lugares": sum(1 for p in puntos if e["n"] in p["etapas"])} for e in web["etapas"]]
-    datos = {"etapas": etapas, "nodos": nodos, "puntos": puntos, "base": base, "vive": VIVE,
+    # Un crédito por imagen, en el orden en que salen los hitos. Lo que no está en CREDITOS.csv es
+    # una portada (de sus autores) o un objeto dibujado sin foto: si no, el build se para.
+    lista_creditos, vistos = [], set()
+    for n in nodos:
+        for f in n["i"]:
+            if f["id"] in vistos:
+                continue
+            vistos.add(f["id"])
+            r = creditos.get(f["id"])
+            if r is None:
+                if not (f["id"].startswith("disco_") or f["id"].startswith("obj_")):
+                    raise SystemExit(f"{f['id']}: ilustración sin crédito en CREDITOS.csv")
+                continue
+            lista_creditos.append({"t": f["p"].removeprefix("Ilustración · "), "g": r["grupo"], "a": r["autor"],
+                                   "md": r["medio"], "l": r["licencia"], "lu": r["url_licencia"], "u": r["url_origen"],
+                                   "w": r["palabra"], "x": r["nota"]})
+    datos = {"etapas": etapas, "nodos": nodos, "puntos": puntos, "base": base, "vive": VIVE, "creditos": lista_creditos,
              "n_espana": sum(1 for p in puntos if p["pais"] == "España"),
              "n_america": sum(1 for p in puntos if p["pais"] != "España" and p["n"])}
     SALIDA_JSON.parent.mkdir(parents=True, exist_ok=True)
