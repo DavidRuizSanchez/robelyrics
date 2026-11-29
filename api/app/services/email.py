@@ -291,8 +291,8 @@ def _boton(url: str, texto: str, color: str) -> str:
     return f"""\
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 0;">
   <tr>
-    <td bgcolor="{color}" style="background:{color};border-radius:2px;">
-      <a href="{url}" style="display:inline-block;padding:14px 26px;font-family:Georgia,serif;font-size:17px;line-height:20px;font-weight:bold;color:#ffffff;text-decoration:none;">{texto}</a>
+    <td bgcolor="{color}" style="background:{color};background-image:linear-gradient({color},{color});border-radius:2px;">
+      <div class="gm-s"><div class="gm-d"><a href="{url}" style="display:inline-block;padding:14px 26px;font-family:Georgia,serif;font-size:17px;line-height:20px;font-weight:bold;color:#ffffff;text-decoration:none;">{texto}</a></div></div>
     </td>
   </tr>
 </table>"""
@@ -335,6 +335,8 @@ def render_newsletter_digest_email(
       una columna de 245.
     - Ninguna letra por debajo de 12 px, cuerpo a 17, y el botón es un botón.
     - Preheader oculto con el resumen: es lo que se lee en la bandeja de entrada.
+    - Gmail para iPhone con modo oscuro lo invertía entero (fondo blanco, logo
+      casi invisible, etiquetas rosa pálido). Ver el comentario del <style>.
     """
     posts_html = ""
     posts_text_parts: list[str] = []
@@ -355,10 +357,11 @@ def render_newsletter_digest_email(
         )
         separacion = "0" if i == 0 else "24px"
         posts_html += f"""\
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{_C_TARJETA}" style="background:{_C_TARJETA};border:1px solid {_C_LINEA};margin:{separacion} 0 0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{_C_TARJETA}" style="background:{_C_TARJETA};background-image:linear-gradient({_C_TARJETA},{_C_TARJETA});border:1px solid {_C_LINEA};margin:{separacion} 0 0;">
 {bloque_imagen}
   <tr>
-    <td class="pad" bgcolor="{_C_TARJETA}" style="background:{_C_TARJETA};padding:24px 26px 28px;">
+    <td class="pad" bgcolor="{_C_TARJETA}" style="background:{_C_TARJETA};background-image:linear-gradient({_C_TARJETA},{_C_TARJETA});padding:24px 26px 28px;">
+      <div class="gm-s"><div class="gm-d">
       {_etiqueta(f"{p['kind_label']} · {p['published_at_human']}", _C_ACENTO)}
       <h2 style="margin:0 0 12px;font-family:Georgia,serif;font-size:26px;line-height:32px;font-weight:normal;color:{_C_PAPEL};">
         <a href="{p['url']}" style="color:{_C_PAPEL};text-decoration:none;">{p['title']}</a>
@@ -366,6 +369,7 @@ def render_newsletter_digest_email(
       <p style="margin:0;font-family:Georgia,serif;font-size:17px;line-height:27px;color:{_C_RESUMEN};">
         {p.get('excerpt') or ''}
       </p>
+      </div></div>
       {_boton(p['url'], "Leer la entrada →", _C_GRANATE)}
     </td>
   </tr>
@@ -383,20 +387,22 @@ def render_newsletter_digest_email(
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:{'32px' if posts else '0'} 0 0;">
   <tr>
     <td style="padding:0 0 4px;">
-      {_etiqueta("datos propios", _C_OCRE)}
+      <div class="gm-s"><div class="gm-d">{_etiqueta("datos propios", _C_OCRE)}</div></div>
     </td>
   </tr>
 """
         for e in estudios:
             estudios_html += f"""\
   <tr>
-    <td class="pad" bgcolor="{_C_TARJETA}" style="background:{_C_TARJETA};border:1px solid {_C_LINEA};border-left:3px solid {_C_OCRE};padding:22px 26px 26px;">
+    <td class="pad" bgcolor="{_C_TARJETA}" style="background:{_C_TARJETA};background-image:linear-gradient({_C_TARJETA},{_C_TARJETA});border:1px solid {_C_LINEA};border-left:3px solid {_C_OCRE};padding:22px 26px 26px;">
+      <div class="gm-s"><div class="gm-d">
       <h2 style="margin:0 0 12px;font-family:Georgia,serif;font-size:24px;line-height:30px;font-weight:normal;color:{_C_PAPEL};">
         <a href="{e['url']}" style="color:{_C_PAPEL};text-decoration:none;">{e['title']}</a>
       </h2>
       <p style="margin:0;font-family:Georgia,serif;font-size:17px;line-height:27px;color:{_C_RESUMEN};">
         {e.get('excerpt') or ''}
       </p>
+      </div></div>
       {_boton(e['url'], "Ver el estudio →", "#7d6320")}
     </td>
   </tr>
@@ -415,14 +421,15 @@ def render_newsletter_digest_email(
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:{'32px' if (posts or estudios) else '0'} 0 0;">
   <tr>
     <td style="padding:0 0 4px;">
-      {_etiqueta("entre interiores en los medios", _C_SECUNDARIO)}
+      <div class="gm-s"><div class="gm-d">{_etiqueta("entre interiores en los medios", _C_SECUNDARIO)}</div></div>
     </td>
   </tr>
 """
         for m in medios:
             medios_html += f"""\
   <tr>
-    <td class="pad" bgcolor="{_C_TARJETA}" style="background:{_C_TARJETA};border:1px solid {_C_LINEA};padding:18px 22px 20px;">
+    <td class="pad" bgcolor="{_C_TARJETA}" style="background:{_C_TARJETA};background-image:linear-gradient({_C_TARJETA},{_C_TARJETA});border:1px solid {_C_LINEA};padding:18px 22px 20px;">
+      <div class="gm-s"><div class="gm-d">
       {_etiqueta(f"{m['formato']} · {m['medio']}", _C_ACENTO)}
       <h3 style="margin:0 0 8px;font-family:Georgia,serif;font-size:21px;line-height:27px;font-weight:normal;color:{_C_PAPEL};">
         <a href="{m['url']}" style="color:{_C_PAPEL};text-decoration:none;">{m['titulo']}</a>
@@ -431,6 +438,7 @@ def render_newsletter_digest_email(
         {m['nota']}
       </p>
       <a href="{m['url']}" style="font-family:Georgia,serif;font-size:16px;line-height:24px;font-weight:bold;color:{_C_ACENTO};text-decoration:underline;">Leer en {m['medio']}&nbsp;↗</a>
+      </div></div>
     </td>
   </tr>
   <tr><td style="height:12px;line-height:12px;font-size:0;">&nbsp;</td></tr>
@@ -478,14 +486,21 @@ def render_newsletter_digest_email(
     .marco {{ padding:20px 12px 28px !important; }}
     .pad {{ padding:20px 18px 24px !important; }}
   }}
+  /* Gmail para iPhone con modo oscuro invierte los colores de un correo oscuro:
+     el fondo negro pasa a blanco y el texto claro a oscuro. Los fondos van
+     también como background-image, que no invierte, y estas dos capas, que solo
+     casan dentro de Gmail (pone un <u> delante del body), deshacen la inversión
+     del texto. Las fotos van fuera, para que no se alteren. */
+  u + .body .gm-s {{ background:#000; mix-blend-mode:screen; }}
+  u + .body .gm-d {{ background:#000; mix-blend-mode:difference; }}
 </style>
 </head>
-<body style="margin:0;padding:0;background:{_C_FONDO};">
+<body class="body" style="margin:0;padding:0;background:{_C_FONDO};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:{_C_FONDO};font-size:1px;line-height:1px;">{preheader}{relleno}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{_C_FONDO}" style="background:{_C_FONDO};">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{_C_FONDO}" style="background:{_C_FONDO};background-image:linear-gradient({_C_FONDO},{_C_FONDO});">
   <tr>
-    <td align="center" class="marco" bgcolor="{_C_FONDO}" style="background:{_C_FONDO};padding:32px 16px 40px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{_C_FONDO}" style="max-width:580px;background:{_C_FONDO};">
+    <td align="center" class="marco" bgcolor="{_C_FONDO}" style="background:{_C_FONDO};background-image:linear-gradient({_C_FONDO},{_C_FONDO});padding:32px 16px 40px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{_C_FONDO}" style="max-width:580px;background:{_C_FONDO};background-image:linear-gradient({_C_FONDO},{_C_FONDO});">
         <tr>
           <td align="center" style="padding:0 0 24px;">
             <a href="{base}" style="text-decoration:none;display:inline-block;">
@@ -497,6 +512,7 @@ def render_newsletter_digest_email(
         </tr>
         <tr>
           <td style="padding:0 2px 22px;">
+            <div class="gm-s"><div class="gm-d">
             {_etiqueta("entre interiores · de manera urgente", _C_ACENTO)}
             <h1 style="margin:0 0 8px;font-family:Georgia,serif;font-size:30px;line-height:36px;font-weight:normal;color:{_C_PAPEL};">
               {titular}
@@ -505,6 +521,7 @@ def render_newsletter_digest_email(
               Lo último que se ha publicado sobre Robe y Extremoduro en
               Entre Interiores. Tómatelo con calma.
             </p>
+            </div></div>
           </td>
         </tr>
         <tr>
@@ -516,6 +533,7 @@ def render_newsletter_digest_email(
         </tr>
         <tr>
           <td style="padding:28px 2px 0;">
+            <div class="gm-s"><div class="gm-d">
             <p style="margin:0;padding:18px 0 0;border-top:1px solid {_C_LINEA};font-family:Georgia,serif;font-size:13px;line-height:21px;color:{_C_PIE};">
               Recibes este correo porque te suscribiste en
               <a href="{site_url}" style="color:{_C_SECUNDARIO};">entreinteriores.com</a>.
@@ -523,6 +541,7 @@ def render_newsletter_digest_email(
               <a href="{unsubscribe_url}" style="color:{_C_ACENTO};">date de baja aquí</a>,
               sin preguntas.
             </p>
+            </div></div>
           </td>
         </tr>
       </table>
