@@ -361,7 +361,8 @@ export default function RepertorioEnDirecto() {
         <p className={s.eyebrow}>Estudio del repertorio en directo · Entre Interiores</p>
         <h1>Las 11 canciones de Extremoduro que nunca has escuchado en directo</h1>
         <p className={`${s.lede} ${s.col}`}>
-          Extremoduro y Robe dejaron <strong>591 conciertos</strong> documentados entre 1987 y
+          <Link href="/discografia/extremoduro">Extremoduro</Link> y Robe dejaron{" "}
+          <strong>591 conciertos</strong> documentados entre 1987 y
           2024. Cruzando ese repertorio con las 132 composiciones del catálogo aparecen once
           canciones de las que <strong>no existe un solo registro</strong>: ni en los setlists, ni
           en las grabaciones que circulan, ni en los años que lleva la gente reconstruyendo esta
@@ -438,7 +439,7 @@ export default function RepertorioEnDirecto() {
           lo rellenan personas, y lo que nadie apuntó no existe en él. Lo que sí se puede afirmar
           es que dos búsquedas independientes llegaron casi a la misma lista: la nuestra, cruzando
           591 setlists con el catálogo, y la de{" "}
-          <a href="https://www.youtube.com/watch?v=fbAKGSeQGy4">Juancares</a>, que lleva años
+          <a href="https://www.youtube.com/watch?v=fbAKGSeQGy4">Juancaraes</a>, que lleva años
           reconstruyendo la historia en directo de la banda y nombró{" "}
           <strong>diez de estas once</strong> en dos programas de su consultorio sin conocer este
           estudio. La única que no aparece en sus listas es «Manué IV».
@@ -459,7 +460,7 @@ export default function RepertorioEnDirecto() {
           «Tomás» en una prueba en la sala Neptuno de Granada antes de publicar <em>Agila</em>, y
           «Te juzgarán sólo por tus errores» en la presentación de <em>Pedrá</em> en Madrid, 1995)
           aparecen en setlist.fm con exactamente un toque cada una. Las fechas las cuenta
-          Juancares; el recuento sale del archivo. Dos fuentes que no se hablan, coincidiendo en
+          Juancaraes; el recuento sale del archivo. Dos fuentes que no se hablan, coincidiendo en
           actuaciones únicas de hace treinta años.
         </p>
         <p className={`${s.col} ${s.dim}`}>
@@ -916,7 +917,7 @@ export default function RepertorioEnDirecto() {
             <a href="https://musicbrainz.org/">MusicBrainz</a>.
           </li>
           <li>
-            <strong>Contraste de lo que nunca se tocó:</strong> el consultorio de Juancares,{" "}
+            <strong>Contraste de lo que nunca se tocó:</strong> el consultorio de Juancaraes,{" "}
             <a href="https://www.youtube.com/watch?v=fbAKGSeQGy4">capítulo 1x04</a> y{" "}
             <a href="https://www.youtube.com/watch?v=ReX6OLBnT90">capítulo 1x05</a>. Es trabajo de
             un tercero y se cita como tal: aquí sirve para corroborar una ausencia, no como dato
