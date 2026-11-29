@@ -4,12 +4,13 @@ import Link from "next/link";
 import PublicFooter from "@/components/PublicFooter";
 import PublicHeader from "@/components/PublicHeader";
 import { ApiError, apiFetch } from "@/lib/api";
-import { DESTACADOS, type Destacado } from "@/lib/enlaces";
+import { DESTACADOS, EXTERNOS, type Destacado } from "@/lib/enlaces";
 import { estudioPorSlug } from "@/lib/estudios";
 import type { PublicPostDetail } from "@/lib/types";
 
 // La página del enlace de la bio de Instagram: lo que se promociona ahora mismo
-// (`lib/enlaces.ts`) y, debajo, la puerta al resto de la web.
+// (`lib/enlaces.ts`), debajo la puerta al resto de la web y, al final, lo que
+// han publicado otros medios.
 // Va fuera del sitemap y con noindex: es un índice de paso, no contenido.
 
 const SITE_URL =
@@ -153,6 +154,37 @@ export default async function EnlacesPage() {
             ))}
           </ul>
         </nav>
+
+        {EXTERNOS.length > 0 && (
+          <section aria-label="En otros medios" className="mt-12 pt-8 border-t border-divider">
+            <p className="font-mono text-[10px] tracking-[3px] uppercase text-ink-dim mb-4">
+              en otros medios
+            </p>
+            <ul className="space-y-3">
+              {EXTERNOS.map((x) => (
+                <li key={x.url}>
+                  <a
+                    href={x.url}
+                    target="_blank"
+                    rel="noopener"
+                    data-cursor="hover"
+                    className="group block border border-divider hover:border-accent px-5 py-4 transition-colors"
+                  >
+                    <span className="block font-mono text-[10px] tracking-[2px] uppercase text-accent mb-1">
+                      {x.formato} · {x.medio} ↗
+                    </span>
+                    <span className="block font-serif text-xl text-ink group-hover:text-accent transition-colors leading-tight">
+                      {x.titulo}
+                    </span>
+                    <span className="block mt-1 font-serif italic text-[15px] text-ink-dim leading-snug">
+                      {x.nota}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </main>
       <PublicFooter />
     </>
