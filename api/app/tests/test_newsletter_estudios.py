@@ -76,7 +76,7 @@ def _estudio_dict():
 def test_el_html_y_el_texto_llevan_el_estudio():
     html, text = _render([], [_estudio_dict()])
     assert "/estudios/uno" in html
-    assert "ver el estudio" in html
+    assert "Ver el estudio" in html
     assert "datos propios" in html
     # El texto plano también: hay clientes que solo leen esa parte.
     assert "/estudios/uno" in text

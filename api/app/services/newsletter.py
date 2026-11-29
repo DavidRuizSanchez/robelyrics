@@ -64,6 +64,8 @@ def _post_to_dict(p: Post, base_url: str) -> dict:
         "url": f"{base_url}/blog/{p.slug}",
         "kind_label": KIND_LABEL.get(p.kind, p.kind),
         "published_at_human": _format_date_es(p.published_at) if p.published_at else "",
+        "image": p.hero_image_url,
+        "image_alt": p.hero_image_alt,
     }
 
 
