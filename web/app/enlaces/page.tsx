@@ -38,15 +38,24 @@ type Tarjeta = {
   resumen: string | null;
   imagen: string | null;
   imagenAlt: string;
+  // Lo externo abre en otra pestaña y su llamada nombra el medio.
+  externo: boolean;
+  accion: string;
 };
 
 async function tarjeta(d: Destacado): Promise<Tarjeta | null> {
+  if (d.tipo === "externo") {
+    return {
+      href: d.url, etiqueta: d.etiqueta, titulo: d.titulo, resumen: d.resumen,
+      imagen: null, imagenAlt: "", externo: true, accion: `Leer en ${d.medio} ↗`,
+    };
+  }
   if (d.tipo === "estudio") {
     const e = estudioPorSlug(d.slug);
     if (!e) return null;
     return {
       href: `/estudios/${e.slug}`, etiqueta: "Estudio", titulo: e.titulo,
-      resumen: e.resumen, imagen: null, imagenAlt: "",
+      resumen: e.resumen, imagen: null, imagenAlt: "", externo: false, accion: "Leer →",
     };
   }
   try {
@@ -56,7 +65,7 @@ async function tarjeta(d: Destacado): Promise<Tarjeta | null> {
     return {
       href: `/blog/${p.slug}`, etiqueta: p.kind === "news" ? "Noticia" : "En el blog",
       titulo: p.title, resumen: p.excerpt, imagen: p.hero_image_url,
-      imagenAlt: p.hero_image_alt || p.title,
+      imagenAlt: p.hero_image_alt || p.title, externo: false, accion: "Leer →",
     };
   } catch (e) {
     // Un post despublicado deja de promocionarse solo; cualquier otro fallo se
@@ -94,6 +103,7 @@ export default async function EnlacesPage() {
                 href={t.href}
                 data-cursor="hover"
                 className="group block border border-divider hover:border-accent transition-colors"
+                {...(t.externo ? { target: "_blank", rel: "noopener" } : {})}
               >
                 {t.imagen && (
                   // Entera y con sus proporciones: un cartel recortado pierde
@@ -122,7 +132,7 @@ export default async function EnlacesPage() {
                     </p>
                   )}
                   <p className="mt-4 font-mono text-[11px] tracking-[2px] uppercase text-accent">
-                    Leer →
+                    {t.accion}
                   </p>
                 </div>
               </Link>
