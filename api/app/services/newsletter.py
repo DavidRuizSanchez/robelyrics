@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from app.db.models import Post, Subscriber
+from app.services import en_los_medios
 from app.services.estudios import Estudio, pendientes_desde
 from app.services.email import (
     EmailError,
@@ -78,6 +79,13 @@ def _estudio_to_dict(e: Estudio, base_url: str) -> dict:
     }
 
 
+def _pieza_to_dict(m: en_los_medios.PiezaEnMedios) -> dict:
+    return {
+        "url": m.url, "medio": m.medio, "formato": m.formato,
+        "titulo": m.titulo, "nota": m.nota, "publicada": m.publicada,
+    }
+
+
 def posts_pending_for_subscriber(db: Session, sub: Subscriber) -> list[Post]:
     """Devuelve los posts publicados que el subscriber aún no ha recibido."""
     q = (
@@ -101,15 +109,19 @@ def dispatch_to_subscriber(db: Session, sub: Subscriber) -> bool:
     # de que hubiera posts, así que un estudio publicado en una semana sin
     # entradas no se anunciaba a nadie.
     estudios = pendientes_desde(sub.last_sent_at)
-    if not pending and not estudios:
+    # Lo que ha salido en prensa también es novedad por sí solo, con el mismo
+    # criterio: cada pieza llega una vez a cada suscriptor.
+    medios = en_los_medios.pendientes_desde(sub.last_sent_at)
+    if not pending and not estudios and not medios:
         return False
 
     base_url = _site_url()
     post_dicts = [_post_to_dict(p, base_url) for p in pending]
     estudio_dicts = [_estudio_to_dict(e, base_url) for e in estudios]
+    medio_dicts = [_pieza_to_dict(m) for m in medios]
     unsubscribe_url = f"{base_url}/newsletter/baja?token={sub.unsubscribe_token}"
     html, text = render_newsletter_digest_email(
-        post_dicts, unsubscribe_url, base_url, estudios=estudio_dicts
+        post_dicts, unsubscribe_url, base_url, estudios=estudio_dicts, medios=medio_dicts
     )
 
     # El asunto nombra lo que de verdad va dentro: un asunto que dice «una entrada
@@ -120,8 +132,10 @@ def dispatch_to_subscriber(db: Session, sub: Subscriber) -> bool:
         subject = f"Un estudio nuevo · {estudio_dicts[0]['title']}"
     elif estudio_dicts:
         subject = f"Un estudio nuevo · {estudio_dicts[0]['title']}"
-    else:
+    elif post_dicts:
         subject = f"{len(post_dicts)} entradas nuevas en Entre Interiores"
+    else:
+        subject = f"Entre Interiores en los medios · {medio_dicts[0]['medio']}"
 
     try:
         send_email(to=sub.email, subject=subject, html=html, text=text)

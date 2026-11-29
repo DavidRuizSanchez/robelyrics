@@ -311,11 +311,15 @@ def render_newsletter_digest_email(
     unsubscribe_url: str,
     site_url: str,
     estudios: list[dict] | None = None,
+    medios: list[dict] | None = None,
 ) -> tuple[str, str]:
     """Digest de novedades. Recibe lista de posts con
     {title, excerpt, url, kind_label, published_at_human, image?, image_alt?} y,
-    opcionalmente, una lista de estudios con {title, excerpt, url,
-    published_at_human}.
+    opcionalmente, estudios con {title, excerpt, url, published_at_human} y
+    piezas de prensa con {url, medio, formato, titulo, nota, publicada}.
+
+    La prensa va en su bloque, «entre interiores en los medios», al final: es lo
+    que han contado otros, no lo que hemos publicado nosotros.
 
     Los estudios van en bloque APARTE y DESPUÉS de los posts, no mezclados: una
     entrada del diario se lee en cinco minutos y un estudio es otra cosa. Y van
@@ -354,7 +358,7 @@ def render_newsletter_digest_email(
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{_C_TARJETA}" style="background:{_C_TARJETA};border:1px solid {_C_LINEA};margin:{separacion} 0 0;">
 {bloque_imagen}
   <tr>
-    <td class="pad" style="padding:24px 26px 28px;">
+    <td class="pad" bgcolor="{_C_TARJETA}" style="background:{_C_TARJETA};padding:24px 26px 28px;">
       {_etiqueta(f"{p['kind_label']} · {p['published_at_human']}", _C_ACENTO)}
       <h2 style="margin:0 0 12px;font-family:Georgia,serif;font-size:26px;line-height:32px;font-weight:normal;color:{_C_PAPEL};">
         <a href="{p['url']}" style="color:{_C_PAPEL};text-decoration:none;">{p['title']}</a>
@@ -403,6 +407,39 @@ def render_newsletter_digest_email(
             )
         estudios_html += "</table>\n"
 
+    medios = medios or []
+    medios_html = ""
+    medios_text_parts: list[str] = []
+    if medios:
+        medios_html = f"""\
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:{'32px' if (posts or estudios) else '0'} 0 0;">
+  <tr>
+    <td style="padding:0 0 4px;">
+      {_etiqueta("entre interiores en los medios", _C_SECUNDARIO)}
+    </td>
+  </tr>
+"""
+        for m in medios:
+            medios_html += f"""\
+  <tr>
+    <td class="pad" bgcolor="{_C_TARJETA}" style="background:{_C_TARJETA};border:1px solid {_C_LINEA};padding:18px 22px 20px;">
+      {_etiqueta(f"{m['formato']} · {m['medio']}", _C_ACENTO)}
+      <h3 style="margin:0 0 8px;font-family:Georgia,serif;font-size:21px;line-height:27px;font-weight:normal;color:{_C_PAPEL};">
+        <a href="{m['url']}" style="color:{_C_PAPEL};text-decoration:none;">{m['titulo']}</a>
+      </h3>
+      <p style="margin:0 0 12px;font-family:Georgia,serif;font-size:16px;line-height:25px;color:{_C_RESUMEN};">
+        {m['nota']}
+      </p>
+      <a href="{m['url']}" style="font-family:Georgia,serif;font-size:16px;line-height:24px;font-weight:bold;color:{_C_ACENTO};text-decoration:underline;">Leer en {m['medio']}&nbsp;↗</a>
+    </td>
+  </tr>
+  <tr><td style="height:12px;line-height:12px;font-size:0;">&nbsp;</td></tr>
+"""
+            medios_text_parts.append(
+                f"· {m['formato']} en {m['medio']}: {m['titulo']}\n  {m['nota']}\n  {m['url']}\n"
+            )
+        medios_html += "</table>\n"
+
     # El asunto y el titular los pone quien llama; aquí solo se nombra lo que hay.
     if posts and estudios:
         intro = (
@@ -411,6 +448,8 @@ def render_newsletter_digest_email(
         )
     elif estudios:
         intro = "Un estudio nuevo" if len(estudios) == 1 else f"{len(estudios)} estudios nuevos"
+    elif not posts and medios:
+        intro = ""
     else:
         intro = (
             "Una nueva entrada" if len(posts) == 1
@@ -420,7 +459,8 @@ def render_newsletter_digest_email(
     # Lo que enseña la bandeja de entrada antes de abrir: el resumen de lo
     # primero, no «entre interiores · de manera urgente».
     primero = (posts or estudios or [{}])[0]
-    preheader = (primero.get("excerpt") or intro).strip()
+    titular = f"{intro} en el diario" if intro else "Entre Interiores en los medios"
+    preheader = (primero.get("excerpt") or (medios[0]["nota"] if medios else "") or titular).strip()
     relleno = "&#847;&zwnj;&nbsp;" * 40  # que el cliente no rellene con el cuerpo
 
     base = site_url.rstrip("/")
@@ -432,7 +472,7 @@ def render_newsletter_digest_email(
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="supported-color-schemes" content="dark">
-<title>{intro} · Entre Interiores</title>
+<title>{titular} · Entre Interiores</title>
 <style>
   @media only screen and (max-width:620px) {{
     .marco {{ padding:20px 12px 28px !important; }}
@@ -444,8 +484,8 @@ def render_newsletter_digest_email(
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:{_C_FONDO};font-size:1px;line-height:1px;">{preheader}{relleno}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{_C_FONDO}" style="background:{_C_FONDO};">
   <tr>
-    <td align="center" class="marco" style="padding:32px 16px 40px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px;">
+    <td align="center" class="marco" bgcolor="{_C_FONDO}" style="background:{_C_FONDO};padding:32px 16px 40px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{_C_FONDO}" style="max-width:580px;background:{_C_FONDO};">
         <tr>
           <td align="center" style="padding:0 0 24px;">
             <a href="{base}" style="text-decoration:none;display:inline-block;">
@@ -459,7 +499,7 @@ def render_newsletter_digest_email(
           <td style="padding:0 2px 22px;">
             {_etiqueta("entre interiores · de manera urgente", _C_ACENTO)}
             <h1 style="margin:0 0 8px;font-family:Georgia,serif;font-size:30px;line-height:36px;font-weight:normal;color:{_C_PAPEL};">
-              {intro} en el diario
+              {titular}
             </h1>
             <p style="margin:0;font-family:Georgia,serif;font-style:italic;font-size:17px;line-height:26px;color:{_C_SECUNDARIO};">
               Lo último que se ha publicado sobre Robe y Extremoduro en
@@ -471,6 +511,7 @@ def render_newsletter_digest_email(
           <td>
             {posts_html}
             {estudios_html}
+            {medios_html}
           </td>
         </tr>
         <tr>
@@ -491,11 +532,15 @@ def render_newsletter_digest_email(
 </body>
 </html>"""
     text = (
-        f"{intro} en Entre Interiores · De manera urgente.\n\n"
+        f"{titular} · Entre Interiores · De manera urgente.\n\n"
         + "\n".join(posts_text_parts)
         + (
             "\nDATOS PROPIOS\n\n" + "\n".join(estudios_text_parts)
             if estudios_text_parts else ""
+        )
+        + (
+            "\nENTRE INTERIORES EN LOS MEDIOS\n\n" + "\n".join(medios_text_parts)
+            if medios_text_parts else ""
         )
         + f"\n--\nDarse de baja: {unsubscribe_url}\n"
         + f"Web: {site_url}\n"
