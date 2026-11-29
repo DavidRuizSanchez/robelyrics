@@ -4,12 +4,13 @@ import Link from "next/link";
 import PublicFooter from "@/components/PublicFooter";
 import PublicHeader from "@/components/PublicHeader";
 import { ApiError, apiFetch } from "@/lib/api";
-import { DESTACADOS, type Destacado } from "@/lib/enlaces";
+import { DESTACADOS, EXTERNOS, type Destacado } from "@/lib/enlaces";
 import { estudioPorSlug } from "@/lib/estudios";
 import type { PublicPostDetail } from "@/lib/types";
 
 // La página del enlace de la bio de Instagram: lo que se promociona ahora mismo
-// (`lib/enlaces.ts`) y, debajo, la puerta al resto de la web.
+// (`lib/enlaces.ts`), debajo la puerta al resto de la web y, al final, lo que
+// han publicado otros medios.
 // Va fuera del sitemap y con noindex: es un índice de paso, no contenido.
 
 const SITE_URL =
@@ -38,24 +39,15 @@ type Tarjeta = {
   resumen: string | null;
   imagen: string | null;
   imagenAlt: string;
-  // Lo externo abre en otra pestaña y su llamada nombra el medio.
-  externo: boolean;
-  accion: string;
 };
 
 async function tarjeta(d: Destacado): Promise<Tarjeta | null> {
-  if (d.tipo === "externo") {
-    return {
-      href: d.url, etiqueta: d.etiqueta, titulo: d.titulo, resumen: d.resumen,
-      imagen: null, imagenAlt: "", externo: true, accion: `Leer en ${d.medio} ↗`,
-    };
-  }
   if (d.tipo === "estudio") {
     const e = estudioPorSlug(d.slug);
     if (!e) return null;
     return {
       href: `/estudios/${e.slug}`, etiqueta: "Estudio", titulo: e.titulo,
-      resumen: e.resumen, imagen: null, imagenAlt: "", externo: false, accion: "Leer →",
+      resumen: e.resumen, imagen: null, imagenAlt: "",
     };
   }
   try {
@@ -65,7 +57,7 @@ async function tarjeta(d: Destacado): Promise<Tarjeta | null> {
     return {
       href: `/blog/${p.slug}`, etiqueta: p.kind === "news" ? "Noticia" : "En el blog",
       titulo: p.title, resumen: p.excerpt, imagen: p.hero_image_url,
-      imagenAlt: p.hero_image_alt || p.title, externo: false, accion: "Leer →",
+      imagenAlt: p.hero_image_alt || p.title,
     };
   } catch (e) {
     // Un post despublicado deja de promocionarse solo; cualquier otro fallo se
@@ -103,7 +95,6 @@ export default async function EnlacesPage() {
                 href={t.href}
                 data-cursor="hover"
                 className="group block border border-divider hover:border-accent transition-colors"
-                {...(t.externo ? { target: "_blank", rel: "noopener" } : {})}
               >
                 {t.imagen && (
                   // Entera y con sus proporciones: un cartel recortado pierde
@@ -132,7 +123,7 @@ export default async function EnlacesPage() {
                     </p>
                   )}
                   <p className="mt-4 font-mono text-[11px] tracking-[2px] uppercase text-accent">
-                    {t.accion}
+                    Leer →
                   </p>
                 </div>
               </Link>
@@ -163,6 +154,37 @@ export default async function EnlacesPage() {
             ))}
           </ul>
         </nav>
+
+        {EXTERNOS.length > 0 && (
+          <section aria-label="En otros medios" className="mt-12 pt-8 border-t border-divider">
+            <p className="font-mono text-[10px] tracking-[3px] uppercase text-ink-dim mb-4">
+              en otros medios
+            </p>
+            <ul className="space-y-3">
+              {EXTERNOS.map((x) => (
+                <li key={x.url}>
+                  <a
+                    href={x.url}
+                    target="_blank"
+                    rel="noopener"
+                    data-cursor="hover"
+                    className="group block border border-divider hover:border-accent px-5 py-4 transition-colors"
+                  >
+                    <span className="block font-mono text-[10px] tracking-[2px] uppercase text-accent mb-1">
+                      {x.formato} · {x.medio} ↗
+                    </span>
+                    <span className="block font-serif text-xl text-ink group-hover:text-accent transition-colors leading-tight">
+                      {x.titulo}
+                    </span>
+                    <span className="block mt-1 font-serif italic text-[15px] text-ink-dim leading-snug">
+                      {x.nota}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </main>
       <PublicFooter />
     </>
