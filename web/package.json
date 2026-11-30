@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@next/third-parties": "15.5.24",
+    "@next/third-parties": "16.4.6",
     "d3-selection": "3.0.0",
     "d3-transition": "3.0.1",
     "d3-zoom": "3.0.0",
