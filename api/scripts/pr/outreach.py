@@ -347,7 +347,11 @@ def cmd_reply(args) -> int:
         sys.exit(f"no se entiende la dirección del remitente: «{original.get('From')}»")
     para = email.utils.formataddr((nombre_para, email_para)) if nombre_para else email_para
     # Un asunto largo llega plegado en varias líneas: se deja en una.
-    asunto = " ".join(_decodificar(original.get("Subject")).split()) or f["Asunto"]
+    asunto = " ".join(_decodificar(original.get("Subject")).split())
+    # Un «Re:» sin nada detrás (quien contestó borró el asunto) no dice de qué va el hilo:
+    # se recupera el asunto con el que se abrió.
+    if asunto.lower().rstrip(": ") in ("", "re", "rv", "fw", "fwd"):
+        asunto = " ".join(f["Asunto"].split())
     if not asunto.lower().startswith("re:"):
         asunto = f"Re: {asunto}"
     message_id = (original.get("Message-ID") or "").strip()
@@ -387,6 +391,9 @@ def cmd_reply(args) -> int:
     huella = hashlib.sha256(
         f"{para}|{asunto}|{texto}|{[a.name for a in adjuntos]}".encode()
     ).hexdigest()[:16]
+    if args.at:
+        # Como en `send`: Resend lo guarda y lo manda a esa hora; hasta entonces se cancela en su panel.
+        payload["scheduled_at"] = args.at
     cuerpo = _resend(payload, f"reply-{f['ID']}-{huella}")
 
     nota = f"contestado {date.today().isoformat()}"
@@ -530,6 +537,7 @@ def main() -> int:
     c.add_argument("id")
     c.add_argument("--texto", required=True, help="fichero con el cuerpo, en texto plano")
     c.add_argument("--adjunto", action="append", help="repetible")
+    c.add_argument("--at", help="programarlo en Resend, ISO 8601 con zona: 2026-12-01T09:00:00+01:00")
     c.add_argument("--yes", action="store_true")
     c.set_defaults(fn=cmd_reply)
     sub.add_parser("followups").set_defaults(fn=cmd_followups)
