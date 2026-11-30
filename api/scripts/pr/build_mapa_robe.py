@@ -18,8 +18,8 @@ Lo que viaja además del texto, para no tener que rehacer nada al lanzar:
   (`CREDITOS.csv`); la página los enseña juntos al final.
 De setlist.fm solo llega el recuento de setlists por ciudad, nunca sus filas.
 
-Hasta el lanzamiento la página NO está en el registro de estudios (`web/lib/estudios.ts`
-y `api/app/services/estudios.py`): solo se ve en la vista previa del admin.
+La página está en el registro de estudios (`web/lib/estudios.ts` y
+`api/app/services/estudios.py`) desde el 1-12-2026 y se sirve en /estudios/mapa-de-robe.
 """
 from __future__ import annotations
 

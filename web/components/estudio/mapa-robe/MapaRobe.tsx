@@ -7,8 +7,8 @@
 // interactivo encima. Al montar, el relato estático se oculta: el interactivo dice lo mismo.
 //
 // Los datos los genera `api/scripts/pr/build_mapa_robe.py`; no se editan a mano.
-// HASTA EL LANZAMIENTO esto solo se ve en la vista previa del admin: no está en el registro de
-// estudios (`lib/estudios.ts`), así que no sale en /estudios, ni en el sitemap, ni en la newsletter.
+// Se sirve en /estudios/mapa-de-robe desde el registro de estudios (`lib/estudios.ts`), lanzado
+// el 1-12-2026. Hasta entonces fue una vista previa privada del admin.
 
 import { useEffect, useState } from "react";
 import { montar, type Credito, type Datos } from "./montar";
