@@ -128,8 +128,7 @@ def _email_report(opps: list[dict]) -> None:
     to = get_settings().admin_email
     if not to or not opps:
         return
-    parts = ["<h2 style='font-family:Georgia,serif'>Oportunidades SEO (GSC, striking distance)</h2>",
-             "<p>Sonda de diagnóstico: consultas donde estas URLs ya aparecen (pos 5-30). "
+    parts = ["<p>Sonda de diagnóstico: consultas donde estas URLs ya aparecen (pos 5-30). "
              "Estar aquí no significa que falte contenido — el circuito que sí lo mide, y que "
              "pide tu visto bueno antes de tocar nada, es "
              "<code>scripts.seo.seo_queue --detect</code>.</p>"]
@@ -139,7 +138,11 @@ def _email_report(opps: list[dict]) -> None:
         for q in o["queries"][:6]:
             parts.append(f"<li>«{q['query']}» — pos {q['position']}, {q['impressions']} imp, {q['clicks']} clic</li>")
         parts.append("</ul>")
-    send_email(to, f"[Entre Interiores] {len(opps)} URLs con oportunidad SEO (GSC)", "\n".join(parts))
+    from app.services.correo_marco import marco
+
+    html = marco("\n".join(parts), titular="Oportunidades SEO (GSC, striking distance)",
+                 etiqueta_superior="entre interiores · seo", ancho=640)
+    send_email(to, f"[Entre Interiores] {len(opps)} URLs con oportunidad SEO (GSC)", html)
     logger.info("Informe de %d oportunidades enviado a %s", len(opps), to)
 
 

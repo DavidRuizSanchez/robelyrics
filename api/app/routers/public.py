@@ -2305,17 +2305,24 @@ def newsletter_subscribe(
     # avisa en re-submits de un pending ya existente (evita spam). No bloquea.
     if prev_status in (None, "unsubscribed", "bounced"):
         try:
+            import html as _html_esc
+
             from app.config import get_settings
+            from app.services.correo_marco import marco
             _settings = get_settings()
             if _settings.admin_email:
                 send_email(
                     to=_settings.admin_email,
                     subject="🔔 Nueva suscripción · Entre Interiores",
-                    html=(
-                        "<p>Nueva suscripción a la newsletter:</p>"
-                        f"<p><strong>{email}</strong><br>"
-                        f"origen: {body.source or '—'}<br>"
-                        "estado: pendiente de confirmar</p>"
+                    html=marco(
+                        f"<p style='margin:0 0 8px'><strong style='color:#ede4d3'>"
+                        f"{_html_esc.escape(email)}</strong></p>"
+                        f"<p style='margin:0'>Origen: "
+                        f"{_html_esc.escape(body.source or '—')}<br>"
+                        "Estado: pendiente de confirmar</p>",
+                        titular="Nueva suscripción al diario",
+                        etiqueta_superior="entre interiores · admin",
+                        preheader=f"{email} se ha apuntado (pendiente de confirmar)",
                     ),
                     text=(
                         f"Nueva suscripción: {email} "

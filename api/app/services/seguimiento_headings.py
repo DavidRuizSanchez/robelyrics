@@ -30,7 +30,6 @@ y aquí solo se calcula.
 """
 from __future__ import annotations
 
-import html as _html
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -436,9 +435,10 @@ def _linea_pagina(f: dict) -> str:
 
 
 def informe_html(texto: str) -> str:
-    return ("<div style=\"font-family:-apple-system,Helvetica,Arial,sans-serif;"
-            "font-size:14px;line-height:1.5\"><pre style=\"white-space:pre-wrap;"
-            f"font-family:inherit\">{_html.escape(texto)}</pre></div>")
+    from app.services.correo_marco import marco_texto
+
+    return marco_texto(texto, titular="Seguimiento de los headings",
+                       etiqueta_superior="entre interiores · seo")
 
 
 def asunto(res: dict) -> str:
