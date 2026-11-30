@@ -19,6 +19,7 @@ Qué entra:
 from __future__ import annotations
 
 import csv
+import json
 import shutil
 import zipfile
 from pathlib import Path
@@ -29,6 +30,11 @@ MAPAS_PNG = HOMENAJE / "prensa" / "mapas_png"
 CREDITOS = HOMENAJE / "CREDITOS.csv"
 IMAGENES_WEB = REPO / "web" / "public" / "estudios-img" / "mapa-de-robe"
 SALIDA = REPO / "web" / "public" / "prensa" / "mapa-de-robe"
+# Índice que lee la página /prensa/mapa-de-robe: una carpeta de `public/` no tiene índice.
+MANIFIESTO = REPO / "web" / "components" / "prensa" / "kit-mapa-robe.json"
+ZONAS = HOMENAJE / "prensa" / "zonas" / "zonas.json"
+MAPA = REPO / "web" / "components" / "estudio" / "mapa-robe" / "datos-mapa-robe.json"
+NOMBRE_ZONA = {"vizcaya": "Bizkaia", "guipuzcoa": "Gipuzkoa", "alava": "Araba/Álava", "baleares": "Illes Balears"}
 
 NOMBRE_PRENSA = {"vizcaya": "bizkaia", "guipuzcoa": "gipuzkoa", "alava": "araba-alava",
                  "baleares": "illes-balears"}
@@ -70,9 +76,15 @@ def main() -> None:
     (SALIDA / "mapas").mkdir(parents=True)
     (SALIDA / "ilustraciones").mkdir()
 
+    zonas = {z["slug"]: z["zona"] for z in json.loads(ZONAS.read_text(encoding="utf-8"))}
+    pies = {i["id"]: i["p"] for n in json.loads(MAPA.read_text(encoding="utf-8"))["nodos"] for i in (n.get("i") or [])}
+    manifiesto = {"mapas": [], "ilustraciones": []}
     for png in sorted(MAPAS_PNG.glob("*.png")):
         destino = NOMBRE_PRENSA.get(png.stem, png.stem)
         shutil.copy2(png, SALIDA / "mapas" / f"{destino}.png")
+        nombre = "El mapa entero" if png.stem == "mapa-entero" else NOMBRE_ZONA.get(png.stem, zonas.get(png.stem, png.stem))
+        manifiesto["mapas"].append({"archivo": f"mapas/{destino}.png", "nombre": nombre})
+    manifiesto["mapas"].sort(key=lambda m: (m["nombre"] != "El mapa entero", m["nombre"]))
 
     lineas = [
         "Homenaje a Robe por el primer aniversario de su muerte: el mapa de su vida",
@@ -94,6 +106,11 @@ def main() -> None:
             raise SystemExit(f"falta {origen}")
         shutil.copy2(origen, SALIDA / "ilustraciones" / f"{ident}.jpg")
         lineas.append(linea_credito(ident, c))
+        manifiesto["ilustraciones"].append({
+            "archivo": f"ilustraciones/{ident}.jpg",
+            "pie": pies.get(ident, "Ilustración").replace("Ilustración · ", ""),
+            "credito": linea_credito(ident, c).split(" · ", 1)[1],
+        })
     (SALIDA / "CREDITOS.txt").write_text("\n".join(lineas) + "\n", encoding="utf-8")
 
     zip_path = SALIDA / "mapa-de-robe-prensa.zip"
@@ -101,6 +118,9 @@ def main() -> None:
         for f in sorted(SALIDA.rglob("*")):
             if f.is_file() and f != zip_path:
                 z.write(f, f.relative_to(SALIDA))
+    manifiesto["zip"] = {"archivo": zip_path.name, "mb": round(zip_path.stat().st_size / 1e6, 1)}
+    MANIFIESTO.parent.mkdir(parents=True, exist_ok=True)
+    MANIFIESTO.write_text(json.dumps(manifiesto, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     total = sum(f.stat().st_size for f in SALIDA.rglob("*") if f.is_file())
     print(f"{len(list((SALIDA / 'mapas').iterdir()))} mapas · {len(ILUSTRACIONES)} ilustraciones · "
           f"{total / 1e6:.1f} MB en {SALIDA}")
