@@ -75,7 +75,7 @@ export default function MapaRobe({ datos }: { datos: Datos }) {
           <div className="etq" style={{ color: "var(--suave)" }}>
             Homenaje · 1962 — 2025
           </div>
-          <h1>El mapa de Robe</h1>
+          <h1>Homenaje a Robe por el primer aniversario de su muerte: el mapa de su vida</h1>
           <p id="sub">
             Su vida en {datos.nodos.length} acontecimientos y {datos.n_espana + datos.n_america} lugares, de
             Plasencia a Barakaldo y al otro lado del charco.
