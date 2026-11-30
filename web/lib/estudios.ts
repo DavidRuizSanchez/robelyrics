@@ -43,10 +43,11 @@ export const ESTUDIOS: Estudio[] = [
     // `components/estudio/mapa-robe/datos-mapa-robe.json` (76 nodos; 237 lugares
     // en España y 6 en América), que es lo que pinta la propia página.
     slug: "mapa-de-robe",
-    titulo: "El mapa de Robe",
-    metaTitle: "El mapa de Robe: su vida en 76 momentos y 243 lugares",
+    titulo: "Homenaje a Robe por el primer aniversario de su muerte: el mapa de su vida",
+    // Cubre «aniversario de la muerte de Robe» con Robe delante (seo_style.title_verdict).
+    metaTitle: "Robe: el mapa de su vida en el aniversario de su muerte",
     metaDescription:
-      "De Plasencia a Barakaldo: recorre en un mapa la vida de Robe, los sitios donde vivió, tocó y grabó, sus premios y los lugares que nombran sus letras.",
+      "Recorre en un mapa la vida de Robe en el primer aniversario de su muerte: de Plasencia a Barakaldo, 76 momentos y 243 lugares donde vivió, tocó y grabó.",
     resumen:
       "La vida de Robe en un mapa: 76 acontecimientos en siete etapas y 243 lugares, de Plasencia a Barakaldo y al otro lado del charco. Dónde vivió, dónde tocó, dónde grabó, sus premios y homenajes, y los sitios que nombran sus letras.",
     datePublished: "2026-12-01",
