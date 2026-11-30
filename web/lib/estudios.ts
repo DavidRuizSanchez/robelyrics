@@ -39,6 +39,28 @@ export const LICENCIA_CC_BY = "https://creativecommons.org/licenses/by/4.0/";
 
 export const ESTUDIOS: Estudio[] = [
   {
+    // Homenaje del primer aniversario (10-12-2026). Las cifras salen de
+    // `components/estudio/mapa-robe/datos-mapa-robe.json` (76 nodos; 237 lugares
+    // en España y 6 en América), que es lo que pinta la propia página.
+    slug: "mapa-de-robe",
+    titulo: "El mapa de Robe",
+    metaTitle: "El mapa de Robe: su vida en 76 momentos y 243 lugares",
+    metaDescription:
+      "De Plasencia a Barakaldo: recorre en un mapa la vida de Robe, los sitios donde vivió, tocó y grabó, sus premios y los lugares que nombran sus letras.",
+    resumen:
+      "La vida de Robe en un mapa: 76 acontecimientos en siete etapas y 243 lugares, de Plasencia a Barakaldo y al otro lado del charco. Dónde vivió, dónde tocó, dónde grabó, sus premios y homenajes, y los sitios que nombran sus letras.",
+    datePublished: "2026-12-01",
+    dateModified: "2026-12-01",
+    mide: [
+      "acontecimientos de la vida y la carrera de Robe, con su fecha y su lugar",
+      "lugares donde vivió, tocó y grabó",
+      "premios y homenajes",
+      "lugares que nombran sus letras",
+    ],
+    cobertura: "1962/2026",
+    basadoEn: ["https://www.setlist.fm/", "https://musicbrainz.org/", "https://www.wikidata.org/"],
+  },
+  {
     slug: "repertorio-en-directo-extremoduro-robe",
     titulo: "Las 11 canciones de Extremoduro que nunca has escuchado en directo",
     metaTitle:

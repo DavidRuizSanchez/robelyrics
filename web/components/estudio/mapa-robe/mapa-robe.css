@@ -1,0 +1,184 @@
+/* «El mapa de Robe». Portado del prototipo (data/estudio/homenaje/prototipo/generar_web.py).
+   Todo cuelga de .mapa-robe para no tocar el resto de la web. El amarillo solo vive en el
+   homenaje y el contador, para que sobresalgan. --mr-cab es la altura de la cabecera fija de la
+   web (la mide montar.ts): todo lo que aquí es sticky se coloca debajo de ella. */
+.mapa-robe [hidden] { display: none !important; }
+.mapa-robe {
+  --noche: #0d0b0a; --tierra: #1c1714; --borde: #3a302a; --papel: #ede4d3; --suave: #c4b8a0; --gris: #8d8270;
+  --granate: #a83a3a; --rojo: #e85050; --ocre: #b08a2a; --ocre-claro: #d9b45a; --apagado: #4a3f38;
+  --linea: rgba(237,228,211,0.1);
+  --amarillo: #f0c53f; --amarillo-borde: rgba(240,197,63,0.38); --amarillo-velo: rgba(240,197,63,0.13);
+  --serif: var(--font-serif), Spectral, Georgia, "Times New Roman", serif;
+  --mono: var(--font-mono), "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+.mapa-robe, .mapa-robe * { box-sizing: border-box; }
+.mapa-robe { background: var(--noche); color: var(--papel); }
+.mapa-robe { font-family: var(--serif); margin: 0; }
+.mapa-robe .envoltorio { max-width: 1600px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px; }
+@media (min-width: 720px) { .mapa-robe .envoltorio { padding-left: max(40px, env(safe-area-inset-left, 0px)); padding-right: max(40px, env(safe-area-inset-right, 0px)); } }
+.mapa-robe .mono { font-family: var(--mono); letter-spacing: 1px; }
+.mapa-robe .etq { font-family: var(--mono); font-size: 11px; letter-spacing: 2px; color: var(--rojo); text-transform: uppercase; }
+.mapa-robe h1, .mapa-robe h2, .mapa-robe h3 { text-wrap: balance; font-weight: 600; margin: 0; }
+.mapa-robe button { font: inherit; color: inherit; }
+.mapa-robe button:focus-visible, .mapa-robe li:focus-visible, .mapa-robe .pt:focus-visible { outline: 2px solid var(--rojo); outline-offset: 2px; }
+
+.mapa-robe header { padding: 48px 0 20px; display: flex; flex-direction: column; gap: 12px; border-bottom: 1px solid var(--linea); }
+.mapa-robe header h1 { font-size: clamp(40px, 6vw, 72px); line-height: 1.02; }
+.mapa-robe header p { margin: 0; font-size: clamp(17px, 1.6vw, 21px); line-height: 1.5; color: var(--suave); max-width: 46em; }
+
+.mapa-robe nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 0; border-bottom: 1px solid var(--linea); }
+.mapa-robe .chip { font-family: var(--mono); font-size: 12px; letter-spacing: 1px; padding: 10px 12px; cursor: pointer; white-space: nowrap; border: 1px solid rgba(237,228,211,0.22); background: transparent; color: var(--suave); }
+.mapa-robe .chip[aria-pressed="true"] { border-color: var(--rojo); background: var(--rojo); color: var(--noche); }
+.mapa-robe .hito-txt { flex: 1; }
+
+.mapa-robe .cuerpo { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 40px; padding-top: 24px; align-items: start; }
+.mapa-robe .col-mapa { position: sticky; top: calc(var(--mr-cab, 0px) + 12px); min-width: 0; }
+.mapa-robe .col-texto { min-width: 0; }
+
+.mapa-robe .marco { position: relative; background: var(--noche); border: 1px solid var(--linea); overflow: hidden; }
+.mapa-robe .marco svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.mapa-robe .marco.ampliado svg { touch-action: none; cursor: grab; }
+.mapa-robe .herr { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.mapa-robe .herr button { width: 38px; height: 38px; border: 1px solid rgba(237,228,211,0.25); background: rgba(13,11,10,0.85); color: var(--papel); font-family: var(--mono); font-size: 17px; cursor: pointer; }
+.mapa-robe .herr button.texto { width: auto; padding: 0 10px; font-size: 11px; letter-spacing: 1px; }
+.mapa-robe .aviso { font-family: var(--mono); font-size: 10.5px; letter-spacing: 1px; color: var(--gris); transition: color .2s; }
+.mapa-robe .rotulo { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 10px; }
+.mapa-robe .leyenda { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 12px 0 0; font-family: var(--mono); font-size: 11px; letter-spacing: 1px; color: var(--suave); }
+.mapa-robe .leyenda span { display: inline-flex; gap: 6px; align-items: center; }
+
+.mapa-robe .pt { cursor: pointer; outline: none; }
+.mapa-robe .pt .hit { fill: transparent; }
+.mapa-robe .pt.sel .anillo { display: inline; }
+.mapa-robe .anillo { display: none; fill: none; stroke: var(--papel); stroke-width: 1.6; }
+.mapa-robe .rot { font-family: var(--mono); fill: var(--papel); stroke: var(--noche); paint-order: stroke; pointer-events: none; text-transform: uppercase; }
+
+.mapa-robe .ficha[hidden] { display: none !important; }
+.mapa-robe .ficha { position: sticky; top: calc(var(--mr-cab, 0px) + 12px); z-index: 5; margin-bottom: 20px; max-height: min(62vh, 640px); overflow: auto; background: #15110f; box-shadow: 0 16px 40px rgba(0,0,0,0.55); border: 1px solid rgba(237,228,211,0.18); padding: 16px 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.mapa-robe .ficha h3 { font-size: 26px; line-height: 1.1; }
+.mapa-robe .ficha .cerrar { position: absolute; right: 6px; top: 6px; width: 36px; height: 36px; background: transparent; border: 0; color: var(--suave); font-size: 22px; cursor: pointer; }
+.mapa-robe .ficha ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.mapa-robe .ficha .hito-btn { display: flex; flex-direction: column; gap: 2px; text-align: left; width: 100%; background: transparent; border: 0; border-top: 1px solid var(--linea); padding: 9px 0; cursor: pointer; }
+.mapa-robe .ficha .hito-btn .f { font-family: var(--mono); font-size: 10.5px; letter-spacing: 1px; color: var(--suave); }
+.mapa-robe .ficha .hito-btn .t { font-size: 16px; line-height: 1.35; }
+.mapa-robe .ficha .hito-btn .t::after { content: " →"; color: var(--rojo); }
+.mapa-robe .ficha .anio { font-family: var(--mono); font-size: 11px; letter-spacing: 1px; color: var(--ocre-claro); padding-top: 8px; }
+.mapa-robe .ficha .conc { font-size: 15px; line-height: 1.4; color: var(--suave); padding: 2px 0; }
+.mapa-robe .ficha .conc b { font-family: var(--mono); font-size: 10.5px; font-weight: 400; letter-spacing: 1px; color: var(--papel); }
+.mapa-robe .ficha .q { font-family: var(--mono); font-size: 9.5px; letter-spacing: 1px; color: var(--gris); }
+.mapa-robe .ficha .mas { align-self: flex-start; background: transparent; border: 0; padding: 8px 0 0; color: var(--rojo); font-family: var(--mono); font-size: 11px; letter-spacing: 1px; cursor: pointer; }
+.mapa-robe .ficha p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--suave); }
+
+.mapa-robe .etapas-lista { display: flex; flex-direction: column; border-top: 1px solid var(--linea); }
+.mapa-robe .etapa-btn { display: flex; flex-direction: column; gap: 6px; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--linea); padding: 18px 0; cursor: pointer; }
+.mapa-robe .etapa-btn .nom { font-size: 24px; line-height: 1.2; font-weight: 600; }
+.mapa-robe .etapa-btn .int { font-size: 17px; line-height: 1.55; color: var(--suave); }
+.mapa-robe .etapa-btn .res { font-family: var(--mono); font-size: 11px; letter-spacing: 1px; color: var(--gris); }
+.mapa-robe .intro { margin: 6px 0 0; font-size: 18px; line-height: 1.6; color: var(--suave); }
+.mapa-robe .res-etapa { font-family: var(--mono); font-size: 11px; letter-spacing: 1px; color: var(--gris); padding: 10px 0 4px; }
+.mapa-robe ol.hitos { list-style: none; margin: 8px 0 0; padding: 0; border-left: 1px solid rgba(237,228,211,0.18); }
+.mapa-robe ol.hitos li { display: flex; flex-direction: column; gap: 6px; padding: 14px 0 14px 20px; border-bottom: 1px solid rgba(237,228,211,0.07); cursor: pointer; scroll-margin-top: calc(var(--mr-cab, 0px) + 16px); }
+.mapa-robe ol.hitos li.activo { background: rgba(232,80,80,0.06); }
+.mapa-robe .hito-cab { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-family: var(--mono); font-size: 11px; letter-spacing: 1px; color: var(--suave); }
+.mapa-robe .hito-cab .signo { color: var(--gris); }
+.mapa-robe .hito-t { font-size: 21px; line-height: 1.35; }
+.mapa-robe .hito-l { font-family: var(--mono); font-size: 11px; letter-spacing: 1px; color: var(--gris); }
+.mapa-robe .hito-det { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
+.mapa-robe .hito-det p { margin: 0; font-size: 17px; line-height: 1.55; color: var(--suave); font-style: italic; }
+.mapa-robe figure { margin: 0; background: #15110f; border: 1px solid rgba(237,228,211,0.12); max-width: 560px; }
+.mapa-robe figure img { width: 100%; height: auto; display: block; }
+.mapa-robe figcaption { padding: 8px 12px; font-family: var(--mono); font-size: 10px; letter-spacing: 1px; color: var(--gris); }
+.mapa-robe .pasos { display: flex; justify-content: space-between; gap: 16px; padding-top: 20px; border-top: 1px solid var(--linea); margin-top: 20px; }
+.mapa-robe .pasos button { background: transparent; border: 0; padding: 12px 0; cursor: pointer; color: var(--rojo); font-family: var(--mono); font-size: 12px; letter-spacing: 2px; text-align: left; }
+
+.mapa-robe .contador { display: inline-flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; align-self: flex-start; font-family: var(--mono); font-size: 12px; letter-spacing: 3px; text-transform: uppercase; color: var(--amarillo); border: 1px solid var(--amarillo-borde); padding: 9px 14px; }
+.mapa-robe .contador b { font-size: 24px; letter-spacing: 1px; font-weight: 600; }
+.mapa-robe .contador svg { width: 20px; height: 20px; flex: none; }
+.mapa-robe .contador.aniversario { background: var(--amarillo); color: var(--noche); border-color: var(--amarillo); }
+.mapa-robe .contador .aniv { display: none; }
+.mapa-robe .contador.aniversario .aniv { display: inline; }
+.mapa-robe .homenaje { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start;
+  padding: 28px; border: 1px solid var(--amarillo-borde);
+  background: radial-gradient(ellipse at 30% 0%, rgba(240,197,63,0.18), transparent 65%), #15110f; }
+.mapa-robe .homenaje figure { max-width: none; border-color: var(--amarillo-borde); }
+.mapa-robe .homenaje .fecha { font-family: var(--mono); font-size: 13px; letter-spacing: 4px; color: var(--amarillo); text-transform: uppercase; }
+.mapa-robe .homenaje h2, .mapa-robe .homenaje h3 { font-size: clamp(40px, 5vw, 68px); line-height: 1; color: var(--papel); }
+.mapa-robe .homenaje .lugar { font-family: var(--mono); font-size: 12px; letter-spacing: 3px; color: var(--suave); text-transform: uppercase; }
+.mapa-robe .homenaje .texto { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mapa-robe .homenaje p { margin: 0; font-size: 19px; line-height: 1.6; color: var(--suave); }
+.mapa-robe .homenaje .despues { display: flex; flex-direction: column; border-top: 1px solid var(--amarillo-borde); margin-top: 4px; }
+.mapa-robe .homenaje .despues button { display: flex; gap: 12px; align-items: baseline; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--linea); padding: 9px 0; cursor: pointer; }
+.mapa-robe .homenaje .despues .f { font-family: var(--mono); font-size: 10.5px; letter-spacing: 1px; color: var(--amarillo); flex: none; width: 92px; }
+.mapa-robe .homenaje .despues .t { font-size: 16px; line-height: 1.35; }
+.mapa-robe .homenaje .ir { align-self: flex-start; background: var(--amarillo); color: var(--noche); border: 0; padding: 11px 16px; font-family: var(--mono); font-size: 12px; letter-spacing: 2px; cursor: pointer; }
+.mapa-robe .homenaje .secundaria { grid-column: 1 / -1; }
+.mapa-robe #homenaje-portada { padding: 28px 0 8px; }
+.mapa-robe #homenaje-portada:empty { display: none; }
+.mapa-robe .homenaje.ancho { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 36px; padding: 32px; }
+.mapa-robe .homenaje.ancho figure img { max-height: 560px; object-fit: cover; object-position: top; }
+.mapa-robe .homenaje.ancho .despues-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mapa-robe .contador.aniversario ellipse { fill: var(--noche); }
+.mapa-robe .contador.aniversario circle { fill: var(--granate); }
+.mapa-robe ol.hitos li.li-homenaje { padding: 18px 0 18px 0; margin: 10px 0 10px -1px; border-bottom: 0; cursor: default; background: none; }
+@media (max-width: 1023px) { .mapa-robe .homenaje, .mapa-robe .homenaje.ancho { grid-template-columns: minmax(0, 1fr); padding: 20px; } .mapa-robe .homenaje.ancho figure img { max-height: 70vh; } }
+@media (max-width: 719px) { .mapa-robe .homenaje { padding: 18px 16px; } .mapa-robe .homenaje p { font-size: 17px; }
+  .mapa-robe .homenaje.ancho .despues-col { display: none; } .mapa-robe .homenaje.ancho figure img { max-height: 52vh; } }
+.mapa-robe .pt.flor .petalo { fill: var(--amarillo); }
+
+.mapa-robe .hito-fila { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; }
+.mapa-robe .hito-txt { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mapa-robe .miniatura { width: 76px; height: 56px; object-fit: cover; flex: none; border: 1px solid rgba(237,228,211,0.15); }
+.mapa-robe ol.hitos li.quieto { cursor: default; }
+.mapa-robe .hito-cab .signo { margin-left: auto; color: var(--rojo); }
+.mapa-robe .ver-mapa { align-self: flex-start; background: transparent; border: 1px solid rgba(237,228,211,0.28); color: var(--papel); font-family: var(--mono); font-size: 11px; letter-spacing: 1.5px; padding: 11px 14px; cursor: pointer; }
+.mapa-robe .mini { display: none; }
+.mapa-robe .volver[hidden], .mapa-robe .velo[hidden] { display: none !important; }
+.mapa-robe .volver { position: fixed; z-index: 18; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-width: calc(100% - 32px);
+  background: var(--papel); color: var(--noche); border: 0; padding: 12px 16px; font-family: var(--mono); font-size: 11px; letter-spacing: 1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 8px 24px rgba(0,0,0,0.6); cursor: pointer; }
+.mapa-robe .velo { position: fixed; inset: 0; z-index: 45; background: rgba(0,0,0,0.55); }
+.mapa-robe details.leyenda-caja summary { font-family: var(--mono); font-size: 11px; letter-spacing: 1px; color: var(--suave); padding: 12px 0 0; cursor: pointer; list-style: none; }
+.mapa-robe details.leyenda-caja summary::-webkit-details-marker { display: none; }
+.mapa-robe details.leyenda-caja summary::after { content: " +"; color: var(--rojo); }
+.mapa-robe details.leyenda-caja[open] summary::after { content: " −"; }
+.mapa-robe .chip .anios { opacity: .7; }
+
+.mapa-robe footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--linea); font-family: var(--mono); font-size: 10.5px; letter-spacing: 1px; color: var(--gris); line-height: 1.7; }
+.mapa-robe footer a { color: var(--suave); }
+.mapa-robe details.creditos { margin-top: 16px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.5px; color: var(--gris); line-height: 1.7; }
+.mapa-robe details.creditos summary { letter-spacing: 1px; color: var(--suave); cursor: pointer; list-style: none; }
+.mapa-robe details.creditos summary::-webkit-details-marker { display: none; }
+.mapa-robe details.creditos summary::after { content: " +"; color: var(--rojo); }
+.mapa-robe details.creditos[open] summary::after { content: " −"; }
+.mapa-robe details.creditos ul { list-style: none; padding: 0; margin: 10px 0; display: flex; flex-direction: column; gap: 4px; }
+.mapa-robe details.creditos .cr-t { color: var(--suave); }
+.mapa-robe details.creditos p { margin: 8px 0 0; }
+.mapa-robe details.creditos a { color: var(--suave); overflow-wrap: anywhere; }
+
+@media (max-width: 1023px) {
+  .mapa-robe .cuerpo { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .mapa-robe .col-mapa { position: static; }
+  .mapa-robe .ficha { position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 62vh; z-index: 50; margin: 0;
+           padding: 18px max(16px, env(safe-area-inset-right, 0px)) calc(18px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+           border-left: 0; border-right: 0; border-bottom: 0; box-shadow: 0 -12px 32px rgba(0,0,0,0.7); }
+  .mapa-robe .ficha { max-height: 78vh; padding-top: 10px; }
+  .mapa-robe .ficha::before { content: ""; display: block; flex: none; width: 44px; height: 4px; border-radius: 2px; background: rgba(237,228,211,0.3); margin: 0 auto; }
+  .mapa-robe .ficha .cerrar { position: sticky; top: 0; align-self: flex-end; margin: -6px 0 -46px; width: 44px; height: 44px; z-index: 1; background: #15110f; border: 1px solid var(--linea); color: var(--papel); }
+  .mapa-robe .mini { display: block; width: 100%; height: auto; background: var(--noche); border: 1px solid var(--linea); cursor: pointer; }
+  .mapa-robe nav { position: sticky; top: var(--mr-cab, 0px); z-index: 15; background: var(--noche); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+        margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding-inline: max(16px, env(safe-area-inset-left, 0px)); padding-block: 10px; }
+  .mapa-robe nav::-webkit-scrollbar { display: none; }
+  .mapa-robe .cuerpo { scroll-margin-top: calc(var(--mr-cab, 0px) + 64px); }
+  .mapa-robe ol.hitos li { scroll-margin-top: calc(var(--mr-cab, 0px) + 72px); }
+}
+@media (min-width: 1024px) { .mapa-robe .velo { display: none !important; } .mapa-robe .volver { display: none !important; } }
+@media (max-width: 719px) {
+  .mapa-robe header { padding-top: 28px; }
+  .mapa-robe .chip { padding: 9px 11px; font-size: 11.5px; }
+  .mapa-robe .chip .anios { display: none; }
+  .mapa-robe .marco { margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))); border-left: 0; border-right: 0; }
+  .mapa-robe .hito-t { font-size: 18px; }
+  .mapa-robe .herr { flex-direction: row; left: 6px; top: 6px; gap: 4px; }
+  .mapa-robe .herr button { width: 32px; height: 32px; font-size: 15px; }
+  .mapa-robe .herr button.texto { font-size: 10px; padding: 0 8px; }
+}
