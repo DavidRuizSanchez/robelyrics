@@ -351,7 +351,9 @@ def cmd_reply(args) -> int:
     if not asunto.lower().startswith("re:"):
         asunto = f"Re: {asunto}"
     message_id = (original.get("Message-ID") or "").strip()
-    referencias = f"{(original.get('References') or '').strip()} {message_id}".strip()
+    # En un hilo largo, `References` llega plegado en varias líneas (RFC 5322), y
+    # Resend devuelve 422 si la cabecera lleva saltos: se aplana el espacio en blanco.
+    referencias = " ".join(f"{original.get('References') or ''} {message_id}".split())
 
     print(f"De:      {REMITENTE['name']} <{REMITENTE['email']}>")
     print(f"Para:    {_decodificar(para)}")
@@ -500,9 +502,15 @@ def cmd_followups(_args) -> int:
 
 
 def main() -> int:
+    global CSV_PATH, DIAS_INSISTENCIA
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
+    # Cada campaña lleva su propio registro: la del homenaje (diciembre de 2026)
+    # va en `outreach_homenaje.csv` y no se mezcla con la del estudio (octubre).
+    ap.add_argument("--csv", help=f"registro de la campaña (por defecto {CSV_PATH.name})")
+    ap.add_argument("--dias", type=int, default=DIAS_INSISTENCIA,
+                    help="días sin respuesta antes de poder insistir")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list").set_defaults(fn=cmd_list)
     p = sub.add_parser("preview")
@@ -531,6 +539,9 @@ def main() -> int:
     u.add_argument("--yes", action="store_true")
     u.set_defaults(fn=cmd_followup)
     args = ap.parse_args()
+    if args.csv:
+        CSV_PATH = Path(args.csv).resolve()
+    DIAS_INSISTENCIA = args.dias
     return args.fn(args)
 
 
