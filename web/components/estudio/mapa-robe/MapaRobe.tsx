@@ -73,7 +73,7 @@ export default function MapaRobe({ datos }: { datos: Datos }) {
       <div className="envoltorio">
         <header>
           <div className="etq" style={{ color: "var(--suave)" }}>
-            Homenaje · 1962 — 2025
+            1962 — 2025
           </div>
           <h1>Homenaje a Robe por el primer aniversario de su muerte: el mapa de su vida</h1>
           <p id="sub">
