@@ -986,8 +986,11 @@ def con_nota(veredicto: dict, previas) -> dict:
     """El veredicto nuevo, sin perder la nota del editor. La nota vive en
     `review_reasons["nota"]` y el primer juicio la pisaba: la #417 se reescribió el
     19-11-2026 sin su enfoque («el primer aniversario de la muerte de Robe»)."""
-    nota = previas.get("nota") if isinstance(previas, dict) else None
-    return {**veredicto, "nota": nota} if nota else veredicto
+    previas = previas if isinstance(previas, dict) else {}
+    # También la marca de la reescritura automática de `calendario_blog`: sin ella, una
+    # efeméride retenida se reescribiría cada mañana sin llegar nunca a avisar.
+    conservar = {k: previas[k] for k in ("nota", "reescrita_auto") if previas.get(k)}
+    return {**veredicto, **conservar}
 
 
 def _juzgar(db, p: ContentProposal, hard: str):
@@ -1106,6 +1109,15 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
     p.review_reasons = con_nota(juicio.to_dict(), getattr(p, "review_reasons", None))
     p.reviewed_at = datetime.now(UTC)
     p.review_attempts = intentos
+    from app.services.publishing import fecha_atada, sale_sola
+    if getattr(p, "status", None) == "scheduled" and not sale_sola(p) and not fecha_atada(p):
+        # Lo que no sale solo no ocupa el calendario: se caería el día D y el blog se
+        # quedaría sin post (01-12-2026). Vuelve a aprobadas, con su motivo, igual que
+        # hace `_retener` el día D, pero con días de margen para tapar el hueco. Una
+        # efeméride se queda: su día es su día, y la vigila `calendario_blog`.
+        logger.info("draft: propuesta %s sale del calendario (era del %s): no sale sola",
+                    p.id, p.scheduled_for)
+        p.status, p.scheduled_for = "approved", None
     logger.info("draft: propuesta %s %s (score %s, %d intento/s)%s", p.id, p.review_verdict,
                 juicio.score, intentos,
                 "" if juicio.pasa else f" — {juicio.bloquea}: {'; '.join(juicio.motivos)[:200]}")

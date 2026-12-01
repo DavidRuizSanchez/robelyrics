@@ -563,8 +563,9 @@ def _backfill(db, today, caidas: list[ContentProposal]) -> str:
     día y se prueba el siguiente, hasta `BACKFILL_MAX`. Devuelve el resultado del
     que cubrió el hueco, o 'none' si el día se queda sin post.
     """
-    perdidas = "; ".join(f"«{c.title}» (#{c.id})" for c in caidas)
-    candidatos = backfill_candidates(db, today, limit=BACKFILL_MAX)
+    perdidas = "; ".join(f"«{c.title}» (#{c.id}, {_que_paso(c)})" for c in caidas)
+    # Se piden de más: una noticia sin artículo se salta sin gastar intento.
+    candidatos = backfill_candidates(db, today, limit=BACKFILL_MAX * 3)
     if not candidatos:
         logger.info("Repesca: no hay ninguna propuesta adelantable en la cola")
         _notify_admin(
@@ -578,8 +579,18 @@ def _backfill(db, today, caidas: list[ContentProposal]) -> str:
 
     logger.info("Repesca: %d candidato(s) adelantable(s)", len(candidatos))
     probados: list[str] = []
+    saltadas: list[str] = []
     for cand in candidatos:
+        if len(probados) >= BACKFILL_MAX:
+            break
         origen = cand.scheduled_for
+        if cand.kind == "news" and not cand.force_publish and not _articulo_de_propuesta(db, cand):
+            # Sin artículo, `_materialize_one` la DESCARTARÍA y gastaría el intento: así
+            # murió la #568 el 01-12-2026. Se queda en su sitio y el aviso lo cuenta.
+            logger.info("[news] %s: sin artículo descargable, no se adelanta", cand.title)
+            saltadas.append(f"«{cand.title}» (#{cand.id}, del {origen}): noticia sin artículo "
+                            "descargable; pega el texto en el panel o no saldrá en su día")
+            continue
         logger.info("[%s] %s (programada %s → ADELANTADA a hoy)",
                     cand.kind, cand.title, origen)
         # La fecha se mueve ANTES de materializar: así queda la traza del día en
@@ -589,7 +600,8 @@ def _backfill(db, today, caidas: list[ContentProposal]) -> str:
         cand.status = "scheduled"  # una aprobada sin fecha también puede tapar el hueco
         db.commit()
         resultado = _materialize_one(db, cand, today)
-        probados.append(f"«{cand.title}» (#{cand.id}, era del {origen}) → {resultado}")
+        probados.append(f"«{cand.title}» (#{cand.id}, era del {origen}) → "
+                        f"{resultado if resultado in ('published', 'review') else _que_paso(cand)}")
         if resultado in ("published", "review"):
             _notify_admin(
                 f"✅ Hueco cubierto: se adelantó «{cand.title}»",
@@ -602,16 +614,32 @@ def _backfill(db, today, caidas: list[ContentProposal]) -> str:
             )
             return resultado
 
-    detalle = "\n".join(f"- {t}" for t in probados)
+    detalle = "\n".join(f"- {t}" for t in probados) or "- (ninguna se pudo probar)"
+    extra = ("\n\nSaltadas sin gastar intento:\n" + "\n".join(f"- {t}" for t in saltadas)
+             if saltadas else "")
     logger.info("Repesca agotada: %d candidato(s) probado(s), ninguno pasó", len(probados))
     _notify_admin(
         f"⚠️ Hoy no se publica ({len(probados)} recambio(s) probado(s))",
         f"Lo programado para hoy se cayó: {perdidas}.\n\n"
         f"Se intentó taparlo con {len(probados)} propuesta(s) de la cola y ninguna "
-        f"pasó los gates:\n{detalle}\n\nTope por run: {BACKFILL_MAX}."
+        f"pasó los gates:\n{detalle}{extra}\n\nTope por run: {BACKFILL_MAX}."
         + _cola_de_aprobacion(db),
     )
     return "none"
+
+
+def _que_paso(p: ContentProposal) -> str:
+    """Lo que de verdad le pasó a una pieza caída, con su motivo. El correo decía
+    «discarded» de todas, y dos de las tres del 01-12-2026 seguían vivas (retenidas)."""
+    if p.status == "discarded":
+        return f"descartada: {(p.discard_reason or 'sin motivo')[:200]}"
+    if p.review_verdict in ("retenida", "para_tu_lectura"):
+        rr = p.review_reasons if isinstance(p.review_reasons, dict) else {}
+        motivo = "; ".join(rr.get("motivos") or [])[:200] or "sin motivo"
+        nota = f", nota {p.review_score}" if p.review_score is not None else ""
+        return (f"retenida por {rr.get('bloquea') or 'el juez'}{nota}, vuelve a aprobadas "
+                f"sin fecha: {motivo}")
+    return p.status
 
 
 def _publicado_hoy(db, today) -> bool:

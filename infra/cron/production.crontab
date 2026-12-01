@@ -153,6 +153,13 @@ DC="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 # de la generación síncrona al aprobar). Lo normal es que ya esté hecho.
 */5 * * * * cd $APP_DIR && $DC exec -T api python -m scripts.blog.generate_approved_drafts >> /var/log/robelyrics-cron.log 2>&1
 
+# Cada día a las 07:00 UTC: revisa el calendario de los próximos 7 días con margen.
+# Saca lo que el juez ya tumbó, tapa sus días con lo que pasa, manda a reescribir
+# una vez las efemérides retenidas y avisa solo de lo que necesita mano (efeméride
+# que sigue sin pasar, noticia sin artículo, días sin nada). 01-12-2026: 11 de 17
+# programadas estaban retenidas y se iban cayendo una a una el día D.
+0 7 * * * cd $APP_DIR && $DC exec -T api python -m scripts.blog.revisar_calendario >> /var/log/robelyrics-cron.log 2>&1
+
 # Cada día a las 08:00 UTC: las propuestas `scheduled` cuya fecha llegó se
 # convierten en Post publicado (usa el borrador ya hecho, revalidate).
 0 8 * * * cd $APP_DIR && $DC exec -T api python -m scripts.blog.materialize_proposals >> /var/log/robelyrics-cron.log 2>&1
