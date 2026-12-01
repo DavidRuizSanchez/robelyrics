@@ -460,6 +460,56 @@ def _material_web(consultas: list[str]) -> list[dict]:
     return pasajes
 
 
+MIN_MATERIAL_MUSICAL = 2
+
+
+def material_musical(db, song) -> tuple[int, str]:
+    """Cuánto material AFIRMABLE hay sobre la música de una canción: (n, detalle).
+
+    Medido el 01-12-2026 con tres análisis retenidos: la web trae 5-24 pasajes por
+    canción, pero `corroborar` confirma 0-1 dato musical, y el juez (cuyo listón no se
+    toca) no aprueba un análisis sin música. Cuentan solo dos cosas, y que NOMBREN la
+    canción: lo que dijo Robe o su entorno, y los datos de la web corroborados. Un
+    vecino semántico de una entrevista no responde a «cómo suena esto»."""
+    from openai import OpenAI
+
+    from app.services.catalog_ideas import PROPIOS, nombra
+    from app.services.corpus_for_queries import (
+        corroborar,
+        es_entrevista_transcrita,
+        material_para_consultas,
+    )
+    from app.services.piece_checklist import LISTAS
+
+    album = db.get(Album, song.album_id) if getattr(song, "album_id", None) else None
+    artista = ""
+    if album is not None:
+        art = db.get(Artist, album.artist_id)
+        artista = art.name if art else ""
+    musica = next(p for p in LISTAS["song-analysis"] if p.clave == "musica")
+    consultas = [c.format(t=song.title, a=artista) for c in musica.consultas]
+    try:
+        pasajes = material_para_consultas(db, consultas, k=4, max_pasajes=8)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[draft] material musical de «%s»: corpus falló: %s", song.title, exc)
+        pasajes = []
+    propios = [x for x in pasajes
+               if (x.get("kind") in PROPIOS or es_entrevista_transcrita(x.get("kind"), x.get("title")))
+               and nombra(x.get("fragmento") or "", song.title)]
+    web = _material_web([c.format(t=song.title, a=artista) for c in musica.web])
+    hechos = (f"«{song.title}» es una canción de {artista}"
+              + (f", del disco «{album.title}» ({album.year})." if album else "."))
+    verificados: list[str] = []
+    fondo = "\n\n".join(x["fragmento"] for x in web if nombra(x["fragmento"], song.title))
+    if fondo:
+        client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+        verificados, _ = corroborar(client, fondo, hechos, consultas, db=db)
+    detalle = (f"{len(propios)} de Robe o su entorno, {len(verificados)} corroborado(s) de "
+               f"{len(web)} pasaje(s) web")
+    logger.info("[draft] material musical de «%s»: %s", song.title, detalle)
+    return len(propios) + len(verificados), detalle
+
+
 def _primary_keyword(p: ContentProposal) -> str:
     """Keyword principal de la propuesta (la de más volumen), o el target/título."""
     kws = getattr(p, "keywords", None) or []

@@ -375,6 +375,19 @@ confesión que `source_guard` quita. **Un «Cómo se hizo» se mide antes de pro
 (`catalog_ideas.historias_del_disco`, el mismo inventario del redactor): sin historias
 afirmables bastantes no entra al banco.
 
+**La canción de la semana mide su material musical** (`draft_generator.material_musical`,
+mínimo 2 datos que NOMBREN la canción: de Robe o su entorno, o de la web corroborados).
+Medido en prod: pasan 3 de 9 (So payaso, Jesucristo García, Standby). **Y aun así los
+análisis están EN PAUSA** (`generate_proposals.SPOTLIGHTS_EN_PAUSA`, David, 01-12-2026):
+«So payaso», con su material, sacó 38 en seco. El texto no llevaba ni un dato musical y
+estaba lleno de cautelas. El fallo es del redactor, no del material: vuelven cuando se
+rehaga «por historias», como los discos y las noticias.
+
+**Un patrón SQL no lleva «¿¡»** (`corpus_for_queries.patron_palabra`). Postgres aplica
+`unaccent` también al patrón y convierte «¿» en «?»: con «¿Dónde están mis amigos?» salía
+`\m?Donde…`, la consulta fallaba («quantifier operand invalid»), la transacción quedaba
+abortada y el motor profundo caía entero sin decir por qué.
+
 Medido el 23-11-2026 por el camino completo (`research_and_write` más los gates del día
 D, en seco sobre 9 noticias reales). Lo que destapó:
 

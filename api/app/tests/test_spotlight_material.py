@@ -97,3 +97,32 @@ def test_el_patron_sql_no_lleva_signos_de_apertura():
     assert patron_palabra("¡Hijos de puta!") == r"\mHijos\ de\ puta\M"
     assert patron_palabra("«Agila»") == r"\mAgila\M"
     assert patron_palabra("¿?") == ""
+
+
+def test_el_material_musical_solo_cuenta_lo_que_nombra_la_cancion(monkeypatch):
+    """Lo de Robe cuenta si nombra la canción; lo de la web, solo si se corrobora."""
+    album = SimpleNamespace(title="¿Dónde están mis amigos?", year=1993, artist_id=1)
+    song = SimpleNamespace(title="Posado en un nenúfar", album_id=9)
+    db = SimpleNamespace(get=lambda modelo, i: album if i == 9 else SimpleNamespace(name="Extremoduro"))
+    monkeypatch.setattr("app.services.corpus_for_queries.material_para_consultas",
+                        lambda db, c, k=4, max_pasajes=8: [
+                            {"kind": "robe_interview", "title": "RockFM",
+                             "fragmento": "En Posado en un nenúfar metimos un violín."},
+                            {"kind": "robe_interview", "title": "RockFM",
+                             "fragmento": "Otra canción que no viene a cuento."},
+                            {"kind": "blog", "title": "x", "fragmento": "Posado en un nenúfar suena…"}])
+    monkeypatch.setattr(dg, "_material_web", lambda consultas: [
+        {"kind": "web", "title": "t", "fragmento": "Posado en un nenúfar lleva un violín."}])
+    vistos = []
+
+    def _corroborar(client, fondo, propio, consultas, db=None):
+        vistos.append(fondo)
+        return ["El violín lo graba Iñaki Antón."], []
+
+    monkeypatch.setattr("app.services.corpus_for_queries.corroborar", _corroborar)
+    monkeypatch.setattr("openai.OpenAI", lambda **kw: None)
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+    n, detalle = dg.material_musical(db, song)
+    assert n == 2  # 1 de Robe que la nombra + 1 corroborado
+    assert detalle.startswith("1 de Robe o su entorno, 1 corroborado(s)")
+    assert vistos and "violín" in vistos[0]
