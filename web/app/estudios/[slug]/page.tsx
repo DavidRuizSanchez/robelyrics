@@ -129,7 +129,17 @@ export default async function EstudioPage({ params }: Props) {
                           license: LICENCIA_CC_BY,
                         })),
                       }
-                    : {}),
+                    : {
+                        // Sin descargas propias el estudio mezcla datos de
+                        // terceros (setlist.fm, fotos de prensa) y no admite una
+                        // licencia CC: se declaran las condiciones propias, que
+                        // Google acepta como CreativeWork (02-12-2026).
+                        license: {
+                          "@type": "CreativeWork",
+                          name: "Condiciones de uso de los datos de los estudios de Entre Interiores",
+                          url: urls.page("/legal/terminos#datos-estudios"),
+                        },
+                      }),
                 },
                 breadcrumbListNode(path, [
                   { name: "Entre Interiores", item: "/" },

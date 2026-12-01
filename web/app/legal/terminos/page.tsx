@@ -7,7 +7,7 @@ export default function TerminosUso() {
     <>
       <LegalSchema path="/legal/terminos" name="Términos de uso" />
       <h1>Términos de uso</h1>
-      <p>Última actualización: 6 de mayo de 2026 · Versión: 2026-05-02.</p>
+      <p>Última actualización: 2 de diciembre de 2026 · Versión: 2026-05-02.</p>
 
       <h2>1. Aceptación</h2>
       <p>
@@ -81,6 +81,39 @@ export default function TerminosUso() {
         propios son del titular y se ofrecen bajo los términos que decida
         publicar en cada momento.
       </p>
+
+      {/* Ancla citada como licencia por el Dataset de los estudios sin
+          descargas propias (app/estudios/[slug]/page.tsx). No cambiar el id. */}
+      <h2 id="datos-estudios">Datos de los estudios</h2>
+      <p>
+        Los estudios de Entre Interiores combinan material propio con datos de
+        terceros, y cada parte tiene sus condiciones:
+      </p>
+      <ul>
+        <li>
+          Lo propio (la selección y la redacción de los acontecimientos, su
+          clasificación y la forma de presentarlos) puede citarse y
+          reutilizarse indicando la fuente: &quot;Entre Interiores
+          (entreinteriores.com)&quot;, con enlace a la página del estudio.
+        </li>
+        <li>
+          Los ficheros que se publican para descargar llevan su propia
+          licencia, indicada junto a cada uno.
+        </li>
+        <li>
+          Los conciertos que proceden de setlist.fm se muestran con su
+          atribución y se rigen por las condiciones de setlist.fm. No se
+          redistribuyen.
+        </li>
+        <li>
+          Los demás datos de terceros (MusicBrainz, Wikidata) se rigen por las
+          condiciones de su fuente.
+        </li>
+        <li>
+          Las fotografías tienen la licencia o los derechos que figuran en su
+          crédito.
+        </li>
+      </ul>
 
       <h2>6. Disponibilidad y modificaciones</h2>
       <p>
