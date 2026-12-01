@@ -435,10 +435,171 @@ def _linea_pagina(f: dict) -> str:
             f"{_pos(f['pos_antes'])} → {_pos(f['pos_despues'])}")
 
 
-def informe_html(texto: str) -> str:
-    return ("<div style=\"font-family:-apple-system,Helvetica,Arial,sans-serif;"
-            "font-size:14px;line-height:1.5\"><pre style=\"white-space:pre-wrap;"
-            f"font-family:inherit\">{_html.escape(texto)}</pre></div>")
+# ------------------------------------------------------------ versión HTML
+# Hasta el 02-12-2026 el correo era el texto plano dentro de un <pre>: seis
+# bloques de líneas larguísimas sin jerarquía. Mismas cifras, en tablas, con lo
+# que importa arriba (cambiadas frente a control) y las fuentes al final.
+
+_VERDE = "#7fae6e"
+_TENUE = "rgba(237,228,211,0.5)"
+
+
+def _color_delta(x: float | None, *, menos_es_mejor: bool = False) -> str:
+    from app.services.seo_opportunity_mail import _ACCENT
+
+    if x is None or abs(x) < 0.05:
+        return _TENUE
+    bueno = x < 0 if menos_es_mejor else x > 0
+    return _VERDE if bueno else _ACCENT
+
+
+def _span_delta(texto: str, x: float | None, *, menos_es_mejor: bool = False) -> str:
+    color = _color_delta(x, menos_es_mejor=menos_es_mejor)
+    return f'<span style="color:{color};white-space:nowrap;">{texto.replace("-", "−")}</span>'
+
+
+def _tabla(cabeceras: list[str], filas: list[list[str]], *, primera_ancha: bool = True) -> str:
+    from app.services.seo_opportunity_mail import _MONO
+
+    th = (f"font-family:{_MONO};font-size:11px;letter-spacing:1px;text-transform:uppercase;"
+          f"color:{_TENUE};font-weight:normal;padding:6px 8px;border-bottom:1px solid "
+          "rgba(237,228,211,0.12);")
+    td = ("font-family:Georgia,serif;font-size:14px;line-height:1.4;padding:7px 8px;"
+          "border-bottom:1px solid rgba(237,228,211,0.06);vertical-align:top;")
+    cab = "".join(
+        f'<th style="{th}text-align:{"left" if i == 0 else "right"};">{c}</th>'
+        for i, c in enumerate(cabeceras))
+    cuerpo = "".join(
+        "<tr>" + "".join(
+            f'<td style="{td}text-align:{"left" if i == 0 else "right"};'
+            f'{"word-break:break-word;" if i == 0 and primera_ancha else "white-space:nowrap;"}">'
+            f"{celda}</td>" for i, celda in enumerate(fila)) + "</tr>"
+        for fila in filas)
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" '
+            f'style="border-collapse:collapse;width:100%;margin:6px 0 0;">'
+            f"<tr>{cab}</tr>{cuerpo}</table>")
+
+
+def _antes_despues(a, b, fmt=_n) -> str:
+    return f"{fmt(a)} → {fmt(b)}"
+
+
+def _fila_grupo(etiqueta: str, c: Comparacion) -> list[str]:
+    return [
+        f"{etiqueta} <span style=\"color:{_TENUE};font-size:12px;\">{c.paginas} pág.</span>",
+        f"{_antes_despues(c.antes.clics, c.despues.clics)}<br>"
+        + _span_delta(_pct(c.d_clics), c.d_clics),
+        f"{_antes_despues(c.antes.impresiones, c.despues.impresiones)}<br>"
+        + _span_delta(_pct(c.d_impresiones), c.d_impresiones),
+        f"{_antes_despues(c.antes.posicion, c.despues.posicion, _pos)}<br>"
+        + _span_delta(_dpos(c.d_posicion), c.d_posicion, menos_es_mejor=True),
+    ]
+
+
+def _ruta(path: str) -> str:
+    return f'<span style="font-family:\'Courier New\',monospace;font-size:12px;">{_html.escape(path)}</span>'
+
+
+def _filas_paginas(filas: list[dict]) -> list[list[str]]:
+    out = []
+    for f in filas:
+        rastreo = {True: "", False: " · sin rastrear", None: " · rastreo ?"}[f["rastreada"]]
+        d = f["clics_despues"] - f["clics_antes"]
+        out.append([
+            f"{_ruta(f['path'])}<br><span style=\"color:{_TENUE};font-size:12px;\">"
+            f"{_html.escape(f['tipo'])}{rastreo}</span>",
+            f"{f['clics_antes']} → {f['clics_despues']}<br>" + _span_delta(f"{d:+d}", d),
+            _antes_despues(f["imp_antes"], f["imp_despues"]),
+            _antes_despues(f["pos_antes"], f["pos_despues"], _pos),
+        ])
+    return out
+
+
+def informe_html(res: dict, meta: dict) -> str:
+    from app.services.seo_opportunity_mail import _ACCENT, _etiqueta, _marco
+
+    g = res["grupos"]
+    k = res["semanas"]
+    vc_antes, vc_despues = res["ventana_control"]
+    simult = (res.get("apartadas_title") or {}).get("simultaneas")
+    titulo = f"{'Headings y titles humanos' if simult else 'Headings humanos'} · semana {k} de 4"
+    subtitulo = (f"Los {7 * k} días de después del cambio frente a los {7 * k} de antes, "
+                 f"página a página. Control: {_fecha(vc_antes[0])} a {_fecha(vc_antes[1])} "
+                 f"frente a {_fecha(vc_despues[0])} a {_fecha(vc_despues[1])}.")
+
+    p = ('style="font-family:Georgia,serif;font-size:15px;line-height:1.55;'
+         'color:rgba(237,228,211,0.85);margin:0 0 8px;"')
+    partes = [_etiqueta("Cambiadas frente a control"),
+              _tabla(["", "Clics", "Impresiones", "Posición"],
+                     [_fila_grupo("Páginas cambiadas", g["cambiadas"]),
+                      _fila_grupo("Control", g["control"])]),
+              f'<p style="font-family:Georgia,serif;font-size:13px;color:{_TENUE};'
+              f'margin:6px 0 0;">En posición, un número que baja es subir en Google.</p>',
+              _etiqueta("Qué dicen las cifras"),
+              "".join(f"<p {p}>{_html.escape(x)}</p>" for x in lectura(res))]
+
+    detalle = [(n, e) for n, e in (("solo_headings", "Solo headings"),
+                                   ("headings_y_title", "Headings y title a la vez"),
+                                   ("rastreadas", "Ya rastreadas"),
+                                   ("sin_rastrear", "Sin rastrear aún"))
+               if g[n].paginas]
+    if detalle:
+        partes += [_etiqueta("Las cambiadas, por subgrupo"),
+                   _tabla(["", "Clics", "Impresiones", "Posición"],
+                          [_fila_grupo(e, g[n]) for n, e in detalle])]
+
+    partes += [_etiqueta("Por tipo de página"),
+               _tabla(["", "Clics", "Posición"],
+                      [[f"{_html.escape(t)} <span style=\"color:{_TENUE};font-size:12px;\">"
+                        f"{c.paginas}</span>",
+                        f"{_antes_despues(c.antes.clics, c.despues.clics)} "
+                        + _span_delta(_pct(c.d_clics), c.d_clics),
+                        _antes_despues(c.antes.posicion, c.despues.posicion, _pos)]
+                       for t, c in res["por_tipo"].items()])]
+
+    caen = [x for x in res["protegidas"] if x["estado"] == "cae"]
+    partes.append(_etiqueta(f"Consultas protegidas que caen más de {CAIDA_POSICIONES:.0f} "
+                            f"puestos ({len(caen)})"))
+    if caen:
+        partes.append(_tabla(["Consulta", "Posición", "Impr."], [
+            [f"«{_html.escape(x['query'])}»<br>{_ruta(x['path'])}",
+             f"{_pos(x['pos_antes'])} → <span style=\"color:{_ACCENT};\">"
+             f"{_pos(x['pos_despues'])}</span>",
+             f"{x['imp_antes']} → {x['imp_despues']}"]
+            for x in caen[:25]]))
+    else:
+        partes.append(f"<p {p}>Ninguna.</p>")
+
+    pags = res["paginas"]
+    pierden = [x for x in pags if x["clics_despues"] < x["clics_antes"]][:TOP_PAGINAS]
+    ganan = [x for x in reversed(pags) if x["clics_despues"] > x["clics_antes"]][:TOP_PAGINAS]
+    cab = ["Página", "Clics", "Impr.", "Posición"]
+    if pierden:
+        partes += [_etiqueta(f"Las que más clics pierden (≥ {MIN_IMPRESIONES_PAGINA} impr.)"),
+                   _tabla(cab, _filas_paginas(pierden))]
+    if ganan:
+        partes += [_etiqueta("Las que más clics ganan"), _tabla(cab, _filas_paginas(ganan))]
+
+    fuentes = [
+        f"Qué se cambió y cuándo: content_revisions (reason «headings humanos…»), "
+        f"{res['n_cambios']} páginas, del {meta.get('primer_cambio')} al "
+        f"{meta.get('ultimo_cambio')}.",
+        f"Métricas: API de Search Analytics de GSC, {meta.get('site')}, dataState final. "
+        f"Datos hasta el {meta.get('fin')}, descargados el {meta.get('fetched_at')}.",
+        "Rastreo: API de inspección de URL (lastCrawlTime), misma descarga.",
+        "Los totales por página salen de page+date: las consultas anónimas no aparecen "
+        "por consulta.",
+    ]
+    val = meta.get("validacion")
+    if val:
+        fuentes.append(f"Validación: suma de clics por página {_n(val['suma_paginas'])} frente "
+                       f"a total del sitio {_n(val['total_sitio'])} ({val['periodo']}); no "
+                       "tienen por qué coincidir.")
+    partes += [_etiqueta("Fuentes"),
+               "".join(f'<p style="font-family:Georgia,serif;font-size:12px;line-height:1.5;'
+                       f'color:{_TENUE};margin:0 0 4px;">{_html.escape(f)}</p>'
+                       for f in fuentes)]
+    return _marco(_html.escape(titulo), _html.escape(subtitulo), "".join(partes))
 
 
 def asunto(res: dict) -> str:

@@ -96,6 +96,18 @@ def test_informe_cita_fuentes_y_marca_la_hipotesis():
     assert "semana 1/4" in sh.asunto(res)
 
 
+def test_el_html_es_tablas_y_no_un_pre():
+    # Hasta el 02-12-2026 el correo era el texto plano dentro de un <pre>: ilegible.
+    res = sh.analizar(CAMBIOS, _gsc(), 1)
+    html = sh.informe_html(res, {"site": "sc-domain:entreinteriores.com", "fin": "2026-11-18",
+                                 "fetched_at": "2026-11-21T08:00:00+00:00",
+                                 "primer_cambio": "2026-11-10", "ultimo_cambio": "2026-11-11"})
+    assert "<pre" not in html and "<table" in html
+    assert "Cambiadas frente a control" in html
+    assert "[HIPÓTESIS]" in html and "content_revisions" in html
+    assert "«barricada grupo»" in html
+
+
 def test_seguimiento_conjunto_aparta_lo_que_cambio_de_title():
     """David, 11-11-2026: titles por tandas y seguimiento conjunto. Barricada cambia
     de title el 13-11, dentro de su «después» de la semana 1: ya no mide solo los

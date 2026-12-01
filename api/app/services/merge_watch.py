@@ -240,6 +240,193 @@ def texto_informe(informes: list[dict], site: str) -> tuple[str, str]:
     return asunto, "\n".join(lineas)
 
 
+# --------------------------------------------------------------------------- #
+# Versión HTML (01-12-2026). Hasta ese día el correo era el texto de arriba
+# dentro de un <pre>: una sola columna de datos sin jerarquía que no había
+# forma de leer. Mismos datos, ordenados: qué pasó con los clics, qué hay que
+# mirar y, plegado debajo, el detalle.
+# --------------------------------------------------------------------------- #
+MUESTRA_PEQUENA = 10  # impresiones en el «después» por debajo de las que se avisa
+
+
+def _n(x) -> str:
+    return f"{int(x):,}".replace(",", ".")
+
+
+def _pos(x) -> str:
+    return "—" if x is None else f"{float(x):.1f}".replace(".", ",")
+
+
+def _fecha(iso: str) -> str:
+    return f"{date.fromisoformat(iso):%d-%m}"
+
+
+def _delta_html(a: int, b: int) -> str:
+    from app.services.seo_opportunity_mail import _ACCENT
+
+    if not a:
+        return '<span style="color:rgba(237,228,211,0.45);">n/d</span>'
+    pct = (b - a) / a * 100
+    color = "#7fae6e" if pct > 0 else (_ACCENT if pct < 0 else "rgba(237,228,211,0.45)")
+    return f'<span style="color:{color};">{_signo(f"{pct:+.0f}")} %</span>'
+
+
+def _signo(numero: str) -> str:
+    """El menos tipográfico, solo sobre la cifra (nunca sobre una consulta)."""
+    return numero.replace("-", "−")
+
+
+def _tabla_totales(pagina: dict) -> str:
+    from app.services.seo_opportunity_mail import _MONO
+
+    th = (f'style="font-family:{_MONO};font-size:11px;letter-spacing:2px;'
+          'text-transform:uppercase;color:rgba(237,228,211,0.5);text-align:left;'
+          'padding:6px 10px 6px 0;font-weight:normal;"')
+    td = 'style="font-family:Georgia,serif;font-size:15px;padding:6px 10px 6px 0;"'
+    filas = [("Esta página", pagina["antes"], pagina["despues"])]
+    if pagina.get("sitio_antes"):
+        filas.append(("Todo el sitio", pagina["sitio_antes"], pagina["sitio_despues"]))
+    cuerpo = "".join(
+        f"<tr><td {td}>{nombre}</td>"
+        f"<td {td}>{_n(c0)} → {_n(c1)} &nbsp;{_delta_html(c0, c1)}</td>"
+        f"<td {td}>{_n(i0)} → {_n(i1)} &nbsp;{_delta_html(i0, i1)}</td></tr>"
+        for nombre, (c0, i0), (c1, i1) in filas)
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" '
+            f'style="border-collapse:collapse;margin:14px 0 0;width:100%;">'
+            f"<tr><th {th}></th><th {th}>Clics</th><th {th}>Impresiones</th></tr>"
+            f"{cuerpo}</table>")
+
+
+def _li(contenido: str, dato: str = "") -> str:
+    from app.services.seo_opportunity_mail import _MONO
+
+    extra = (f' <span style="font-family:{_MONO};font-size:12px;'
+             f'color:rgba(237,228,211,0.5);">{dato}</span>') if dato else ""
+    return (f'<li style="font-family:Georgia,serif;font-size:15px;line-height:1.5;'
+            f'color:rgba(237,228,211,0.85);margin:0 0 6px;">{contenido}{extra}</li>')
+
+
+def _ul(items: list[str]) -> str:
+    return f'<ul style="list-style:none;padding:0;margin:4px 0 0;">{"".join(items)}</ul>'
+
+
+def _subtitulo(texto: str, color: str = "rgba(237,228,211,0.55)") -> str:
+    from app.services.seo_opportunity_mail import _MONO
+
+    return (f'<p style="font-family:{_MONO};font-size:11px;letter-spacing:2px;'
+            f'text-transform:uppercase;color:{color};margin:20px 0 6px;">{texto}</p>')
+
+
+def _como_cambia(antes, ahora) -> str:
+    if ahora is None:
+        return "ya no aparece"
+    if antes is None:
+        return "no aparecía antes"
+    d = float(ahora) - float(antes)
+    if abs(d) <= 2:
+        return "la posición se mantiene"
+    return f"baja {d:.0f} puestos" if d > 0 else f"sube {-d:.0f} puestos"
+
+
+def _retoque_legible(retoque: str) -> str:
+    """«11-11-2026 (titles humanos (humanize_titles))» → «11-11: titles humanos»."""
+    fecha, _, motivo = retoque.partition(" (")
+    motivo = motivo[:-1] if motivo.endswith(")") else motivo
+    motivo = motivo.split(" (", 1)[0].strip() or "sin motivo"
+    return f"{fecha[:5]}: {motivo}"
+
+
+def _bloque_html(inf: dict, site: str) -> str:
+    from app.services.seo_opportunity_mail import _ACCENT, _MONO
+
+    esc = _html.escape
+    o, v = inf["opp"], inf["ventanas"]
+    partes = [
+        '<div style="margin:28px 0 0;padding:20px 22px;'
+        'border:1px solid rgba(237,228,211,0.10);background:rgba(237,228,211,0.02);">',
+        f'<p style="margin:0;font-family:Georgia,serif;font-size:20px;">'
+        f'<a href="{esc(site + o.path)}" style="color:#ede4d3;text-decoration:none;">'
+        f'{esc(o.path)}</a></p>',
+        f'<p style="margin:4px 0 0;font-family:{_MONO};font-size:12px;'
+        f'color:rgba(237,228,211,0.5);">fusión aplicada el {_d(o.applied_at):%d-%m-%Y} · '
+        f'{_fecha(v["antes"][0])}→{_fecha(v["antes"][1])} frente a '
+        f'{_fecha(v["despues"][0])}→{_fecha(v["despues"][1])}</p>',
+        _tabla_totales(inf["pagina"]),
+    ]
+
+    if inf["caidas"] or inf["desaparecen"]:
+        avisos = []
+        for c in inf["caidas"]:
+            muestra = (" · muestra pequeña"
+                       if int(c.get("impressions") or 0) < MUESTRA_PEQUENA else "")
+            avisos.append(_li(f"«{esc(c['query'])}» cae de la {_pos(c['antes'])} "
+                              f"a la {_pos(c['ahora'])}",
+                              f"{c['impressions']} impr. después{muestra}"))
+        for c in inf["desaparecen"]:
+            avisos.append(_li(f"«{esc(c['query'])}» desaparece",
+                              f"estaba en la {_pos(c['antes'])} con "
+                              f"{c['impressions_antes']} impr."))
+        partes += [_subtitulo("⚠ Búsquedas protegidas que caen", _ACCENT), _ul(avisos)]
+    else:
+        partes.append(
+            f'<p style="margin:16px 0 0;font-family:Georgia,serif;font-size:15px;'
+            f'color:#7fae6e;">✓ Ninguna búsqueda protegida cae más de '
+            f'{CAIDA_POSICIONES:g} puestos ni desaparece.</p>')
+
+    if inf.get("pierden"):
+        partes += [_subtitulo("Las que más impresiones pierden"), _ul([
+            _li(f"«{esc(x['query'])}» {_signo(format(x['delta'], '+d'))} impr.",
+                (f"pos {_pos(x['antes'])} → {_pos(x['ahora'])} · " if x["ahora"] is not None
+                 else f"pos {_pos(x['antes'])} · ") + _como_cambia(x["antes"], x["ahora"]))
+            for x in inf["pierden"]])]
+
+    if inf["objetivo"]:
+        partes.append(_subtitulo("Lo que la fusión quería ganar"))
+        con_datos = [ob for ob in inf["objetivo"] if ob["antes"] or ob["despues"]]
+        nunca = [ob for ob in inf["objetivo"] if not (ob["antes"] or ob["despues"])]
+        if con_datos:
+            partes.append(_ul([
+                _li(f"«{esc(ob['query'])}»",
+                    f"antes {esc(_q(ob['antes']))} · después {esc(_q(ob['despues']))}")
+                for ob in con_datos]))
+        if nunca:
+            n = len(nunca)
+            cabeza = (("Las otras " if con_datos else "Ninguna de las ") + f"{n} búsquedas"
+                      + (" no aparecen" if con_datos else " aparece")) if n > 1 else "No aparece"
+            partes.append(
+                f'<p style="margin:6px 0 0;font-family:Georgia,serif;font-size:15px;'
+                f'line-height:1.5;color:rgba(237,228,211,0.85);">{cabeza} en Google, ni '
+                f'antes ni después: '
+                + ", ".join(f"«{esc(ob['query'])}»" for ob in nunca) + ".</p>")
+
+    if inf["retoques"]:
+        partes.append(
+            '<p style="margin:18px 0 0;padding:10px 12px;font-family:Georgia,serif;'
+            'font-size:14px;line-height:1.5;color:rgba(237,228,211,0.7);'
+            'border-left:2px solid #b08a2a;background:rgba(176,138,42,0.06);">'
+            "<strong>Ojo:</strong> la página se volvió a tocar dentro de la ventana, "
+            "así que la medición mezcla los cambios: "
+            + "; ".join(esc(_retoque_legible(r)) for r in inf["retoques"]) + ".</p>")
+
+    partes.append("</div>")
+    return "".join(partes)
+
+
+def html_informe(informes: list[dict], site: str) -> str:
+    from app.services.seo_opportunity_mail import _cta, _marco
+
+    asunto, _ = texto_informe(informes, site)
+    titulo = asunto.split(" ", 1)[1] if asunto[:1] in "⚠📈" else asunto
+    subtitulo = (f"Cada fusión, sus {DIAS} días de después frente a sus {DIAS} de antes. "
+                 "Search Console, misma página, sin el día del cambio.")
+    cuerpo = "".join(_bloque_html(inf, site) for inf in informes)
+    pie = ('<p style="margin:32px 0 12px;font-family:Georgia,serif;font-size:14px;'
+           'color:rgba(237,228,211,0.6);">Nada se ha tocado solo. Si hiciera falta '
+           "revertir, es un botón del panel.</p>"
+           + _cta(f"{site}/biblioteca/admin/seo/oportunidades", "Abrir el panel"))
+    return _marco(_html.escape(titulo), subtitulo, cuerpo, pie)
+
+
 def _avisar(informes: list[dict]) -> None:
     from app.config import get_settings
     from app.services.email import EmailError, send_email
@@ -247,9 +434,9 @@ def _avisar(informes: list[dict]) -> None:
     to = get_settings().admin_email
     if not to:
         return
-    asunto, texto = texto_informe(informes, get_settings().site_url.rstrip("/"))
+    site = get_settings().site_url.rstrip("/")
+    asunto, texto = texto_informe(informes, site)
     try:
-        send_email(to=to, subject=asunto, html=f"<pre>{_html.escape(texto)}</pre>",
-                   text=texto)
+        send_email(to=to, subject=asunto, html=html_informe(informes, site), text=texto)
     except EmailError as exc:
         logger.error("[merge-watch] no se pudo avisar: %s", exc)

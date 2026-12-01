@@ -76,3 +76,28 @@ def test_las_que_mas_pierden_dicen_si_es_posicion_o_demanda():
     assert res["pierden"][0] == {"query": "extremoduro de donde son", "delta": -60,
                                  "antes": 9.9, "ahora": 10.1}
     assert not res["caidas"]
+
+
+def test_el_html_ordena_los_datos_y_no_es_un_pre():
+    # Hasta el 01-12-2026 el correo era el texto plano dentro de un <pre>: ilegible.
+    opp = SimpleNamespace(path="/robe", applied_at=datetime(2026, 10, 27, tzinfo=UTC))
+    inf = {"opp": opp,
+           "ventanas": {"antes": ["2026-09-29", "2026-10-26"],
+                        "despues": ["2026-10-28", "2026-11-24"]},
+           "caidas": [{"query": "robe", "antes": 9.7, "ahora": 25.0, "delta": 15.3,
+                       "impressions": 3}],
+           "desaparecen": [],
+           "pierden": [{"query": "que es robe", "delta": -25, "antes": 9.2, "ahora": 8.2}],
+           "objetivo": [{"query": "a", "antes": None, "despues": None},
+                        {"query": "b", "antes": None, "despues": None}],
+           "pagina": {"antes": (2, 647), "despues": (9, 403),
+                      "sitio_antes": (811, 57988), "sitio_despues": (1234, 81725)},
+           "retoques": ["12-11-2026 (títulos a la española (normalizar_titulos 12-11-2026))"]}
+    html = mw.html_informe([inf], "https://entreinteriores.com")
+    assert "<pre" not in html
+    assert "2 → 9" in html and "+350 %" in html and "647 → 403" in html and "−38 %" in html
+    assert "57.988 → 81.725" in html
+    assert "«robe» cae de la 9,7 a la 25,0" in html and "muestra pequeña" in html
+    assert "la posición se mantiene" in html
+    assert "Ninguna de las 2 búsquedas aparece" in html
+    assert "12-11: títulos a la española" in html and "normalizar_titulos" not in html
