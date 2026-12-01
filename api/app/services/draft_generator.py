@@ -265,6 +265,14 @@ CONSULTAS_AMPLIAS = (
     "grabación y conciertos de {t}", "canciones de {t} y su significado",
     "músicos y formación de {t}", "{t} en directo y gira",
 )
+CONSULTAS_AMPLIAS_CANCION = (
+    "historia de la canción {t}", "Robe habla de {t}", "significado de la letra de {t}",
+    "{t} en directo", "quién compuso y quién toca en {t}",
+)
+# Un análisis de canción es más corto que un post de disco: las retenidas del
+# 01-12-2026 rondaban 2.250-3.500 caracteres y el juez les pedía unas 250 palabras de
+# sustancia, no el largo de un disco.
+MIN_CUERPO_POR_TIPO = {"song-analysis": 1800}
 # Lo que es central para la web (un disco, la efeméride de Robe) y no se tira por una
 # tirada del juez en la frontera: va a la lectura de David.
 PIEZAS_CENTRALES = frozenset({"album-anniversary", "anniversary"})
@@ -311,6 +319,7 @@ def _fichas_propias(db, entity_type: str, entity) -> str:
 
 
 LETRA_MAX_CHARS = 1400
+LETRA_CANCION_MAX_CHARS = 5000
 
 
 def _letras_del_disco(db, entity_type: str, entity) -> str:
@@ -318,6 +327,14 @@ def _letras_del_disco(db, entity_type: str, entity) -> str:
     un disco solo traía un resumen corto por canción, sin versos: el juez pedía «versos
     que sostengan la lectura» y el redactor no tenía ninguno (18-11-2026). Cada verso que
     se cite lo sigue comprobando `lyric_guard` contra la letra."""
+    if entity_type == "song":
+        # El análisis de UNA canción: su letra entera. Sin ella, «Posado en un nenúfar»
+        # salió sin un solo verso citado (01-12-2026) y el juez lo tumbó por eso.
+        letra = (getattr(entity, "lyrics_clean", None) or "").strip()
+        if not letra:
+            return ""
+        return (f"[LETRA · «{entity.title}»] (verso citable LITERAL, nombrando la canción)\n"
+                + letra[:LETRA_CANCION_MAX_CHARS])
     if entity_type != "album":
         return ""
     bloques = []
@@ -350,20 +367,29 @@ def _buscar_lo_que_falta(db, client, tipo_pieza: str, dossier, subject: str
     from app.services.piece_checklist import Punto
 
     base = (subject or "").split(",")[0].strip()
+    artista = _artista_de(dossier.hard_facts)
     bloques, afirmable = [], {}
     puntos = list(pendientes(tipo_pieza, dossier.hard_facts))
     amplia = _BUSQUEDA_AMPLIA.get()
     if amplia:
         # Un punto «contexto» que no exige nada: su material solo engorda lo afirmable.
-        puntos.append(Punto("contexto", "contexto del disco", (), CONSULTAS_AMPLIAS))
+        amplias = CONSULTAS_AMPLIAS_CANCION if tipo_pieza == "song-analysis" else CONSULTAS_AMPLIAS
+        puntos.append(Punto("contexto", "contexto", (), amplias))
     for punto in puntos:
-        consultas = [c.format(t=base) for c in punto.consultas]
+        consultas = [c.format(t=base, a=artista) for c in punto.consultas]
         try:
             pasajes = material_para_consultas(db, consultas, k=8 if amplia else 4,
                                               max_pasajes=10 if amplia else 5)
         except Exception as exc:  # noqa: BLE001
             logger.warning("[draft] búsqueda de «%s» falló: %s", punto.clave, exc)
-            continue
+            pasajes = []
+        if punto.web:
+            # Lo que el corpus no trae se busca online (David, 01-12-2026: el análisis
+            # musical de una canción). Entra como FONDO, nunca se nombra, y solo se
+            # afirma lo que `corroborar` confirma, como cualquier dato de terceros.
+            web = _material_web([c.format(t=base, a=artista) for c in punto.web])
+            if web:
+                pasajes = pasajes + web
         if not pasajes:
             continue
         propios = [x for x in pasajes if x.get("kind") in ("robe_interview", "entorno_interview")]
@@ -387,6 +413,51 @@ def _buscar_lo_que_falta(db, client, tipo_pieza: str, dossier, subject: str
         logger.info("[draft] «%s»: %d pasaje(s), %d propio(s), %d dato(s) corroborado(s)",
                     punto.clave, len(pasajes), len(propios), len(verificados))
     return "\n\n".join(bloques), afirmable
+
+
+def _artista_de(hechos_duros: str) -> str:
+    """El artista de la primera línea de los hechos duros de una canción («… es una
+    canción de Extremoduro, del disco …»). Vacío si no consta."""
+    import re
+
+    m = re.search(r"es una canción de ([^,.\n]+)", hechos_duros or "")
+    return m.group(1).strip() if m else ""
+
+
+# Sitios que no aportan material sobre la música: letras (el verso lo tenemos nosotros
+# y `lyric_guard` lo comprueba), vídeo y tiendas.
+_WEB_SIN_MATERIAL = ("letras.", "lyrics", "genius.com", "musixmatch", "youtube.", "youtu.be",
+                     "spotify.", "apple.com", "amazon.", "deezer.", "tiktok.", "instagram.",
+                     "facebook.", "entreinteriores.com")
+WEB_PAGINAS_MAX = 3
+
+
+def _material_web(consultas: list[str]) -> list[dict]:
+    """Pasajes de la web para `consultas`, con la forma de `material_para_consultas`
+    (`kind="web"`): los fragmentos de Google y el cuerpo de las primeras páginas.
+
+    No se nombra la fuente en ningún sitio (la voz es nuestra), y como `kind` no es
+    propio, todo va al fondo: lo afirmable sale de `corroborar`."""
+    from app.services.article_extract import fetch_article
+    from app.services.news_research import web_research
+
+    vistos, hits = set(), []
+    for q in consultas:
+        for h in web_research(q, n=6):
+            url = h.get("url") or ""
+            if not url or url in vistos or any(x in url for x in _WEB_SIN_MATERIAL):
+                continue
+            vistos.add(url)
+            hits.append(h)
+    pasajes = [{"kind": "web", "title": h["title"], "fragmento": f"{h['title']}: {h['snippet']}"}
+               for h in hits if h.get("snippet")]
+    for h in hits[:WEB_PAGINAS_MAX]:
+        art = fetch_article(h["url"], max_chars=6000, resolve_google=False)
+        if art.ok and art.text:
+            pasajes.append({"kind": "web", "title": h["title"], "fragmento": art.text})
+    logger.info("[draft] web: %d resultado(s), %d pasaje(s) para %s", len(hits), len(pasajes),
+                consultas[:1])
+    return pasajes
 
 
 def _primary_keyword(p: ContentProposal) -> str:
@@ -473,6 +544,8 @@ def tipo_pieza_de(p: ContentProposal) -> str:
     from app.services.catalog_ideas import entidad_de
     if entidad_de(p.source_type) == ("album", "historia"):
         return "album-historia"
+    if p.kind == "spotlight" and getattr(p, "source_type", None) == "song":
+        return "song-analysis"
     return p.kind
 
 
@@ -521,9 +594,11 @@ def generate_body(db, p: ContentProposal) -> dict | None:
                 + (f" del disco «{album.title}»" if album else "")
                 + ". CITA versos textuales concretos entre comillas (copiados LITERAL "
                 "de la letra real que tienes en el material [LETRA]; nunca inventes un "
-                "verso), explica su significado, la música y su contexto. Nada genérico."
+                "verso), explica su significado, la música y su contexto. Nada genérico. "
+                "Nunca enumeres lo que la letra NO dice, NO aclara o NO explica: di lo que "
+                "sí dice y lo que significa."
             ),
-            tier=_tier, serp_guidance=_serp,
+            tier=_tier, serp_guidance=_serp, tipo_pieza="song-analysis",
         )
         if deep:
             return deep
@@ -1016,10 +1091,11 @@ def _corta(p: ContentProposal) -> bool:
 
     from app.services.piece_checklist import LISTAS
 
-    if tipo_pieza_de(p) not in LISTAS:
+    tipo = tipo_pieza_de(p)
+    if tipo not in LISTAS:
         return False
     texto = re.sub(r"(?m)^https?://\S+\s*$", "", p.body_md or "")
-    return len(texto.strip()) < MIN_CUERPO_CON_LISTON
+    return len(texto.strip()) < MIN_CUERPO_POR_TIPO.get(tipo, MIN_CUERPO_CON_LISTON)
 
 
 def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
