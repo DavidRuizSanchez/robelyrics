@@ -89,12 +89,35 @@ def _pick_spotlight_song(db, today: date):
         return None
     week = today.isocalendar().week
     idx = ((today.year * 53 + week) * 31) % len(rows)
+    medidas = 0
     for offset in range(len(rows)):
         cand = rows[(idx + offset) % len(rows)]
         ck = content_key_for("spotlight", song_id=cand.id)
-        if not is_duplicate(db, ck):
+        if is_duplicate(db, ck):
+            continue
+        # Sin material sobre la música no hay análisis que pase el juez, y el listón no se
+        # toca (David, 01-12-2026): se mide antes de proponer, como un «Cómo se hizo».
+        # Medir cuesta (Google + LLM), así que se prueban pocas por semana; si ninguna
+        # tiene material, esa semana no hay canción de la semana.
+        if medidas >= SPOTLIGHT_MEDIDAS_MAX:
+            break
+        medidas += 1
+        from app.services.draft_generator import MIN_MATERIAL_MUSICAL, material_musical
+
+        n, detalle = material_musical(db, cand)
+        if n >= MIN_MATERIAL_MUSICAL:
             return cand, ck
+        print(f"  spotlight «{cand.title}» descartada: {n} dato(s) musical(es) afirmable(s) "
+              f"(mínimo {MIN_MATERIAL_MUSICAL}) · {detalle}")
     return None
+
+
+SPOTLIGHT_MEDIDAS_MAX = 4
+# EN PAUSA desde el 01-12-2026 (David): el redactor de análisis de canción no pasa el
+# juez ni con material. «So payaso», con 3 datos musicales corroborados, sacó 38: el
+# texto no llevaba ninguno y estaba lleno de cautelas. Vuelve cuando se rehaga «por
+# historias», como los discos y las noticias. El filtro de material ya queda puesto.
+SPOTLIGHTS_EN_PAUSA = True
 
 
 def _insert(db, rows: list[dict]) -> int:
@@ -185,7 +208,9 @@ def main() -> None:
                 })
 
         # --- Spotlight: "canción de la semana" (1/semana, rotación) ---
-        spot = _pick_spotlight_song(db, today)
+        spot = None if SPOTLIGHTS_EN_PAUSA else _pick_spotlight_song(db, today)
+        if SPOTLIGHTS_EN_PAUSA:
+            print("  spotlight: en pausa (SPOTLIGHTS_EN_PAUSA)")
         if spot:
             song, spot_ck = spot
             actualidad.append({

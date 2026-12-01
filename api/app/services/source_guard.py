@@ -346,6 +346,10 @@ CONFESIONES = (
     "el material confirma", "el material no ", "el material disponible", "el material sitúa",
     "el material indica", "no dejó una explicación documentada",
     "no una interpretación confirmada por robe",
+    # Análisis de canción (01-12-2026, #505, #576, #595): el juez los tumbó por «enumerar
+    # lo que la letra no aclara» y «cautela repetida». Es narrar lo que falta.
+    "la letra no aclara", "la letra no explica", "la letra no identifica",
+    "la letra no dice", "la canción no aclara", "la canción no explica",
 )
 _CITA = re.compile(r"«[^»]*»|\"[^\"]*\"")
 
