@@ -86,3 +86,14 @@ def test_un_como_se_hizo_sin_historias_no_entra_al_banco(monkeypatch):
     filas = catalog_ideas.filas_para_el_banco(None, n=2)
     assert [f["source_id"] for f in filas] == [4]
     assert "Historias afirmables: 3 (mínimo 3)" in filas[0]["angle"]
+
+
+def test_el_patron_sql_no_lleva_signos_de_apertura():
+    """`unaccent` convierte «¿» en «?» también en el patrón: `\\m?Donde` reventaba la
+    consulta y abortaba la transacción del motor (01-12-2026, medido contra prod)."""
+    from app.services.corpus_for_queries import patron_palabra
+
+    assert patron_palabra("¿Dónde están mis amigos?") == r"\mDónde\ están\ mis\ amigos\M"
+    assert patron_palabra("¡Hijos de puta!") == r"\mHijos\ de\ puta\M"
+    assert patron_palabra("«Agila»") == r"\mAgila\M"
+    assert patron_palabra("¿?") == ""

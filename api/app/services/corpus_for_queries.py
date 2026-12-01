@@ -343,6 +343,20 @@ def tramos_con(material: str, hecho: str, ventana: int = VENTANA_CORROBORA) -> s
     return "\n…\n".join(trozos[:3])
 
 
+def patron_palabra(clave: str) -> str:
+    """El parámetro de `sql_contiene` para `clave`: palabra completa (`\\m…\\M`), o "" si
+    no queda nada que buscar.
+
+    Postgres aplica `unaccent` también al PATRÓN, y `unaccent` convierte «¿» en «?»: con
+    el disco «¿Dónde están mis amigos?» el patrón quedaba `\\m?Donde…`, un cuantificador
+    sin operando. La consulta fallaba («quantifier operand invalid»), la transacción
+    quedaba abortada y el motor profundo caía entero (análisis de «Posado en un nenúfar»,
+    01-12-2026). Los signos de apertura y las comillas se quitan, y los bordes también,
+    porque `\\m` delante de un signo no casa nunca."""
+    limpio = re.sub(r"[¿¡«»“”‘’…]", "", clave or "").strip(" \t\"'.,;:!?()[]-")
+    return r"\m" + re.escape(limpio) + r"\M" if limpio else ""
+
+
 def sql_contiene(i: int) -> str:
     """Condición SQL «content_clean contiene la clave :c{i}», sin distinguir tildes
     (extensión `unaccent`, instalada en el esquema inicial). Mismo criterio que
@@ -361,13 +375,14 @@ def en_dos_fuentes(db, hecho: str) -> list[str]:
     from sqlalchemy import text
 
     claves = claves_de(hecho)
-    if len(claves) < 2:
+    patrones = [x for x in (patron_palabra(c) for c in claves) if x]
+    if len(claves) < 2 or len(patrones) < 2:
         return []
-    cond = " and ".join(sql_contiene(i) for i in range(len(claves)))
+    cond = " and ".join(sql_contiene(i) for i in range(len(patrones)))
     filas = db.execute(text(
         f"select coalesce(author, title) as quien, title, content_clean from interpretation_sources "
         f"where kind <> 'youtube_comment' and {cond} limit 25"),
-        {f"c{i}": r"\m" + re.escape(c) + r"\M" for i, c in enumerate(claves)}).all()
+        {f"c{i}": p for i, p in enumerate(patrones)}).all()
     por_autor: dict[str, str] = {}
     for quien, titulo, contenido in filas:
         if quien not in por_autor and _juntos(contenido, claves):

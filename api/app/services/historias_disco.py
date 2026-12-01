@@ -179,14 +179,15 @@ def corroborado_en_otra_fuente(db, tramo: str, *, autor: str | None) -> str | No
     entrevista de Radio 3 que nombra a la banda y no dice nada de doce años."""
     from sqlalchemy import text
 
-    from app.services.corpus_for_queries import claves_de, sql_contiene, tramos_con
+    from app.services.corpus_for_queries import claves_de, patron_palabra, sql_contiene, tramos_con
     from app.services.web_verify import classify_with_evidence
 
     claves = claves_de(tramo)
-    if db is None or len(claves) < 2:
+    patrones = [x for x in (patron_palabra(c) for c in claves) if x]
+    if db is None or len(claves) < 2 or len(patrones) < 2:
         return None
-    cond = " and ".join(sql_contiene(i) for i in range(len(claves)))
-    params = {f"c{i}": r"\m" + re.escape(c) + r"\M" for i, c in enumerate(claves)}
+    cond = " and ".join(sql_contiene(i) for i in range(len(patrones)))
+    params = {f"c{i}": p for i, p in enumerate(patrones)}
     params["autor"] = autor or ""
     filas = db.execute(text(
         "select title, content_clean from interpretation_sources where kind <> "
