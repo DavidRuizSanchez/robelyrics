@@ -341,6 +341,28 @@ noticia desde un inventario de historias con su tramo LITERAL del artículo. Med
 
 Sin historia del artículo no hay post.
 
+### Lo que el juez ya tumbó no ocupa el calendario (01-12-2026)
+
+En noviembre el blog no publicó 20 de 30 días, y el 01-12 llegó "Hoy no se publica" con
+la efeméride de *Bienvenidos al temporal* dentro. No era mala suerte: de 17 programadas,
+**11 estaban `retenida` desde que se prepararon**. Cada una se caía en 0,02 s el día que
+le tocaba, la repesca gastaba sus tres intentos en otras retenidas (y en una noticia sin
+artículo, que además se descartaba) y el auto-programador del panel las volvía a meter
+en el calendario horas después.
+
+- `publishing.sale_sola` / `fecha_atada` son la única regla. No sale sola lo `retenida`
+  o `para_tu_lectura` sin `force_publish`.
+- **La repesca** (`backfill_candidates`) no coge lo que no sale solo y prueba primero lo
+  que ya `pasa`. Una noticia sin artículo se salta **sin gastar intento ni descartarse**.
+  El correo dice qué le pasó a cada pieza (retenida y por qué, o descartada).
+- **El auto-programador** no programa lo retenido. `juzgar_borrador` saca del calendario
+  la atemporal que queda retenida al prepararla; una efeméride conserva su día.
+- **`calendario_blog`** (`scripts/blog/revisar_calendario.py`, cron 07:00 UTC) mira los
+  próximos 7 días: desprograma lo retenido y tapa su día con lo siguiente que `pasa`,
+  manda a reescribir UNA vez la efeméride retenida (marca `reescrita_auto`, que
+  `con_nota` conserva) y avisa con 3 días de margen de lo que necesita mano. Un correo
+  por novedad (`notification_digests`, kind `blog_calendario`).
+
 Medido el 23-11-2026 por el camino completo (`research_and_write` más los gates del día
 D, en seco sobre 9 noticias reales). Lo que destapó:
 
