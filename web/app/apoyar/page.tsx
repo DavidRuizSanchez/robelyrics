@@ -10,7 +10,7 @@ import { APOYAR_PATH, KOFI_LABEL } from "@/lib/apoyo";
 // llevaban a /biblioteca/donar, que pide sesión. Fuera del índice, como aquella.
 export const metadata: Metadata = {
   title: "Apoyar Entre Interiores",
-  description: "Invita a un café a Entre Interiores en Ko-fi.",
+  description: "Invítame a algo pa podé fumar en Ko-fi.",
   robots: { index: false, follow: true },
 };
 
@@ -52,7 +52,7 @@ export default function ApoyarPage() {
             una propina
           </p>
           <h2 className="font-serif text-2xl md:text-3xl text-ink leading-[1.1] mb-3">
-            Invítame a un café en Ko-fi
+            Invítame a algo pa podé fumar en Ko-fi
           </h2>
           <p className="font-serif italic text-ink-dim text-base md:text-lg leading-relaxed mb-6 max-w-2xl">
             Ko-fi permite dejar una propina puntual, de la cantidad que quieras,
@@ -62,7 +62,7 @@ export default function ApoyarPage() {
             ubicacion="apoyar"
             className="inline-block bg-accent hover:bg-accent-bright text-white font-mono text-[12px] tracking-[3px] uppercase px-9 py-4 transition-colors"
           >
-            Invitar a un café →
+            Invítame a algo pa podé fumar →
           </KofiLink>
           <p className="mt-4 font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
             {KOFI_LABEL}
