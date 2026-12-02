@@ -29,7 +29,7 @@ export default function ApoyoCTA({ ubicacion = "post" }: { ubicacion?: string })
         ubicacion={ubicacion}
         className="inline-block bg-accent hover:bg-accent-bright text-white font-mono text-[12px] tracking-[3px] uppercase px-9 py-4 transition-colors"
       >
-        Invitar a un café · Ko-fi →
+        Invítame a algo pa podé fumar · Ko-fi →
       </KofiLink>
 
       <p className="mt-6 font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
