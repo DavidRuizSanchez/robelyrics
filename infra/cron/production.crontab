@@ -349,3 +349,16 @@ DC="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 # la Mac (IP residencial) — aquí solo se DETECTA y se AVISA (la IP del server
 # está bloqueada por el antibot de YouTube).
 0 7 */3 * * cd $APP_DIR && $DC exec -T api python -m scripts.youtube.detect_uploads >> /var/log/robelyrics-cron.log 2>&1
+
+# ============================================================================
+# Logs de acceso de Caddy → panel /biblioteca/admin/logs (02-12-2026)
+# ============================================================================
+# Cada hora (min 7): lo nuevo del log entra en access_log y se rehace el resumen de
+# hoy. El fichero es de root dentro del contenedor `caddy` y el api no lo monta: se
+# pasa por la entrada estándar. Se lee el vivo MÁS el último rotado, porque Caddy
+# rota a medianoche UTC y lo escrito entre la última pasada y las 00:00 queda en el
+# .gz. Repetir no duplica (line_hash) y lo ya cargado ni se clasifica.
+7 * * * * cd $APP_DIR && docker exec caddy sh -c 'f=$(ls -t /data/access-entreinteriores-*.log.gz 2>/dev/null | head -1); [ -n "$f" ] && zcat "$f"; cat /data/access-entreinteriores.log' | $DC exec -T api python -m scripts.accesos.ingest --stdin >> /var/log/robelyrics-cron.log 2>&1 && $DC exec -T api python -m scripts.accesos.mantener --resumenes --dias 0 >> /var/log/robelyrics-cron.log 2>&1
+# 00:40 UTC: rangos de IP de los bots, resúmenes de ayer y hoy, y purga del detalle de
+# más de 30 días (con él, las IPs: es lo que dice la política de privacidad).
+40 0 * * * cd $APP_DIR && $DC exec -T api python -m scripts.accesos.mantener >> /var/log/robelyrics-cron.log 2>&1

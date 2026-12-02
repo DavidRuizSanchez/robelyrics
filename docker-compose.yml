@@ -76,6 +76,10 @@ services:
       # llegaba al contenedor (23-11-2026).
       BLOG_NOTICIAS_HISTORIAS: ${BLOG_NOTICIAS_HISTORIAS:-}
       MONITOR_BASE_URL: ${MONITOR_BASE_URL:-}
+      # IPs públicas propias (el servidor), separadas por comas: su tráfico es «propio» en
+      # los logs de acceso. Va en el .env y no en el código porque el repo es público y la
+      # IP de origen no se publica (permitiría saltarse Cloudflare). 02-12-2026.
+      ACCESOS_IPS_PROPIAS: ${ACCESOS_IPS_PROPIAS:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       REDDIT_CLIENT_ID: ${REDDIT_CLIENT_ID:-}
       REDDIT_CLIENT_SECRET: ${REDDIT_CLIENT_SECRET:-}

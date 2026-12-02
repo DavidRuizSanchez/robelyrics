@@ -16,6 +16,7 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     ARRAY,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -26,6 +27,7 @@ from sqlalchemy import (
     Integer,
     JSON,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -2495,6 +2497,150 @@ class PageChange(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# --------------------------------------------------------------------------- #
+# Logs de acceso de Caddy (`app/services/accesos/`, 02-12-2026)
+#
+# Tamaño controlado por diseño (petición de David): el detalle por petición
+# (`access_log`, con la IP) vive 30 días, que es lo que permite la política de
+# privacidad, y lo que queda para siempre son los resúmenes diarios sin IP.
+# --------------------------------------------------------------------------- #
+class UserAgent(Base):
+    """Diccionario de user-agents: cada uno se guarda una vez y se sabe cuándo
+    apareció por primera vez (así se detecta un agente nuevo)."""
+
+    __tablename__ = "user_agents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ua_hash: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
+    ua: Mapped[str] = mapped_column(Text, nullable=False)
+    agent_class: Mapped[str] = mapped_column(String(24), nullable=False)
+    agent_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    operador: Mapped[str | None] = mapped_column(String(64))
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AccessLog(Base):
+    """Una petición. 30 días y se borra (`resumenes.purgar`)."""
+
+    __tablename__ = "access_log"
+    __table_args__ = (
+        Index("ix_access_log_class_ts", "agent_class", "ts"),
+        Index("ix_access_log_path", "path"),
+        Index("ix_access_log_ip", "ip"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"),
+                                    primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    method: Mapped[str] = mapped_column(String(8), nullable=False, default="")
+    path: Mapped[str] = mapped_column(String(1000), nullable=False)
+    query: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    status: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    ua_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("user_agents.id", ondelete="SET NULL")
+    )
+    ip: Mapped[str | None] = mapped_column(String(64))
+    country: Mapped[str | None] = mapped_column(String(2))
+    via_cloudflare: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    referer: Mapped[str | None] = mapped_column(String(500))
+    referer_host: Mapped[str | None] = mapped_column(String(255))
+    ai_referral: Mapped[str | None] = mapped_column(String(32))
+    resource_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    page_type: Mapped[str | None] = mapped_column(String(16))
+    agent_class: Mapped[str] = mapped_column(String(24), nullable=False)
+    agent_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    verification: Mapped[str | None] = mapped_column(String(16))
+    signature_agent: Mapped[str | None] = mapped_column(String(255))
+    next_cache: Mapped[str | None] = mapped_column(String(8))
+    cf_ray: Mapped[str | None] = mapped_column(String(32))
+    line_hash: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
+
+
+class AccessDaily(Base):
+    """Resumen diario para siempre, sin IP: lo que pintan las tendencias."""
+
+    __tablename__ = "access_daily"
+    __table_args__ = (
+        UniqueConstraint("day", "agent_class", "agent_name", "verification", "resource_type",
+                         "status_class", "country", "ai_referral", name="uq_access_daily"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    agent_class: Mapped[str] = mapped_column(String(24), nullable=False)
+    agent_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    verification: Mapped[str] = mapped_column(String(16), nullable=False, default="")
+    resource_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    status_class: Mapped[str] = mapped_column(String(3), nullable=False)
+    country: Mapped[str] = mapped_column(String(2), nullable=False, default="")
+    ai_referral: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    bytes: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"),
+                                       nullable=False, default=0)
+    ips: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    paths: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    duration_ms_sum: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"),
+                                                 nullable=False, default=0)
+
+
+class AccessPageDaily(Base):
+    """Por página y día, solo lo que sirve para posicionar: páginas HTML, robots.txt,
+    sitemaps y llms.txt, pedidos por buscadores, IA, agentes y personas."""
+
+    __tablename__ = "access_page_daily"
+    __table_args__ = (
+        UniqueConstraint("day", "path", "agent_class", "agent_name", name="uq_access_page_daily"),
+        Index("ix_access_page_daily_path", "path"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    path: Mapped[str] = mapped_column(String(1000), nullable=False)
+    page_type: Mapped[str | None] = mapped_column(String(16))
+    agent_class: Mapped[str] = mapped_column(String(24), nullable=False)
+    agent_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    hits_2xx: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    hits_3xx: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    hits_4xx: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    hits_5xx: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    verificados: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_ts: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class BotIpRange(Base):
+    """Rangos de IP que publica cada operador (`data/agentes.yaml` → `fuentes_ip`)."""
+
+    __tablename__ = "bot_ip_ranges"
+    __table_args__ = (Index("ix_bot_ip_ranges_fuente", "fuente"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fuente: Mapped[str] = mapped_column(String(32), nullable=False)
+    cidr: Mapped[str] = mapped_column(String(64), nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class LogIngestRun(Base):
+    """Una pasada de ingesta: cuánto se leyó, cuánto entró y por qué se descartó el resto."""
+
+    __tablename__ = "log_ingest_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fuente: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    leidas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    insertadas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    repetidas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    antiguas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    invalidas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 # --------------------------------------------------------------------------- #

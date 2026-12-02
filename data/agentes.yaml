@@ -1,0 +1,238 @@
+# Registro de agentes para clasificar los logs de acceso (02-12-2026).
+#
+# Sacado de los datos: los ~200 user-agents más frecuentes del 16-11 al 01-12-2026
+# (107.890 peticiones), más los operadores de IA documentados. Se recorre EN ORDEN y
+# gana el primero que casa (`patron` es una regex sin distinguir mayúsculas), así que
+# lo específico va antes que lo general (Google-Agent antes que Googlebot).
+#
+# clase:
+#   buscador          rastreador de un buscador web
+#   ia_entrenamiento  rastreador que recoge contenido para entrenar modelos
+#   ia_busqueda       rastreador que indexa para responder en un asistente o buscador de IA
+#   ia_usuario        visita lanzada por una persona desde un asistente (ChatGPT-User…)
+#   agente            agente que navega y actúa por encargo de una persona (Google-Agent…)
+#   herramienta_seo   herramientas SEO y de enlaces (Ahrefs, Semrush…)
+#   preview           vistas previas de enlaces (redes, mensajería)
+#   servicio          servicios técnicos legítimos (precarga de Chrome, monitorización)
+#   escaner           escáneres de vulnerabilidades o de internet
+#   script            librerías y herramientas genéricas (curl, python, node…)
+#   otro_bot          se declara bot pero no está en el registro
+#   (persona_probable, navegador_sospechoso y propio los decide el clasificador)
+#
+# verificar: ids de `fuentes_ip` (rangos publicados) o `rdns` (sufijos de DNS inverso
+# con confirmación directa). Sin `verificar`, la verificación es «no_verificable».
+# Si la IP no casa con nada de lo publicado: «no_coincide» (posible suplantación; no
+# «falso»: 69.59.197.165 decía ser GoogleOther, no estaba en ninguna lista y resultó
+# ser cache.google.com, una caché de Google en un operador).
+# firma: dominio esperado en la cabecera Signature-Agent (Web Bot Auth).
+
+agentes:
+  # --- Google -------------------------------------------------------------
+  - {nombre: Google-Agent, patron: 'Google-Agent', clase: agente, operador: Google,
+     verificar: [google_agentes], firma: agent.bot.goog, rdns: [googlebot.com, google.com, googleusercontent.com]}
+  - {nombre: Google-InspectionTool, patron: 'Google-InspectionTool', clase: buscador,
+     operador: Google, verificar: [google_comun, google_especiales], rdns: [googlebot.com, google.com, googleusercontent.com]}
+  - {nombre: Googlebot-Image, patron: 'Googlebot-Image', clase: buscador, operador: Google,
+     verificar: [google_comun], rdns: [googlebot.com, google.com, googleusercontent.com]}
+  - {nombre: Googlebot-Video, patron: 'Googlebot-Video', clase: buscador, operador: Google,
+     verificar: [google_comun], rdns: [googlebot.com, google.com, googleusercontent.com]}
+  - {nombre: Googlebot-News, patron: 'Googlebot-News', clase: buscador, operador: Google,
+     verificar: [google_comun], rdns: [googlebot.com, google.com, googleusercontent.com]}
+  - {nombre: Storebot-Google, patron: 'Storebot-Google', clase: buscador, operador: Google,
+     verificar: [google_comun, google_especiales], rdns: [googlebot.com, google.com, googleusercontent.com]}
+  - {nombre: GoogleOther, patron: 'GoogleOther', clase: buscador, operador: Google,
+     verificar: [google_comun], rdns: [googlebot.com, google.com, googleusercontent.com]}
+  - {nombre: Googlebot, patron: 'Googlebot', clase: buscador, operador: Google,
+     verificar: [google_comun], rdns: [googlebot.com, google.com, googleusercontent.com]}
+  - {nombre: AdsBot-Google, patron: 'AdsBot-Google|Mediapartners-Google', clase: servicio,
+     operador: Google, verificar: [google_especiales], rdns: [googlebot.com, google.com, googleusercontent.com]}
+  - {nombre: Google-Read-Aloud, patron: 'Google-Read-Aloud', clase: ia_usuario, operador: Google,
+     verificar: [google_usuario], rdns: [googlebot.com, google.com, googleusercontent.com]}
+  - {nombre: FeedFetcher-Google, patron: 'FeedFetcher-Google', clase: servicio, operador: Google,
+     verificar: [google_usuario], rdns: [googlebot.com, google.com, googleusercontent.com]}
+  - {nombre: Google-Site-Verification, patron: 'Google-Site-Verification', clase: servicio,
+     operador: Google, verificar: [google_usuario], rdns: [googlebot.com, google.com, googleusercontent.com]}
+  - {nombre: Chrome Prefetch Proxy, patron: 'Chrome Privacy Preserving Prefetch Proxy',
+     clase: servicio, operador: Google}
+
+  # --- Microsoft, Apple y otros buscadores ---------------------------------
+  - {nombre: Bingbot, patron: 'bingbot|BingPreview|msnbot', clase: buscador, operador: Microsoft,
+     verificar: [bing], rdns: [search.msn.com]}
+  - {nombre: Applebot, patron: 'Applebot', clase: buscador, operador: Apple,
+     verificar: [apple], rdns: [applebot.apple.com]}
+  - {nombre: DuckDuckBot, patron: 'DuckDuckBot', clase: buscador, operador: DuckDuckGo,
+     verificar: [duckduckgo], firma: bot.duckduckgo.com}
+  - {nombre: DuckAssistBot, patron: 'DuckAssistBot', clase: ia_busqueda, operador: DuckDuckGo,
+     verificar: [duckduckgo]}
+  - {nombre: YandexBot, patron: 'YandexBot|YandexImages|YandexMobileBot', clase: buscador,
+     operador: Yandex, rdns: [yandex.ru, yandex.net, yandex.com]}
+  - {nombre: Baiduspider, patron: 'Baiduspider', clase: buscador, operador: Baidu,
+     rdns: [baidu.com, baidu.jp]}
+  - {nombre: PetalBot, patron: 'PetalBot', clase: buscador, operador: Huawei,
+     rdns: [petalsearch.com]}
+  - {nombre: Qwantbot, patron: 'Qwantbot|Qwantify', clase: buscador, operador: Qwant}
+  - {nombre: SeznamBot, patron: 'SeznamBot', clase: buscador, operador: Seznam}
+  - {nombre: Bravebot, patron: 'Bravebot', clase: buscador, operador: Brave}
+  - {nombre: MojeekBot, patron: 'MojeekBot', clase: buscador, operador: Mojeek}
+  - {nombre: Yahoo Slurp, patron: 'Yahoo! Slurp', clase: buscador, operador: Yahoo}
+
+  # --- OpenAI -------------------------------------------------------------
+  - {nombre: ChatGPT-User, patron: 'ChatGPT-User', clase: ia_usuario, operador: OpenAI,
+     verificar: [openai_chatgpt_user]}
+  - {nombre: OAI-SearchBot, patron: 'OAI-SearchBot', clase: ia_busqueda, operador: OpenAI,
+     verificar: [openai_searchbot]}
+  - {nombre: GPTBot, patron: 'GPTBot', clase: ia_entrenamiento, operador: OpenAI,
+     verificar: [openai_gptbot]}
+
+  # --- Anthropic ------------------------------------------------------------
+  - {nombre: Claude-User, patron: 'Claude-User', clase: ia_usuario, operador: Anthropic,
+     verificar: [anthropic]}
+  - {nombre: Claude-SearchBot, patron: 'Claude-SearchBot', clase: ia_busqueda, operador: Anthropic,
+     verificar: [anthropic]}
+  - {nombre: ClaudeBot, patron: 'ClaudeBot|anthropic-ai|Claude-Web', clase: ia_entrenamiento,
+     operador: Anthropic, verificar: [anthropic]}
+
+  # --- Perplexity -----------------------------------------------------------
+  - {nombre: Perplexity-User, patron: 'Perplexity-User', clase: ia_usuario, operador: Perplexity,
+     verificar: [perplexity_user]}
+  - {nombre: PerplexityBot, patron: 'PerplexityBot', clase: ia_busqueda, operador: Perplexity,
+     verificar: [perplexity_bot]}
+
+  # --- Meta -----------------------------------------------------------------
+  - {nombre: meta-webindexer, patron: 'meta-webindexer', clase: ia_busqueda, operador: Meta}
+  - {nombre: meta-externalagent, patron: 'meta-externalagent|meta-externalfetcher',
+     clase: ia_entrenamiento, operador: Meta}
+  - {nombre: facebookexternalhit, patron: 'facebookexternalhit|facebookcatalog|Facebot',
+     clase: preview, operador: Meta}
+
+  # --- Otras IA ---------------------------------------------------------------
+  - {nombre: MistralAI-User, patron: 'MistralAI-User', clase: ia_usuario, operador: Mistral}
+  - {nombre: Gemini-Deep-Research, patron: 'Gemini-Deep-Research', clase: ia_usuario,
+     operador: Google}
+  - {nombre: Bytespider, patron: 'Bytespider', clase: ia_entrenamiento, operador: ByteDance}
+  - {nombre: Amazonbot, patron: 'Amazonbot', clase: ia_entrenamiento, operador: Amazon,
+     verificar: [amazon]}
+  - {nombre: CCBot, patron: 'CCBot', clase: ia_entrenamiento, operador: Common Crawl,
+     verificar: [ccbot], rdns: [crawl.commoncrawl.org]}
+  - {nombre: cohere-ai, patron: 'cohere-ai|cohere-training', clase: ia_entrenamiento, operador: Cohere}
+  - {nombre: AI2Bot, patron: 'AI2Bot', clase: ia_entrenamiento, operador: AI2}
+  - {nombre: Diffbot, patron: 'Diffbot', clase: ia_entrenamiento, operador: Diffbot}
+  - {nombre: ImagesiftBot, patron: 'ImagesiftBot', clase: ia_entrenamiento, operador: Hive}
+  - {nombre: Timpibot, patron: 'Timpibot', clase: ia_entrenamiento, operador: Timpi}
+  - {nombre: omgili, patron: 'omgili|webzio', clase: ia_entrenamiento, operador: Webz.io}
+  - {nombre: ShapBot, patron: 'ShapBot', clase: ia_busqueda, operador: Parallel,
+     firma: shapbot.parallel.ai}
+  - {nombre: ExaSearchBot, patron: 'ExaSearchBot|Exabot', clase: ia_busqueda, operador: Exa,
+     firma: crawler.exa.ai}
+  - {nombre: KeenableBot, patron: 'KeenableBot', clase: ia_busqueda, operador: Keenable}
+  - {nombre: YouBot, patron: 'YouBot', clase: ia_busqueda, operador: You.com}
+  - {nombre: PhindBot, patron: 'PhindBot', clase: ia_busqueda, operador: Phind}
+  - {nombre: CrolBot, patron: 'CrolBot', clase: otro_bot, operador: cloro.dev}
+
+  # --- Herramientas SEO --------------------------------------------------------
+  - {nombre: AhrefsBot, patron: 'AhrefsBot|AhrefsSiteAudit', clase: herramienta_seo,
+     operador: Ahrefs, firma: ahrefs.com}
+  - {nombre: SemrushBot, patron: 'SemrushBot|SiteAuditBot|SplitSignalBot', clase: herramienta_seo,
+     operador: Semrush}
+  - {nombre: Barkrowler, patron: 'Barkrowler', clase: herramienta_seo, operador: Babbar,
+     firma: ibou.io}
+  - {nombre: SEOJuice, patron: 'SEOJuice', clase: herramienta_seo, operador: SEOJuice}
+  - {nombre: MJ12bot, patron: 'MJ12bot', clase: herramienta_seo, operador: Majestic}
+  - {nombre: DotBot, patron: 'DotBot', clase: herramienta_seo, operador: Moz}
+  - {nombre: DataForSeoBot, patron: 'DataForSeoBot', clase: herramienta_seo, operador: DataForSEO}
+  - {nombre: Screaming Frog, patron: 'Screaming Frog', clase: herramienta_seo,
+     operador: Screaming Frog}
+  - {nombre: Sitebulb, patron: 'Sitebulb', clase: herramienta_seo, operador: Sitebulb}
+  - {nombre: serpstatbot, patron: 'serpstatbot', clase: herramienta_seo, operador: Serpstat}
+  - {nombre: BLEXBot, patron: 'BLEXBot', clase: herramienta_seo, operador: WebMeUp}
+
+  # --- Vistas previas -------------------------------------------------------
+  - {nombre: Iframely, patron: 'Iframely', clase: preview, operador: Iframely}
+  - {nombre: Twitterbot, patron: 'Twitterbot', clase: preview, operador: X}
+  - {nombre: Slackbot, patron: 'Slackbot|Slack-ImgProxy', clase: preview, operador: Slack}
+  - {nombre: WhatsApp, patron: 'WhatsApp', clase: preview, operador: Meta}
+  - {nombre: TelegramBot, patron: 'TelegramBot', clase: preview, operador: Telegram}
+  - {nombre: Discordbot, patron: 'Discordbot', clase: preview, operador: Discord}
+  - {nombre: LinkedInBot, patron: 'LinkedInBot', clase: preview, operador: LinkedIn}
+  - {nombre: Pinterestbot, patron: 'Pinterest', clase: preview, operador: Pinterest}
+  - {nombre: Embedly, patron: 'Embedly', clase: preview, operador: Embedly}
+  # La app de Instagram pide el enlace para su vista previa con un UA propio, sin
+  # «Mozilla». Quien abre el enlace en su navegador interno sí lleva «Mozilla/5.0 (…».
+  - {nombre: Instagram, patron: '^Instagram \d', clase: preview, operador: Meta}
+  # Vista previa de enlaces de iOS (Mensajes): 103 peticiones del 16-11 al 01-12.
+  - {nombre: Apple link preview, patron: '^NetworkingExtension/', clase: preview, operador: Apple}
+
+  # --- Servicios y monitorización -----------------------------------------------
+  - {nombre: UptimeRobot, patron: 'UptimeRobot', clase: servicio, operador: UptimeRobot}
+  - {nombre: Pingdom, patron: 'Pingdom', clase: servicio, operador: Pingdom}
+  - {nombre: ccrawl, patron: 'ccrawl/', clase: otro_bot, operador: desconocido}
+
+  # --- Escáneres --------------------------------------------------------------
+  - {nombre: CensysInspect, patron: 'CensysInspect', clase: escaner, operador: Censys}
+  - {nombre: Expanse, patron: 'Expanse', clase: escaner, operador: Palo Alto}
+  - {nombre: WP-Safe-Scanner, patron: 'WP-Safe-Scanner|WPScan|CMS-Checker', clase: escaner, operador: desconocido}
+  - {nombre: zgrab, patron: 'zgrab|masscan|Nuclei|sqlmap|nmap|Nikto|l9explore|httpx - Open-source',
+     clase: escaner, operador: desconocido}
+  - {nombre: UA con erratas, patron: 'Mozlila|Moblie|Bulid/', clase: escaner, operador: desconocido}
+
+  # --- Scripts y librerías -------------------------------------------------------
+  - {nombre: curl, patron: '^curl/', clase: script}
+  - {nombre: python, patron: '^python-|^Python/|aiohttp|Scrapy', clase: script}
+  - {nombre: node, patron: '^node$|^node-fetch|axios|undici', clase: script}
+  - {nombre: Go-http-client, patron: 'Go-http-client', clase: script}
+  - {nombre: wget, patron: '^Wget', clase: script}
+  - {nombre: Java, patron: '^Java/|okhttp|Apache-HttpClient', clase: script}
+  - {nombre: HeadlessChrome, patron: 'HeadlessChrome|PhantomJS|Puppeteer|Playwright',
+     clase: script}
+
+# Rangos de IP publicados por cada operador. URLs sacadas de su documentación oficial
+# y descargadas el 02-12-2026 (todas 200). Los prefijos se extraen por las claves
+# `ipv4Prefix`, `ipv6Prefix` o `ip_prefix`, así que vale aunque el formato cambie un
+# poco: Amazon los publica DENTRO de una página HTML, sin máscara y con `ip_prefix`
+# en una de sus listas. Meta no publica rangos ni DNS inverso (doc del 21-05-2026).
+fuentes_ip:
+  google_comun: [https://developers.google.com/static/crawling/ipranges/common-crawlers.json]
+  google_especiales: [https://developers.google.com/static/crawling/ipranges/special-crawlers.json]
+  google_usuario:
+    - https://developers.google.com/static/crawling/ipranges/user-triggered-fetchers.json
+    - https://developers.google.com/static/crawling/ipranges/user-triggered-fetchers-google.json
+  google_agentes: [https://developers.google.com/static/crawling/ipranges/user-triggered-agents.json]
+  bing: [https://www.bing.com/toolbox/bingbot.json]
+  openai_gptbot: [https://openai.com/gptbot.json]
+  openai_searchbot: [https://openai.com/searchbot.json]
+  openai_chatgpt_user: [https://openai.com/chatgpt-user.json]
+  perplexity_bot: [https://www.perplexity.ai/perplexitybot.json]
+  perplexity_user: [https://www.perplexity.ai/perplexity-user.json]
+  apple: [https://search.developer.apple.com/applebot.json]
+  amazon:
+    - https://developer.amazon.com/amazonbot/ip-addresses/
+    - https://developer.amazon.com/amazonbot/searchbot-ip-addresses/
+    - https://developer.amazon.com/amazonbot/live-ip-addresses/
+  duckduckgo: [https://duckduckgo.com/duckduckbot.json]
+  anthropic: [https://claude.com/crawling/bots.json]
+  ccbot: [https://index.commoncrawl.org/ccbot.json]
+
+# Firmas Web Bot Auth sin user-agent conocido: el dominio de Signature-Agent dice quién es.
+firmas:
+  agent.bot.goog: {nombre: Google-Agent, clase: agente, operador: Google}
+  chatgpt.com: {nombre: ChatGPT Agent, clase: agente, operador: OpenAI}
+
+# Asistentes de IA de los que llega gente (Referer o utm_source).
+referencias_ia:
+  chatgpt: ['chatgpt.com', 'chat.openai.com']
+  perplexity: ['perplexity.ai']
+  gemini: ['gemini.google.com', 'bard.google.com']
+  copilot: ['copilot.microsoft.com', 'copilot.cloud.microsoft']
+  claude: ['claude.ai']
+  deepseek: ['chat.deepseek.com']
+  mistral: ['chat.mistral.ai']
+  meta_ai: ['meta.ai']
+  grok: ['grok.com']
+  you: ['you.com']
+# Apps de asistente que abren la web dentro de su propio navegador (por el user-agent).
+apps_ia:
+  gemini: 'GeminiiOS|GeminiAndroid'
+  chatgpt: 'ChatGPT/\d'
+
+# Rutas que solo pide un escáner: cualquier user-agent que las pida es escáner.
+rutas_escaner: '^/(\.(?!well-known/)|\.git|\.aws|\.ssh|\.svn|\.DS_Store|\.vscode|wp-|wordpress|xmlrpc\.php|phpmyadmin|pma|admin\.php|config\.(php|json|yml)|vendor/|cgi-bin|boaform|actuator|server-status|_profiler|telescope|debug|backup|sites/default|app/etc|api/v1/|owa/|autodiscover)'
