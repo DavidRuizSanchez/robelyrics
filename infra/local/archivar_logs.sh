@@ -91,4 +91,17 @@ if ssh robelyrics "test -f /opt/robelyrics/api/scripts/accesos/gsc_diario.py" 2>
   fi
 fi
 
+# 5. GA4 por página de entrada, día y fuente: mismo token y mismo camino que GSC.
+if ssh robelyrics "test -f /opt/robelyrics/api/scripts/accesos/ga4_diario.py" 2>/dev/null; then
+  if PYTHONPATH="$REPO/api" arch -arm64 python3 -m scripts.accesos.ga4_diario descargar \
+       --dias 10 --out "$DIR/ga4_page_daily.json"; then
+    ssh robelyrics "mkdir -p /opt/robelyrics/data/accesos" \
+      && rsync -az "$DIR/ga4_page_daily.json" robelyrics:/opt/robelyrics/data/accesos/ \
+      && ssh robelyrics "cd /opt/robelyrics && $DC exec -T api python -m scripts.accesos.ga4_diario cargar --fichero /app/data/accesos/ga4_page_daily.json" \
+      || avisar "No se pudo cargar GA4 en prod"
+  else
+    avisar "GA4 no devolvió datos. Si es invalid_grant: python -m scripts.seo.gsc_reauth"
+  fi
+fi
+
 echo "[archivar-logs] hecho: $(ls "$BRUTO" | wc -l | tr -d ' ') brutos, $(ls "$ANONIMO" | wc -l | tr -d ' ') anónimos"

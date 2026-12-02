@@ -10,6 +10,7 @@ type Fila = {
   googlebot_no_200: number; en_sitemap: boolean | null; status_monitor: number | null; noindex: boolean;
   clics: number; impresiones: number; posicion: number | null;
   profundidad: number | null; enlaces: number | null; enlaces_cuerpo: number | null; status_rastreo: number | null;
+  ga4_sesiones: number; ga4_desde_ia: number; ga4_organico: number;
 };
 type Rastreo = {
   fecha: string | null; paginas_200?: number; huerfanas?: number; solo_menu?: number; profundas?: number;
@@ -23,12 +24,14 @@ type Datos = {
   sitemap_total: number; googlebot_no_200: number; googlebot_fuera_sitemap: number; paginas_desde_asistentes: number;
   rastreadas_sin_impresiones: number; impresiones_sin_rastreo: number; gsc_hasta: string | null;
   googlebot_no_200_enlazadas: number | null; rastreo: Rastreo;
+  gsc_clics_comparables: number; ga4_google_organico: number; ga4_hasta: string | null;
 };
 
 const ORDENES = [
   { value: "googlebot", label: "Googlebot" },
   { value: "impresiones", label: "Impresiones (GSC)" },
   { value: "clics", label: "Clics (GSC)" },
+  { value: "ga4", label: "Sesiones (GA4)" },
   { value: "ia_usuario", label: "Visitas desde asistentes" },
   { value: "ia_busqueda", label: "IA que busca" },
   { value: "ia_entrenamiento", label: "IA que entrena" },
@@ -82,10 +85,16 @@ export default async function Paginas({ sp }: { sp: Params }) {
                 hint="Googlebot las visita y no salen en Google (GSC)" />
         <Metric label="Con impresiones y sin rastreo" value={cifra(d.impresiones_sin_rastreo)}
                 hint="salen en Google y Googlebot no ha vuelto en el periodo" />
+        <Metric label="Clics de Google que ve GA4"
+                value={d.gsc_clics_comparables ? `${cifra((d.ga4_google_organico / d.gsc_clics_comparables) * 100)} %` : "—"}
+                hint={`${cifra(d.ga4_google_organico)} sesiones orgánicas de Google en GA4 frente a ${cifra(d.gsc_clics_comparables)} clics en GSC. La diferencia: quien no acepta las cookies o bloquea GA4`} />
       </MetricGrid>
       <p className="text-xs text-ink-faint">
         Search Console va unos días por detrás (datos cerrados hasta {d.gsc_hasta ?? "—"}) y cuenta por día del Pacífico;
-        los logs, por día UTC. Para comparar, mejor periodos de una semana o más.
+        GA4 (hasta {d.ga4_hasta ?? "—"}) por día de Madrid y solo a quien acepta las cookies; los logs, por día UTC. Para
+        comparar, mejor periodos de una semana o más. Las sesiones de GA4 son la suma de cada día, que sale algo por encima
+        del total del periodo que da GA4 (medido: 213 frente a 210 del 16 al 29-11), porque una sesión puede contar en dos
+        días.
       </p>
 
       {d.googlebot_no_200 > 0 && d.googlebot_no_200_enlazadas === null && (
@@ -172,7 +181,7 @@ export default async function Paginas({ sp }: { sp: Params }) {
       </Section>
 
       <Section title="Páginas" count={cifra(d.filas.length)}>
-        <Table head={["Página", "Googlebot", "Última", "Impr. · clics (GSC)", "Posición", "Enlaces · cuerpo", "Clics desde portada", "Bing", "IA entrena", "IA busca", "Desde asistentes", "Personas", "Monitor"]}>
+        <Table head={["Página", "Googlebot", "Última", "Impr. · clics (GSC)", "Posición", "Sesiones (GA4)", "Enlaces · cuerpo", "Clics desde portada", "Bing", "IA entrena", "IA busca", "Desde asistentes", "Personas", "Monitor"]}>
           {d.filas.map((f) => (
             <tr key={f.path}>
               <td className={`${tdClass} max-w-[20rem]`}>
@@ -190,6 +199,10 @@ export default async function Paginas({ sp }: { sp: Params }) {
                 {cifra(f.impresiones)}<div className="text-xs text-ink-faint">{cifra(f.clics)} clics</div>
               </td>
               <td className={`${tdClass} font-mono text-right`}>{f.posicion !== null ? cifra(f.posicion, 1) : "—"}</td>
+              <td className={`${tdClass} font-mono text-right whitespace-nowrap`}>
+                {cifra(f.ga4_sesiones)}
+                {f.ga4_sesiones > 0 && <div className="text-xs text-ink-faint">{cifra(f.ga4_organico)} orgánicas{f.ga4_desde_ia ? ` · ${cifra(f.ga4_desde_ia)} IA` : ""}</div>}
+              </td>
               <td className={`${tdClass} font-mono text-right whitespace-nowrap`}>
                 {f.enlaces === null ? "—" : <>{cifra(f.enlaces)}<div className="text-xs text-ink-faint">{cifra(f.enlaces_cuerpo ?? 0)} cuerpo</div></>}
               </td>
