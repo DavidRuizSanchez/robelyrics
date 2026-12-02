@@ -170,13 +170,19 @@ def _reescribir(db, p, articulo: str, correcciones: str = "", *, hoy: date | Non
 
 def _juzgar(db, p, articulo: str):
     from app.services.blog_gates import Juicio, cascada_en_seco
+    from app.services.historias_disco import anios_de_fechas, nota_de_fechas
     from app.services.news_research import NOTICIAS_POR_HISTORIAS, material_de_casa
 
     por_historias = bool(NOTICIAS_POR_HISTORIAS.get())
     casa = material_de_casa(db, f"{p.title}\n{articulo[:6000]}")
+    # El año que el artículo fija sin escribirlo («el próximo sábado, 26 de diciembre»),
+    # delante, como hace el día D: sin la nota, la comprobación de hechos daba por «sin
+    # confirmar» el 2026 de «Sinfónico Extremo» (#589, 02-12-2026).
+    nota = nota_de_fechas(anios_de_fechas(f"{p.title}\n{articulo}", date.today()))
     juicio = cascada_en_seco(
         db, kind="news", subject=(p.target_keyword or p.title or "").strip(),
-        title=p.title or "", body_md=p.body_md or "", hard_facts=articulo[:4000],
+        title=p.title or "", body_md=p.body_md or "",
+        hard_facts=f"{nota}\n\n{articulo}".strip()[:4000],
         material_propio=casa, tensar=not por_historias, foco=not por_historias)
     relativas = fechas_relativas(juicio.cuerpo or p.body_md or "")
     if relativas:
