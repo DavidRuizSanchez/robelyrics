@@ -3,6 +3,7 @@ import { apiFetch } from "@/lib/api";
 import { Data, EmptyState, Metric, MetricGrid, Section, Table, filterClass, tdClass } from "@/components/admin/ui";
 import { cifra } from "@/lib/admin/labels";
 import type { Params } from "./page";
+import Grafica from "./Grafica";
 
 type Datos = {
   dias: number;
@@ -35,6 +36,12 @@ export default async function Anomalias({ sp }: { sp: Params }) {
     d = null;
   }
   if (!d) return <EmptyState>No se pudieron cargar las anomalías.</EmptyState>;
+  // Las gráficas cubren los mismos días que los botones de arriba, salvo que se haya
+  // bajado a un día concreto pulsando una barra.
+  const hoy = new Date();
+  const desde = sp.desde ?? new Date(hoy.getTime() - (Number(dias) - 1) * 86_400_000).toISOString().slice(0, 10);
+  const hasta = sp.hasta ?? hoy.toISOString().slice(0, 10);
+  const utiles = "persona_probable,buscador,ia_entrenamiento,ia_busqueda,ia_usuario,agente";
 
   return (
     <>
@@ -54,6 +61,14 @@ export default async function Anomalias({ sp }: { sp: Params }) {
                 tone={d.suplantados.length ? "warn" : "ok"} hint="dicen ser un bot verificable" />
         <Metric label="Escáneres y bots disfrazados" value={cifra(d.escaneres.peticiones)} hint={`desde ${cifra(d.escaneres.ips)} IPs`} />
       </MetricGrid>
+
+      <Grafica titulo="Errores que ven personas, buscadores e IA" sp={sp} porDefecto="status" alto={180}
+               filtros={{ desde, hasta, status: "error", clase: utiles }}
+               help="Respuestas 4xx y 5xx, sin escáneres ni navegadores disfrazados." />
+
+      <Grafica titulo="Bots que no vienen de donde dicen" sp={sp} porDefecto="agente" param="por_falsos" alto={160}
+               filtros={{ desde, hasta, verificacion: "no_coincide" }}
+               help="Dicen ser un bot verificable y su IP no está en lo que publica su operador." />
 
       <Section title="404 que ven personas, buscadores e IA" count={d.errores_404.length}
                help="Sin escáneres ni navegadores disfrazados: estos sí son enlaces rotos o URLs que alguien espera encontrar.">

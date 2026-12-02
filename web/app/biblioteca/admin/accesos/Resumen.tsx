@@ -1,16 +1,15 @@
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 import { Callout, Data, EmptyState, Metric, MetricGrid, Section, StatusBadge, Table, tdClass } from "@/components/admin/ui";
-import { BarrasApiladas, BarrasHorizontales, type Serie } from "@/components/admin/graficas";
+import { BarrasHorizontales } from "@/components/admin/graficas";
 import {
   ACCESO_ASISTENTE,
   ACCESO_CLASE,
   GRUPO_ACCESO,
-  type GrupoAcceso,
   cifra,
-  grupoDeClase,
 } from "@/lib/admin/labels";
 import type { Params } from "./page";
+import Grafica from "./Grafica";
 
 type Datos = {
   desde: string;
@@ -25,17 +24,6 @@ type Datos = {
   googlebot_por_dia: { dia: string; hits: number; verificados: number }[];
   agentes_nuevos: { clase: string; nombre: string; ua: string; first_seen: string; hits: number }[];
 };
-
-function diasEntre(desde: string, hasta: string): string[] {
-  const out: string[] = [];
-  const d = new Date(`${desde}T00:00:00Z`);
-  const fin = new Date(`${hasta}T00:00:00Z`);
-  while (d <= fin) {
-    out.push(d.toISOString().slice(0, 10));
-    d.setUTCDate(d.getUTCDate() + 1);
-  }
-  return out;
-}
 
 function explorar(filtros: Record<string, string>): string {
   return `/biblioteca/admin/accesos?${new URLSearchParams({ vista: "explorador", ...filtros })}`;
@@ -55,28 +43,7 @@ export default async function Resumen({ sp }: { sp: Params }) {
     return <EmptyState>Aún no hay datos de acceso en este periodo. La ingesta corre cada hora.</EmptyState>;
   }
 
-  const dias = diasEntre(d.desde, d.hasta);
-  const idx = new Map(dias.map((x, i) => [x, i]));
-  const grupos = Object.keys(GRUPO_ACCESO) as GrupoAcceso[];
-  const series: Serie[] = grupos.map((g) => ({
-    key: g, label: GRUPO_ACCESO[g].label, color: GRUPO_ACCESO[g].color, valores: dias.map(() => 0),
-  }));
-  for (const r of d.por_dia) {
-    const g = grupoDeClase(r.clase);
-    const i = idx.get(r.dia);
-    if (!g || i === undefined) continue;
-    series[grupos.indexOf(g)].valores[i] += r.hits;
-  }
   const iaClases = ["ia_entrenamiento", "ia_busqueda", "ia_usuario", "agente"];
-  const coloresIa = ["#3987e5", "#d95926", "#199e70", "#c98500"];
-  const seriesIa: Serie[] = iaClases.map((c, k) => ({
-    key: c, label: ACCESO_CLASE[c].label, color: coloresIa[k], valores: dias.map(() => 0),
-  }));
-  for (const r of d.ia_por_dia) {
-    const i = idx.get(r.dia);
-    const k = iaClases.indexOf(r.clase);
-    if (i !== undefined && k >= 0) seriesIa[k].valores[i] += r.hits;
-  }
 
   const total = (cl: string[]) => d!.por_clase.filter((c) => cl.includes(c.clase)).reduce((a, c) => a + c.hits, 0);
   const sinPropio = d.por_clase.filter((c) => c.clase !== "propio").reduce((a, c) => a + c.hits, 0);
@@ -110,14 +77,12 @@ export default async function Resumen({ sp }: { sp: Params }) {
         </Callout>
       )}
 
-      <Section title="Quién visita, día a día" help="Cada barra es un día. Pasa el ratón por un tramo para ver la cifra.">
-        <BarrasApiladas dias={dias} series={series} titulo="Peticiones por día y por tipo de visitante" />
-      </Section>
+      <Grafica titulo="Quién visita, día a día" sp={sp} filtros={{ desde: sp.desde, hasta: sp.hasta }}
+               help="Cada barra es un día; pasa el ratón por un tramo para ver la cifra. Cambia la vista para cortar por bot, estado, recurso, país…" />
 
-      <Section title="IA y agentes, día a día"
-               help="Entrenamiento: recoge contenido para modelos. Búsqueda: indexa para responder. Visita de usuario: alguien preguntó a un asistente y este vino a leer. Las cifras de agentes son un suelo: uno que conduce un navegador normal no se distingue de una persona.">
-        <BarrasApiladas dias={dias} series={seriesIa} alto={180} titulo="Peticiones de IA y agentes por día" />
-      </Section>
+      <Grafica titulo="IA y agentes, día a día" sp={sp} param="por_ia" porDefecto="clase" alto={180}
+               filtros={{ desde: sp.desde, hasta: sp.hasta, clase: iaClases.join(",") }}
+               help="Entrenamiento: recoge contenido para modelos. Búsqueda: indexa para responder. Visita de usuario: alguien preguntó a un asistente y este vino a leer. Las cifras de agentes son un suelo: uno que conduce un navegador normal no se distingue de una persona." />
 
       {(d.desde_asistentes.length > 0 || d.ga4_desde_asistentes.length > 0) && (
         <Section title="Personas que llegan desde un asistente"

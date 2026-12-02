@@ -72,6 +72,8 @@ class DnsInverso:
     """DNS inverso con confirmación directa, con caché por IP (una pasada de ingesta
     ve la misma IP de Googlebot cientos de veces)."""
 
+    consulta = True
+
     def __init__(self, timeout: float = 2.0):
         self._cache: dict[str, str | None] = {}
         self.timeout = timeout
@@ -99,6 +101,18 @@ def _sufijo_ok(host: str, sufijos: Iterable[str]) -> bool:
     return any(host == s or host.endswith("." + s) for s in sufijos)
 
 
+class SinDns(DnsInverso):
+    """Para ingerir deprisa (`--sin-dns`). No pregunta, así que tampoco puede decir que
+    la IP no cuadre: un bot que solo se verifica por DNS queda «no_verificable». Antes
+    respondía «sin nombre» y PetalBot y Baiduspider salían como «no_coincide» (1.395
+    peticiones en local frente a 86 en prod, 02-12-2026)."""
+
+    consulta = False
+
+    def nombre_confirmado(self, ip: str) -> str | None:
+        return None
+
+
 def verificar(c: Clasificacion, ip: str | None, firma: str | None, rangos: Rangos,
               dns: DnsInverso | None = None) -> str | None:
     if not c.es_bot:
@@ -113,7 +127,7 @@ def verificar(c: Clasificacion, ip: str | None, firma: str | None, rangos: Rango
             comprobable = True
             if rangos.contiene(fuente, ip):
                 return "verificado"
-    if c.rdns and dns is not None:
+    if c.rdns and dns is not None and dns.consulta:
         comprobable = True
         host = dns.nombre_confirmado(ip)
         if host and _sufijo_ok(host, c.rdns):

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import User
 from app.db.session import get_db
-from app.services.accesos import consultas
+from app.services.accesos import consultas, series
 from app.services.accesos.resumenes import tamano
 from app.services.auth import get_current_admin
 
@@ -31,6 +31,7 @@ def _filtros(
     ip: str | None = None, path: str | None = None, referer: str | None = None,
     asistente: str | None = None, bytes_min: int | None = None, bytes_max: int | None = None,
     hora_desde: int | None = None, hora_hasta: int | None = None, propio: bool = False,
+    ua: str | None = None,
 ) -> consultas.Filtros:
     return consultas.Filtros(
         desde=desde, hasta=hasta,
@@ -38,7 +39,7 @@ def _filtros(
         agente=agente, verificacion=verificacion, status=status, recurso=recurso,
         pagina=pagina, pais=pais, ip=ip, path=path, referer=referer, asistente=asistente,
         bytes_min=bytes_min, bytes_max=bytes_max, hora_desde=hora_desde,
-        hora_hasta=hora_hasta, incluir_propio=propio,
+        hora_hasta=hora_hasta, incluir_propio=propio, ua=ua,
     )
 
 
@@ -62,6 +63,13 @@ def peticiones_csv(f: Filtros, *, db: Db, _admin: Admin) -> PlainTextResponse:
         consultas.peticiones_csv(db, f), media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="peticiones.csv"'},
     )
+
+
+@router.get("/serie")
+def serie(f: Filtros, por: str = "grupo", grano: str = "auto", top: int = series.TOP, *,
+          db: Db, _admin: Admin) -> dict:
+    """Peticiones por día u hora cortadas por `por`, con los filtros del explorador."""
+    return series.serie(db, f, por, grano, max(1, min(top, 12)))
 
 
 @router.get("/paginas")
