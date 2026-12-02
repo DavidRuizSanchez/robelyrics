@@ -228,10 +228,17 @@ def test_si_no_mejora_se_queda_la_version_anterior_y_retenida(monkeypatch):
     assert p.review_reasons["motivos"] == ["genérica"]
 
 
-def test_las_noticias_no_pasan_por_aqui():
+def test_las_noticias_se_preparan_con_su_articulo(monkeypatch):
+    # Hasta el 02-12-2026 las noticias no se juzgaban al preparar y una sola tirada del
+    # juez las tumbaba el día D. Ahora van por `noticia_prep`, con el artículo delante.
     from app.services import draft_generator as dg
+    from app.services import noticia_prep
 
-    assert dg.juzgar_borrador(None, _propuesta(kind="news")) is None
+    vistas = []
+    monkeypatch.setattr(noticia_prep, "preparar_noticia",
+                        lambda db, p, reescribir=True: vistas.append((p.kind, reescribir)) or "J")
+    assert dg.juzgar_borrador(None, _propuesta(kind="news")) == "J"
+    assert vistas == [("news", True)]
 
 
 # --------------------------------------------------------------------------- #

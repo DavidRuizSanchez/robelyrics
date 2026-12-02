@@ -86,6 +86,28 @@ MAX_REVIEW_EMAIL_ITEMS = 15
 EVENT_LEAD_DAYS = 3
 
 
+def primer_dia_libre(db: Session, *, desde=None, horizonte_dias: int = 60):
+    """El primer día, desde mañana, sin ninguna propuesta programada.
+
+    Lo usa «Publicar tal cual» del correo de retenidas: la pieza que David da por buena
+    sale cuanto antes sin quitarle el día a otra."""
+    from app.db.models import ContentProposal
+
+    hoy = desde or _now().date()
+    ocupados = {
+        d for (d,) in db.query(ContentProposal.scheduled_for)
+        .filter(ContentProposal.status == "scheduled")
+        .filter(ContentProposal.scheduled_for.isnot(None))
+        .filter(ContentProposal.scheduled_for > hoy)
+        .all()
+    }
+    for i in range(1, horizonte_dias + 1):
+        dia = hoy + timedelta(days=i)
+        if dia not in ocupados:
+            return dia
+    return hoy + timedelta(days=horizonte_dias + 1)
+
+
 def recommended_from_event(event_date, today, *, lead_days: int = EVENT_LEAD_DAYS):
     """Fecha SUGERIDA de publicación para una noticia con `event_date` futura:
     `event_date − lead_days`, nunca antes de mañana. Devuelve None si el evento

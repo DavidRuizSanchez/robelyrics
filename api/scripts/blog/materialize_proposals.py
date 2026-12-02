@@ -28,7 +28,7 @@ import argparse
 import logging
 import re
 import unicodedata
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy import select
 
@@ -176,19 +176,17 @@ def _unique_slug(db, base: str) -> str:
 
 
 def _articulo_de_propuesta(db, p: ContentProposal) -> str:
-    """El texto con el que se comprueba una noticia: el que se pegó a mano en el
-    alta por URL o, si no, el artículo re-descargado. Nunca el resumen del RSS."""
-    from app.db.models import UrlIngestJob
-    from app.services.source_grounding import articulo_de
+    """El texto con el que se comprueba una noticia (`noticia_prep.articulo_de_propuesta`):
+    el pegado en el alta por URL o el artículo re-descargado. Nunca el resumen del RSS."""
+    from app.services.noticia_prep import articulo_de_propuesta
 
-    pegado = db.execute(
-        select(UrlIngestJob.body_text)
-        .where(UrlIngestJob.proposal_id == p.id, UrlIngestJob.body_text.is_not(None))
-        .order_by(UrlIngestJob.id.desc()).limit(1)
-    ).scalar_one_or_none()
-    if pegado and pegado.strip():
-        return pegado
-    return articulo_de(p.source_url)
+    return articulo_de_propuesta(db, p).texto
+
+
+# Días que se aplaza una noticia cuyo artículo falla por algo PASAJERO (red, Google News
+# que no resuelve a rachas) antes de darla por perdida. El 02-12-2026 la #574 se descartó
+# para siempre por un fallo de un segundo.
+MAX_DIAS_SIN_ARTICULO = 3
 
 
 def _reescribir_noticia_vieja(db, p: ContentProposal, articulo: str, today) -> bool:
@@ -236,8 +234,23 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
     #     con force_publish: es veracidad, no gusto). Y un borrador escrito antes
     #     de que se pudieran leer los artículos se vuelve a escribir.
     fuente_noticia = ""
+    reescrita_hoy = False
     if p.kind == "news":
+        from app.services.noticia_prep import PASAJEROS, ultimo_estado
+
         fuente_noticia = _articulo_de_propuesta(db, p)
+        estado = ultimo_estado(p.id) or "desconocido"
+        rr = p.review_reasons if isinstance(p.review_reasons, dict) else {}
+        fallos = int(rr.get("fallos_articulo") or 0)
+        if not fuente_noticia and estado in PASAJEROS and fallos + 1 < MAX_DIAS_SIN_ARTICULO:
+            # Pasajero: se aparta al día siguiente sin descartarla. Cuenta como caída de
+            # hoy (la repesca tapa el hueco), no como pérdida de la pieza.
+            p.review_reasons = {**rr, "fallos_articulo": fallos + 1}
+            p.scheduled_for = today + timedelta(days=1)
+            db.commit()
+            logger.info("  ↷ artículo no disponible (%s, %d/%d): se reintenta mañana",
+                        estado, fallos + 1, MAX_DIAS_SIN_ARTICULO)
+            return "skipped"
         if not fuente_noticia:
             _descartar(p, "noticia sin artículo descargable ni texto pegado")
             db.commit()
@@ -250,6 +263,8 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
             )
             logger.info("  ✗ DESCARTADA: noticia sin artículo con el que comprobarla")
             return "discarded"
+        creada = p.created_at if p.created_at.tzinfo else p.created_at.replace(tzinfo=UTC)
+        reescrita_hoy = creada < NEWS_GROUNDING_SINCE
         if not _reescribir_noticia_vieja(db, p, fuente_noticia, today):
             _descartar(p, "noticia vieja: la reescritura con su artículo no dio cuerpo")
             db.commit()
@@ -261,6 +276,27 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
             )
             logger.info("  ✗ DESCARTADA: la reescritura con el artículo no dio cuerpo")
             return "discarded"
+
+    # 0c. NOTICIA SIN JUZGAR: se prepara ahora como se habría preparado días antes
+    #     (`noticia_prep`: reescritura con su artículo si es del motor viejo, tres tiradas
+    #     del juez con el artículo delante y hasta dos reescrituras con sus motivos).
+    if p.kind == "news" and p.review_verdict is None and not p.force_publish and p.body_md:
+        from app.services.blog_gates import JuezCaido
+        from app.services.noticia_prep import preparar_noticia
+
+        try:
+            preparar_noticia(db, p, hoy=today, articulo=fuente_noticia,
+                             ya_reescrita=reescrita_hoy)
+            db.commit()
+        except JuezCaido as exc:
+            db.rollback()
+            logger.warning("  juez caído al preparar la noticia (%s): sigue el camino de "
+                           "siempre", exc)
+        except Exception:  # noqa: BLE001 — si la preparación falla, el juez de siempre
+            db.rollback()
+            logger.exception("  falló la preparación de la noticia: sigue el camino de "
+                             "siempre")
+        # Si quedó retenida, la para el paso 1a como a cualquier pieza juzgada al preparar.
 
     # 1. Asegurar borrador (normalmente ya hecho al aprobar).
     if not p.body_md:
@@ -340,8 +376,9 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
         when = None
         if p.event_date:
             when = "past" if p.event_date < today else "future"
+        # Una noticia, con su artículo delante: sin él el juez no sabe qué datos trae.
         verdict = editorial_review(p.body_md, kind=p.kind, subject=subject,
-                                   event_when=when)
+                                   event_when=when, material=fuente_noticia[:4000] or None)
         if verdict.verdict == "reject":
             # Ya no se tira: vuelve a aprobadas con el motivo (la de «Destrozares» murió
             # aquí el 18-11-2026 sin reintento). Para el día cuenta como caída.

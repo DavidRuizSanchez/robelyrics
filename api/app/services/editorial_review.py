@@ -52,6 +52,43 @@ MIN_WORDS_POR_TIPO = {"person": 150, "news": 120}
 def _min_words(kind: str) -> int:
     return MIN_WORDS_POR_TIPO.get(kind, MIN_WORDS)
 
+
+def _criterio_desarrollo(kind: str) -> str:
+    """El criterio 5 del juez. En una noticia la extensión NO la juzga el modelo.
+
+    Medido el 02-12-2026: «El rey de la baraja» (158 palabras, todos sus datos) sacaba
+    reject 58 tres de tres veces, con y sin su artículo, porque el criterio general
+    («un post de unas frases no es publicable») mandaba más que la vara de NOTICIA
+    BREVE que el mismo prompt le daba unas líneas antes, y le pedía páginas, formato y
+    citas que el artículo no traía. Criterio de David ese día: breve vale si es
+    concreta; el suelo de palabras lo pone el código (`MIN_WORDS_POR_TIPO`). Lo que sí
+    es defecto en una noticia es dejarse lo que el ARTÍCULO trae."""
+    if kind == "news":
+        return (
+            "5. DESARROLLO (NOTICIA): la extensión la controla el sistema, no tú. NO la "
+            "penalices por breve ni le pidas lo que su ARTÍCULO no trae (páginas, formato, "
+            "citas, antecedentes, valoraciones). SÍ es defecto, y dilo con el dato concreto: "
+            "dejarse un dato que el ARTÍCULO (en el material) sí da —fecha exacta, lugar, "
+            "quién, cifra—; una fecha relativa ('este viernes', 'ayer', 'la semana pasada') "
+            "o un día sin su año cuando el artículo permite saberlo; y contar lo que la "
+            "noticia NO dice ('no explica', 'no informa', 'no aclara').\n"
+        )
+    return (
+        "5. DESARROLLO: un post de apenas unas frases, sin desarrollo, NO es "
+        f"publicable aunque sea correcto (mínimo ~{_min_words(kind)} palabras de sustancia real). "
+        "Si no hay material para desarrollarlo, es 'reject' (jamás se rellena).\n"
+    )
+
+
+# Lo que devuelve `review` cuando NO ha juzgado (sin clave o con el LLM caído). Es un
+# `pass` para no parar una publicación por infraestructura, pero no es un juicio: nadie
+# debe GUARDARLO como «pasa» (asesor, 02-12-2026), o el día D se fiaría de él.
+SIN_JUICIO = ("sin API key, gate omitido", "gate falló, omitido")
+
+
+def sin_juicio(verdict: "EditorialVerdict") -> bool:
+    return any(r in SIN_JUICIO for r in (verdict.reasons or []))
+
 Verdict = Literal["pass", "revise", "reject"]
 
 
@@ -330,9 +367,7 @@ def review(
         f"3. RELLENO: ¿usa fórmulas vacías ({_FILLER_EXAMPLES})?\n"
         "4. VALOR DIFERENCIAL: ¿aporta algo que un fan no encuentre ya en una ficha "
         "o un cartel genérico?\n"
-        "5. DESARROLLO: un post de apenas unas frases, sin desarrollo, NO es "
-        f"publicable aunque sea correcto (mínimo ~{_min_words(kind)} palabras de sustancia real). "
-        "Si no hay material para desarrollarlo, es 'reject' (jamás se rellena).\n"
+        + _criterio_desarrollo(kind) +
         "6. SOBRE-INTERPRETACIÓN / PSEUDO-ERUDICIÓN: NO vale llamar 'metáfora' o "
         "'símbolo' a lo que es una afirmación DIRECTA (p.ej. una crítica social "
         "explícita no es 'una metáfora poderosa'), ni adornar con lirismo hueco no "

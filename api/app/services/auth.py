@@ -250,7 +250,9 @@ def decode_seo_opportunity_token(token: str) -> dict[str, Any] | None:
     return data
 
 
-_PROPOSAL_ACTIONS = {"merge", "new", "discard"}
+# `force`: «Publicar tal cual» de una pieza retenida por el juez (correo del calendario,
+# 02-12-2026). Pone `force_publish` y la programa; las guardas de verdad corren igual.
+_PROPOSAL_ACTIONS = {"merge", "new", "discard", "force"}
 
 
 def create_proposal_action_token(

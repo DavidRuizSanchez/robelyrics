@@ -17,6 +17,12 @@ Esto mira los próximos `VENTANA_DIAS` y deja el calendario en algo que de verda
 - **Noticia sin artículo descargable** a `AVISO_DIAS` o menos: aviso para pegar el
   texto en el panel. El día D se descartaría sin remedio.
 - **Nada publicable en los próximos `AVISO_DIAS`**: aviso.
+- **Retenidas del banco** (02-12-2026, criterio de David): lo que el juez retiene se
+  reescribe solo con sus motivos delante (`REESCRIBIR_POR_DIA` al día, una vez cada
+  pieza), y si aun así no pasa llega UNA vez con su texto y el enlace «Publicar tal
+  cual». Antes se quedaba parado para siempre: nada lo volvía a intentar. Solo se ofrece
+  el botón cuando lo que frena es el juicio de estilo (juez o foco), que es lo único que
+  ese botón salta: un botón que no puede funcionar no se ofrece.
 
 Solo se avisa de lo que se puede accionar; lo que el sistema arregla solo va en el
 mismo correo como contexto, nunca en uno propio. Es puro salvo `articulo_de`, que lo
@@ -39,11 +45,18 @@ logger = logging.getLogger(__name__)
 
 VENTANA_DIAS = 7
 AVISO_DIAS = 3
+# Retenidas que se mandan a reescribir por día: cada una son minutos de redactor y juez.
+REESCRIBIR_POR_DIA = 3
+# Lo que «Publicar tal cual» salta (`force_publish`): el juicio de estilo. Lo demás
+# (citas, hechos, fuentes, artículo) frena igual, así que con eso no se ofrece.
+BLOQUEOS_DE_ESTILO = ("rigor", "foco")
+# Los análisis de canción están en pausa hasta rehacer su redactor (01-12-2026).
+_EN_PAUSA = ("spotlight",)
 
 
 @dataclass
 class Aviso:
-    tipo: str          # efemeride_retenida | noticia_sin_articulo | sin_nada
+    tipo: str          # efemeride_retenida | noticia_sin_articulo | sin_nada | retenida_para_ti
     texto: str
     clave: str         # lo que entra en la firma: el mismo aviso no se repite
 
@@ -107,7 +120,8 @@ def _tapar(db: Session, dia: date, rev: Revision) -> None:
 
 def revisar(db: Session, hoy: date, *,
             articulo_de: Callable[[Session, ContentProposal], str] | None = None,
-            aplicar: bool = True) -> Revision:
+            aplicar: bool = True,
+            enlace_publicar: Callable[[ContentProposal], str] | None = None) -> Revision:
     """Revisa lo programado de mañana a `VENTANA_DIAS` y lo deja publicable.
 
     Con `aplicar=False` no toca nada: dice lo que haría (para el `--dry-run`)."""
@@ -154,6 +168,8 @@ def revisar(db: Session, hoy: date, *,
                 "día: pega el cuerpo en el alta por URL del panel.",
                 f"news:{p.id}"))
 
+    _retenidas_del_banco(db, hoy, rev, aplicar=aplicar, enlace_publicar=enlace_publicar)
+
     # ¿Sale algo en los próximos días? Después de los cambios de arriba.
     publicables = [p for p in _programadas(db, manana, limite_aviso)
                    if sale_sola(p) and p.status == "scheduled"]
@@ -166,6 +182,59 @@ def revisar(db: Session, hoy: date, *,
     return rev
 
 
+def _retenidas_del_banco(db: Session, hoy: date, rev: Revision, *, aplicar: bool,
+                         enlace_publicar: Callable[[ContentProposal], str] | None) -> None:
+    """Reescribe una vez lo retenido y ofrece «Publicar tal cual» de lo que sigue sin pasar."""
+    retenidas = (
+        db.query(ContentProposal)
+        .filter(ContentProposal.status.in_(("approved", "scheduled")))
+        .filter(ContentProposal.review_verdict.in_(("retenida", "para_tu_lectura")))
+        .filter(ContentProposal.force_publish.is_(False))
+        .filter(ContentProposal.body_md.isnot(None))
+        .filter(~ContentProposal.kind.in_(_EN_PAUSA))
+        .order_by(ContentProposal.scheduled_for.nulls_last(), ContentProposal.reviewed_at)
+        .all()
+    )
+    mandadas = 0
+    for p in retenidas:
+        rr = p.review_reasons if isinstance(p.review_reasons, dict) else {}
+        bloquea = rr.get("bloquea") or "rigor"
+        # Una noticia ya se reescribió al prepararla (`noticia_prep`, hasta dos veces).
+        reescrita = (p.kind == "news" and rr.get("redactor") == "historias") or bool(
+            rr.get("reescrita_auto")) or (p.review_attempts or 0) > 1
+        if not reescrita and p.kind != "news":
+            if mandadas >= REESCRIBIR_POR_DIA or bloquea not in (*BLOQUEOS_DE_ESTILO,
+                                                                 "fuentes", "completeness"):
+                continue
+            mandadas += 1
+            rev.reescritas.append(f"«{p.title}» (#{p.id}) · {_motivo(p)}")
+            if aplicar:
+                # Como «Reescribir» del panel, con los motivos del juez como nota: el cron
+                # de cada 5 minutos la escribe y la juzga (con hasta dos reescrituras más).
+                motivos = "; ".join(rr.get("motivos") or [])[:600]
+                nota = "; ".join(x for x in (rr.get("nota"), motivos) if x)
+                p.body_md, p.review_verdict, p.review_score = None, None, None
+                p.reviewed_at = None
+                p.review_reasons = {"reescrita_auto": hoy.isoformat(),
+                                    **({"nota": nota} if nota else {})}
+            continue
+        if (enlace_publicar is None or rr.get("avisada")
+                or bloquea not in BLOQUEOS_DE_ESTILO):
+            continue
+        extracto = (p.body_md or "").strip()
+        if len(extracto) > 1500:
+            extracto = extracto[:1500].rsplit(" ", 1)[0] + " […]"
+        rev.avisos.append(Aviso(
+            "retenida_para_ti",
+            f"«{p.title}» (#{p.id}) no pasa el juez ({_motivo(p)}) y ya se reescribió "
+            "sola. Léela: si te vale, sale tal cual el primer día libre con este enlace "
+            f"(las comprobaciones de hechos se pasan igual):\n  {enlace_publicar(p)}\n\n"
+            + "\n".join(f"    {x}" for x in extracto.splitlines()),
+            f"ret:{p.id}:{p.review_score}"))
+        if aplicar:
+            p.review_reasons = {**rr, "avisada": hoy.isoformat()}
+
+
 def correo(rev: Revision, site: str) -> tuple[str, str]:
     """Asunto y texto plano del aviso. Solo se manda si hay `avisos`."""
     n = len(rev.avisos)
@@ -176,6 +245,6 @@ def correo(rev: Revision, site: str) -> tuple[str, str]:
         partes.append("\nLo que ya se ha hecho solo:")
         partes += [f"- Fuera del calendario (no pasa el juez): {t}" for t in rev.desprogramadas]
         partes += [f"- Adelantada para tapar el hueco: {t}" for t in rev.adelantadas]
-        partes += [f"- Efeméride mandada a reescribir: {t}" for t in rev.reescritas]
+        partes += [f"- Mandada a reescribir: {t}" for t in rev.reescritas]
     partes.append(f"\nPanel: {site}/biblioteca/admin/blog")
     return asunto, "\n".join(partes)

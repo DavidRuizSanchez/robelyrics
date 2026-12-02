@@ -350,6 +350,10 @@ CONFESIONES = (
     # lo que la letra no aclara» y «cautela repetida». Es narrar lo que falta.
     "la letra no aclara", "la letra no explica", "la letra no identifica",
     "la letra no dice", "la canción no aclara", "la canción no explica",
+    # Noticias (02-12-2026, #567): «La noticia no explica la elección de esos títulos ni
+    # informa de que el Ayuntamiento haya aprobado la propuesta». Contar lo que la fuente
+    # no dice es lo mismo con otro sujeto.
+    "la noticia no ", "el artículo no ", "la información no ", "la nota no ",
 )
 _CITA = re.compile(r"«[^»]*»|\"[^\"]*\"")
 
