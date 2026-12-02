@@ -65,7 +65,7 @@ export default function NewsletterForm({
     >
       {!isFooter && (
         <>
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-2">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
             de manera urgente · newsletter
           </p>
           <h3 className="font-serif text-2xl md:text-3xl text-ink leading-tight mb-3">
@@ -88,7 +88,7 @@ export default function NewsletterForm({
           aria-label="Email para newsletter"
           className={
             isFooter
-              ? "flex-1 min-w-0 px-3 py-2 bg-bg-deep border border-divider font-mono text-[11px] tracking-[1px] text-ink placeholder:text-ink-faint focus:outline-none focus:border-accent"
+              ? "flex-1 min-w-0 px-3 py-2 bg-bg-deep border border-divider font-mono text-[13px] tracking-[1px] text-ink placeholder:text-ink-faint focus:outline-none focus:border-accent"
               : "flex-1 px-4 py-3 bg-paper border border-divider font-serif text-base text-ink placeholder:text-ink-faint focus:outline-none focus:border-accent"
           }
           disabled={state.kind === "submitting"}
@@ -99,8 +99,8 @@ export default function NewsletterForm({
           disabled={state.kind === "submitting"}
           className={
             isFooter
-              ? "px-3 py-2 border border-accent text-accent hover:bg-accent hover:text-white font-mono text-[10px] tracking-[2px] uppercase transition-colors disabled:opacity-40"
-              : "px-5 py-3 bg-accent text-white hover:opacity-90 font-mono text-[11px] tracking-[2.5px] uppercase transition-opacity disabled:opacity-40"
+              ? "px-3 py-2 border border-accent text-accent hover:bg-accent hover:text-white font-mono text-[12px] tracking-[1px] uppercase transition-colors disabled:opacity-40"
+              : "px-5 py-3 bg-accent text-white hover:opacity-90 font-mono text-[13px] tracking-[1.5px] uppercase transition-opacity disabled:opacity-40"
           }
         >
           {state.kind === "submitting" ? "enviando…" : "apuntarme"}
@@ -111,7 +111,7 @@ export default function NewsletterForm({
         <p
           className={
             isFooter
-              ? "mt-2 font-mono text-[10px] tracking-[1px] text-accent"
+              ? "mt-2 font-mono text-[12px] tracking-[1px] text-accent"
               : "mt-3 font-serif italic text-accent"
           }
         >
@@ -122,7 +122,7 @@ export default function NewsletterForm({
         <p
           className={
             isFooter
-              ? "mt-2 font-mono text-[10px] tracking-[1px] text-ink-faint"
+              ? "mt-2 font-mono text-[12px] tracking-[1px] text-ink-faint"
               : "mt-3 font-serif italic text-ink-faint"
           }
         >

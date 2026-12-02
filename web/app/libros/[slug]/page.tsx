@@ -170,7 +170,7 @@ export default async function LibroPage({
                   />
                 </div>
                 {detail.cover_attribution && (
-                  <p className="font-mono text-[10px] tracking-[1px] text-ink-faint mt-2 leading-relaxed">
+                  <p className="font-mono text-[12px] tracking-[1px] text-ink-faint mt-2 leading-relaxed">
                     {detail.cover_attribution}
                   </p>
                 )}
@@ -184,7 +184,7 @@ export default async function LibroPage({
             )}
 
             <div>
-              <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-2">
+              <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
                 libro{detail.year ? ` · ${detail.year}` : ""}
               </p>
               {/* H1 con el NOMBRE COMPLETO del libro (título + subtítulo dentro
@@ -199,7 +199,7 @@ export default async function LibroPage({
                 )}
               </h1>
               {detail.authors.length > 0 && (
-                <p className="font-mono text-[11px] tracking-[2px] uppercase text-ink-faint mt-5">
+                <p className="font-mono text-[13px] tracking-[1px] uppercase text-ink-faint mt-5">
                   {detail.authors.join(" · ")}
                 </p>
               )}
@@ -242,7 +242,7 @@ export default async function LibroPage({
 
         {detail.about.length > 0 && (
           <section className="mt-16 pt-8 border-t border-divider">
-            <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-4">
+            <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-4">
               en este libro
             </p>
             <ul className="flex flex-wrap gap-x-6 gap-y-2 font-serif text-lg">

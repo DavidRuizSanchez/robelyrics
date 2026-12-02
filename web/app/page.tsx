@@ -86,11 +86,11 @@ export default async function PublicLandingPage() {
         <section className="py-16 md:py-24 text-center">
           <div className="mb-8 flex flex-col items-center gap-4">
             <LogoBomba size={240} priority />
-            <p className="font-mono text-[10px] tracking-[4px] uppercase text-accent">
+            <p className="font-mono text-[12px] tracking-[2px] uppercase text-accent">
               Entre Interiores
             </p>
           </div>
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-4">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-4">
             un cancionero íntimo
           </p>
           <h1 className="font-serif text-4xl md:text-6xl text-ink leading-[1.05] tracking-[-1px] mb-6">
@@ -107,14 +107,14 @@ export default async function PublicLandingPage() {
             <Link
               href="/extremoduro"
               data-cursor="hover"
-              className="border border-accent bg-accent text-white hover:bg-accent-bright font-mono text-[11px] tracking-[3px] uppercase px-7 py-3.5 transition-colors"
+              className="border border-accent bg-accent text-white hover:bg-accent-bright font-mono text-[13px] tracking-[1.5px] uppercase px-7 py-3.5 transition-colors"
             >
               explorar Extremoduro →
             </Link>
             <Link
               href="/robe"
               data-cursor="hover"
-              className="border border-accent text-accent hover:bg-accent hover:text-white font-mono text-[11px] tracking-[3px] uppercase px-7 py-3.5 transition-colors"
+              className="border border-accent text-accent hover:bg-accent hover:text-white font-mono text-[13px] tracking-[1.5px] uppercase px-7 py-3.5 transition-colors"
             >
               explorar Robe →
             </Link>
@@ -124,7 +124,7 @@ export default async function PublicLandingPage() {
         {/* Discos publicados (capa pública SEO) */}
         {albumsLive.length > 0 && (
           <section className="py-12 border-t border-divider">
-            <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-2">
+            <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
               ya escrito
             </p>
             <h2 className="font-serif text-3xl md:text-4xl text-ink mb-8 leading-[1.15]">
@@ -148,13 +148,13 @@ export default async function PublicLandingPage() {
                   <p className="mt-3 font-serif text-[17px] text-ink leading-[1.25] transition-colors group-hover:text-accent">
                     {alb.title}
                   </p>
-                  <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mt-1">
+                  <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mt-1">
                     {alb.year} · {alb.kind}
                   </p>
                 </Link>
               ))}
             </div>
-            <p className="mt-6 font-mono text-[10px] tracking-[1.5px] uppercase text-ink-faint">
+            <p className="mt-6 font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint">
               Lo que falta del catálogo va llegando poco a poco, con su análisis.
             </p>
           </section>
@@ -162,7 +162,7 @@ export default async function PublicLandingPage() {
 
         {/* Pregúntale al viento (gancho de captación) */}
         <section className="py-16 border-t border-divider text-center">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
             nuevo · el viento responde
           </p>
           <h2 className="font-serif text-3xl md:text-5xl text-ink leading-[1.1] mb-4 tracking-[-1px]">
@@ -189,14 +189,14 @@ export default async function PublicLandingPage() {
           <Link
             href="/biblioteca/consultorio"
             data-cursor="hover"
-            className="inline-block border border-accent bg-accent text-white hover:bg-accent-bright font-mono text-[11px] tracking-[3px] uppercase px-7 py-3.5 transition-colors"
+            className="inline-block border border-accent bg-accent text-white hover:bg-accent-bright font-mono text-[13px] tracking-[1.5px] uppercase px-7 py-3.5 transition-colors"
             title="Regístrate gratis para preguntarle"
           >
             pregúntale al viento →
           </Link>
           <ForSession
             anon={
-              <p className="mt-3 font-mono text-[10px] tracking-[1.5px] uppercase text-ink-faint">
+              <p className="mt-3 font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint">
                 regístrate gratis para preguntar
               </p>
             }
@@ -205,7 +205,7 @@ export default async function PublicLandingPage() {
 
         {/* CTA fan */}
         <section className="py-16 border-t border-divider text-center">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
             lo bueno, dentro
           </p>
           <h2 className="font-serif text-2xl md:text-3xl text-ink leading-[1.2] mb-4">
@@ -222,7 +222,7 @@ export default async function PublicLandingPage() {
               <Link
                 href="/registro"
                 data-cursor="hover"
-                className="inline-block border border-accent text-accent hover:bg-accent hover:text-white font-mono text-[11px] tracking-[3px] uppercase px-7 py-3.5 transition-colors"
+                className="inline-block border border-accent text-accent hover:bg-accent hover:text-white font-mono text-[13px] tracking-[1.5px] uppercase px-7 py-3.5 transition-colors"
               >
                 crear cuenta gratis
               </Link>
@@ -231,7 +231,7 @@ export default async function PublicLandingPage() {
               <Link
                 href="/biblioteca"
                 data-cursor="hover"
-                className="inline-block border border-accent text-accent hover:bg-accent hover:text-white font-mono text-[11px] tracking-[3px] uppercase px-7 py-3.5 transition-colors"
+                className="inline-block border border-accent text-accent hover:bg-accent hover:text-white font-mono text-[13px] tracking-[1.5px] uppercase px-7 py-3.5 transition-colors"
               >
                 entrar a tu biblioteca
               </Link>

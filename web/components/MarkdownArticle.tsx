@@ -12,7 +12,7 @@ function Figura({ src, alt, credito }: { src: string; alt: string; credito?: str
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt={alt} loading="lazy" className="w-full h-auto" />
       {(credito || alt) && (
-        <figcaption className="mt-2 font-mono text-[10px] tracking-[1px] text-ink-faint">
+        <figcaption className="mt-2 font-mono text-[12px] tracking-[1px] text-ink-faint">
           {credito || alt}
         </figcaption>
       )}
@@ -166,7 +166,7 @@ export default function MarkdownArticle({
             </div>
           ),
           thead: ({ children }) => (
-            <thead className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
+            <thead className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
               {children}
             </thead>
           ),

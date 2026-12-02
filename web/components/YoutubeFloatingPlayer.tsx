@@ -203,7 +203,7 @@ export default function YoutubeFloatingPlayer() {
       {/* Cabecera: sonando ahora + acciones */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-zinc-800 bg-zinc-900/60 gap-2">
         <div className="min-w-0 flex-1">
-          <p className="font-mono text-[8px] tracking-[2px] uppercase text-accent mb-0.5">
+          <p className="font-mono text-[12px] tracking-[1px] uppercase text-accent mb-0.5">
             sonando ahora{queue.length > 1 ? ` · ${index + 1}/${queue.length}` : ""}
           </p>
           {songHref ? (
@@ -214,7 +214,7 @@ export default function YoutubeFloatingPlayer() {
             titleNode
           )}
           {current.artist && (
-            <p className="text-[11px] text-zinc-500 truncate">{current.artist}</p>
+            <p className="text-[13px] text-zinc-500 truncate">{current.artist}</p>
           )}
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
@@ -275,7 +275,7 @@ export default function YoutubeFloatingPlayer() {
                 data-cursor="hover"
                 title={t.title}
               >
-                <span className="font-mono text-[10px] text-zinc-600 mr-2 tabular-nums">
+                <span className="font-mono text-[12px] text-zinc-600 mr-2 tabular-nums">
                   {String(i + 1).padStart(2, "0")}
                 </span>
                 {t.title}
@@ -311,7 +311,7 @@ export default function YoutubeFloatingPlayer() {
           className="w-full h-1 accent-[#a83a3a] cursor-pointer mb-2"
         />
         <div className="flex items-center justify-between">
-          <span className="font-mono text-[10px] text-zinc-500 tabular-nums w-10">
+          <span className="font-mono text-[12px] text-zinc-500 tabular-nums w-10">
             {fmt(elapsed)}
           </span>
           <div className="flex items-center gap-3">
@@ -351,7 +351,7 @@ export default function YoutubeFloatingPlayer() {
               </svg>
             </button>
           </div>
-          <span className="font-mono text-[10px] text-zinc-500 tabular-nums w-10 text-right">
+          <span className="font-mono text-[12px] text-zinc-500 tabular-nums w-10 text-right">
             {fmt(duration)}
           </span>
         </div>

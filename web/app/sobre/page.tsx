@@ -38,7 +38,7 @@ export default function SobrePage() {
         />
 
         <header className="mb-10">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
             quién hay detrás
           </p>
           <h1 className="font-serif text-5xl md:text-[64px] text-ink leading-[0.95] tracking-[-1.5px] m-0">
@@ -136,7 +136,7 @@ export default function SobrePage() {
             .
           </p>
 
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-ink-faint pt-8 border-t border-divider">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint pt-8 border-t border-divider">
             con cariño · desde madrid · siempre
           </p>
         </article>

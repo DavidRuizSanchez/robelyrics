@@ -12,7 +12,7 @@ export default function CompleteResultCard({
 }) {
   return (
     <article className="pb-8 border-b border-divider last:border-0">
-      <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint m-0 mb-2">
+      <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint m-0 mb-2">
         tú escribiste →
       </p>
       <p className="font-serif italic text-ink-dim text-[18px] md:text-[22px] m-0 pl-4 border-l-2 border-accent mb-5">
@@ -27,7 +27,7 @@ export default function CompleteResultCard({
         ))}
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2.5 font-mono text-[10px] tracking-[1.5px] uppercase text-ink-dim">
+      <div className="mt-5 flex flex-wrap items-center gap-2 font-serif text-[16px] text-ink-dim">
         <Link
           href={`/biblioteca/${hit.artist.slug}/${hit.album.slug}/${hit.song.slug}`}
           data-cursor="hover"

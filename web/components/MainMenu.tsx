@@ -42,7 +42,7 @@ export default function MainMenu() {
             data-cursor="hover"
             className="group grid grid-cols-[auto_1fr_auto] md:grid-cols-[80px_1fr_auto] gap-4 md:gap-8 items-center py-7 md:py-10 border-b border-divider transition-[padding] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:pl-2.5 md:hover:pl-5"
           >
-            <span className="font-mono text-[11px] md:text-[13px] tracking-[2px] text-accent self-start pt-2">
+            <span className="font-mono text-[13px] md:text-[13px] tracking-[1px] text-accent self-start pt-2">
               {it.n}
             </span>
             <div>
@@ -52,7 +52,7 @@ export default function MainMenu() {
               <p className="font-serif italic text-ink-dim mt-2 text-[15px] md:text-[17px] leading-[1.5] max-w-[520px]">
                 {it.desc}
               </p>
-              <p className="font-mono text-[10px] tracking-[1.5px] text-ink-faint mt-2.5 md:mt-3">
+              <p className="font-mono text-[12px] tracking-[1.5px] text-ink-faint mt-2.5 md:mt-3">
                 {it.example}
               </p>
             </div>

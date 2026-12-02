@@ -53,13 +53,13 @@ export default function HeroImagen({
           }}
         />
         {atribucion && !vertical && (
-          <figcaption className="absolute bottom-0 right-0 bg-bg/75 backdrop-blur-sm px-2 py-1 font-mono text-[9px] tracking-[1px] text-ink-faint">
+          <figcaption className="absolute bottom-0 right-0 bg-bg/75 backdrop-blur-sm px-2 py-1 font-mono text-[12px] tracking-[1px] text-ink-faint">
             {atribucion}
           </figcaption>
         )}
       </div>
       {atribucion && vertical && (
-        <figcaption className="px-5 md:px-0 pt-2 text-right font-mono text-[9px] tracking-[1px] text-ink-faint">
+        <figcaption className="px-5 md:px-0 pt-2 text-right font-mono text-[12px] tracking-[1px] text-ink-faint">
           {atribucion}
         </figcaption>
       )}

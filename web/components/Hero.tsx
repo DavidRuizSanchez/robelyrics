@@ -22,7 +22,7 @@ export default function Hero() {
 
       <div className="flex items-center gap-3.5 mb-6 relative z-10">
         <span className="block w-7 h-px bg-accent" />
-        <span className="font-mono text-[11px] tracking-[4px] uppercase text-accent">
+        <span className="font-mono text-[13px] tracking-[2px] uppercase text-accent">
           un cancionero íntimo
         </span>
       </div>
@@ -41,7 +41,7 @@ export default function Hero() {
       </p>
 
       <div className="relative z-10 mt-14 md:mt-20 pt-8 border-t border-divider min-h-[110px]">
-        <span className="block font-mono text-[9px] tracking-[3px] uppercase text-ink-faint mb-3.5">
+        <span className="block font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint mb-3.5">
           [verso al azar]
         </span>
         <RotatingLine />

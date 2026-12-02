@@ -91,7 +91,7 @@ export function HighlightQuery({
     parts.push(
       <mark
         key={m.start}
-        className="bg-amber-500/20 text-amber-100 rounded px-0.5"
+        className="bg-transparent text-ink underline decoration-accent decoration-2 underline-offset-[5px]"
       >
         {text.slice(m.start, m.end)}
       </mark>

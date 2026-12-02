@@ -34,7 +34,7 @@ export default function RotatingLine({
       <p className="font-serif italic text-2xl md:text-3xl text-ink m-0 leading-snug">
         «{line.text}»
       </p>
-      <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mt-2.5">
+      <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mt-2.5">
         · {line.song} · {line.album} · {line.year}
       </p>
     </div>

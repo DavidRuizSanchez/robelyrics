@@ -36,7 +36,7 @@ export default async function ConsultorioPage() {
       />
 
       <header className="mb-10">
-        <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-2">
+        <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
           el viento responde
         </p>
         <h1 className="font-serif text-5xl md:text-[72px] text-ink leading-[0.95] tracking-[-2px] m-0">
@@ -50,7 +50,7 @@ export default async function ConsultorioPage() {
       <ConsultorioChat suggestions={suggestions} />
 
       <footer className="mt-16 pt-6 border-t border-divider">
-        <p className="font-mono text-[10px] tracking-[1px] text-ink-faint leading-relaxed">
+        <p className="font-mono text-[12px] tracking-[1px] text-ink-faint leading-relaxed">
           Esto es un homenaje: una recreación de la voz de Robe construida a
           partir de material real (entrevistas, letras, su novela). No es Robe,
           ni habla por él ni por su familia. Cuando no hay nada suyo sobre algo,

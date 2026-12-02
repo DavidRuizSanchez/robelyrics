@@ -22,7 +22,7 @@ export default function Breadcrumbs({
     <>
       <nav
         aria-label="breadcrumb"
-        className={`font-mono text-[11px] tracking-[2px] uppercase text-ink-dim ${className}`}
+        className={`font-mono text-[13px] tracking-[0.5px] text-ink-dim ${className}`}
       >
         <ol className="flex flex-wrap items-center gap-2">
           {items.map((c, i) => {

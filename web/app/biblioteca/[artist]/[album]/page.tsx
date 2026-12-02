@@ -25,7 +25,7 @@ export default async function AlbumPage({
       <Link
         href={`/biblioteca/${artist}`}
         data-cursor="hover"
-        className="font-mono text-[11px] tracking-[2px] uppercase text-ink-dim hover:text-ink"
+        className="font-mono text-[13px] tracking-[1px] uppercase text-ink-dim hover:text-ink"
       >
         ← {detail.artist.name}
       </Link>
@@ -38,7 +38,7 @@ export default async function AlbumPage({
           variant="lg"
         />
         <div>
-          <p className="font-mono text-[11px] tracking-[2px] uppercase text-ink-faint">
+          <p className="font-mono text-[13px] tracking-[1px] uppercase text-ink-faint">
             {detail.year} · {detail.kind}
           </p>
           <h1 className="font-serif text-4xl md:text-[68px] font-normal text-ink mt-1 leading-none tracking-[-1.5px]">
@@ -69,7 +69,7 @@ export default async function AlbumPage({
                 data-cursor="hover"
                 className="group flex items-baseline gap-4 py-3 px-4 -mx-4 hover:bg-paper transition-colors"
               >
-                <span className="font-mono text-[11px] text-ink-faint tabular-nums w-8 text-right shrink-0">
+                <span className="font-mono text-[13px] text-ink-faint tabular-nums w-8 text-right shrink-0">
                   {tr.track_number ?? i + 1}
                 </span>
                 <span className="flex-1 flex flex-col gap-0.5">
@@ -77,7 +77,7 @@ export default async function AlbumPage({
                     {tr.title}
                   </span>
                   {tr.from_album && (
-                    <span className="font-mono text-[10px] tracking-[1.5px] uppercase text-ink-faint">
+                    <span className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint">
                       {tr.is_rerecording ? "regrabación · " : ""}
                       {tr.from_album}
                       {tr.from_year ? ` (${tr.from_year})` : ""}

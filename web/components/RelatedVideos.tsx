@@ -58,7 +58,7 @@ function VideoCard({ video }: { video: PublicRelatedVideo }) {
           </button>
         )}
       </div>
-      <p className="mt-3 font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
+      <p className="mt-3 font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
         {kindLabel(video.kind)}
       </p>
       <h3 className="mt-1 font-serif text-[17px] md:text-lg text-ink leading-[1.25]">
@@ -78,7 +78,7 @@ export default function RelatedVideos({
   if (!videos || videos.length === 0) return null;
   return (
     <section data-monitor="ignore" className="mt-16 border-t border-divider pt-10">
-      <h2 className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-6">
+      <h2 className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-6">
         {heading}
       </h2>
       <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-8">

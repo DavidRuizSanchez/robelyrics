@@ -27,13 +27,13 @@ export default async function PlaylistDetailPage({
       <Link
         href="/biblioteca/listas"
         data-cursor="hover"
-        className="font-mono text-[11px] tracking-[2px] uppercase text-ink-dim hover:text-ink"
+        className="font-mono text-[13px] tracking-[1px] uppercase text-ink-dim hover:text-ink"
       >
         ← Tus listas
       </Link>
 
       <header className="mt-6 mb-10">
-        <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-2">
+        <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
           lista
         </p>
         <h1 className="font-serif text-4xl md:text-[60px] text-ink leading-[0.95] tracking-[-1.5px]">

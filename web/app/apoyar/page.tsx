@@ -30,7 +30,7 @@ export default function ApoyarPage() {
           <LogoBomba size={140} />
           <div className="flex items-center gap-3.5">
             <span className="block w-7 h-px bg-accent" />
-            <span className="font-mono text-[11px] tracking-[4px] uppercase text-accent">
+            <span className="font-mono text-[13px] tracking-[2px] uppercase text-accent">
               una invitación
             </span>
           </div>
@@ -48,7 +48,7 @@ export default function ApoyarPage() {
         </p>
 
         <section className="border border-divider p-7 md:p-10 mb-12">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
             una propina
           </p>
           <h2 className="font-serif text-2xl md:text-3xl text-ink leading-[1.1] mb-3">
@@ -60,17 +60,17 @@ export default function ApoyarPage() {
           </p>
           <KofiLink
             ubicacion="apoyar"
-            className="inline-block bg-accent hover:bg-accent-bright text-white font-mono text-[12px] tracking-[3px] uppercase px-9 py-4 transition-colors"
+            className="inline-block bg-accent hover:bg-accent-bright text-white font-mono text-[12px] tracking-[1.5px] uppercase px-9 py-4 transition-colors"
           >
             Invítame a algo pa podé fumar →
           </KofiLink>
-          <p className="mt-4 font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
+          <p className="mt-4 font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
             {KOFI_LABEL}
           </p>
         </section>
 
         <section className="border-t border-divider pt-8">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
             transparencia
           </p>
           <h3 className="font-serif text-xl text-ink mb-3">

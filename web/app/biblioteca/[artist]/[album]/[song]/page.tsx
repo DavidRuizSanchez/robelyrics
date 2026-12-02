@@ -81,7 +81,7 @@ export default async function SongPage({
     <KaraokeProvider>
       <main className="px-5 md:px-14 py-10 md:py-16 max-w-[1200px] mx-auto">
         {/* Breadcrumb */}
-        <div className="flex items-center gap-2 font-mono text-[11px] tracking-[2px] uppercase text-ink-dim">
+        <div className="flex items-center gap-2 font-mono text-[13px] tracking-[1px] uppercase text-ink-dim">
           <Link
             href={`/biblioteca/${artistSlug}`}
             data-cursor="hover"
@@ -113,7 +113,7 @@ export default async function SongPage({
           </div>
           <div className="flex flex-col gap-5">
             {detail.track_number != null && (
-              <p className="font-mono text-[11px] tracking-[2px] uppercase text-accent">
+              <p className="font-mono text-[13px] tracking-[1px] uppercase text-accent">
                 · {String(detail.track_number).padStart(2, "0")}
               </p>
             )}
@@ -122,7 +122,7 @@ export default async function SongPage({
             </h1>
 
             {detail.credits && detail.credits.length > 0 && (
-              <p className="font-mono text-[10px] md:text-[11px] tracking-[2px] uppercase text-ink-dim leading-relaxed">
+              <p className="font-serif text-[16px] md:text-[17px] text-ink-dim leading-relaxed">
                 {detail.credits.map((c, i) => (
                   <span key={`${c.role}-${c.name}`}>
                     {i > 0 && <span className="text-ink-faint"> · </span>}
@@ -150,12 +150,12 @@ export default async function SongPage({
             {detail.youtube_id ? (
               <KaraokePlayer videoId={detail.youtube_id} />
             ) : (
-              <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
+              <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
                 sin video disponible
               </p>
             )}
             {detail.youtube_id && !hasTimestamps && (
-              <p className="font-mono text-[9px] tracking-[2px] uppercase text-ink-faint">
+              <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
                 sin sincronización letra-audio
               </p>
             )}
@@ -175,7 +175,7 @@ export default async function SongPage({
         <div className="grid lg:grid-cols-[1fr_360px] gap-10 lg:gap-14">
           {/* Letra */}
           <article>
-            <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-6">
+            <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-6">
               ─── verso a verso
             </p>
             {stanzas.map((stanza, i) => (
@@ -209,7 +209,7 @@ export default async function SongPage({
           {detail.interpretation && (
             <aside className="lg:sticky lg:top-24 self-start bg-paper border-l-2 border-accent/40 p-6">
               <div className="flex items-center justify-between mb-5">
-                <h2 className="font-mono text-[11px] tracking-[2.5px] uppercase text-accent">
+                <h2 className="font-mono text-[13px] tracking-[1.5px] uppercase text-accent">
                   Interpretación fan
                 </h2>
                 <ConfidenceBadge confidence={detail.interpretation_confidence} />
@@ -217,7 +217,7 @@ export default async function SongPage({
 
               {detail.interpretation.themes.length > 0 && (
                 <div className="mb-6">
-                  <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mb-2.5">
+                  <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mb-2.5">
                     Temas
                   </p>
                   <ul className="space-y-1.5">
@@ -238,7 +238,7 @@ export default async function SongPage({
 
               {detail.interpretation.key_metaphors.length > 0 && (
                 <div className="mb-6">
-                  <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mb-2.5">
+                  <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mb-2.5">
                     Metáforas
                   </p>
                   <ul className="space-y-3">
@@ -262,7 +262,7 @@ export default async function SongPage({
               {detail.interpretation.references &&
                 detail.interpretation.references.length > 0 && (
                   <div className="mb-6">
-                    <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mb-2.5">
+                    <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mb-2.5">
                       Referencias
                     </p>
                     <ul className="space-y-2.5">
@@ -271,7 +271,7 @@ export default async function SongPage({
                           key={i}
                           className="font-serif text-ink-dim text-[15px] leading-[1.55]"
                         >
-                          <span className="font-mono text-[9px] tracking-[1.5px] uppercase text-accent mr-2">
+                          <span className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mr-2">
                             {r.type}
                           </span>
                           {r.description}
@@ -286,7 +286,7 @@ export default async function SongPage({
 
               {detail.interpretation.fan_consensus && (
                 <div>
-                  <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mb-2.5">
+                  <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mb-2.5">
                     Consenso
                   </p>
                   <p className="font-serif italic text-ink-dim text-[17px] leading-[1.55]">
@@ -303,7 +303,7 @@ export default async function SongPage({
 
               {/* Atribución global de la capa privada */}
               <div className="mt-6 pt-4 border-t border-divider">
-                <p className="font-mono text-[9px] tracking-[1.5px] uppercase text-ink-faint leading-relaxed">
+                <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint leading-relaxed">
                   Análisis derivado de fuentes fan ·{" "}
                   <Link
                     href="/biblioteca/atribuciones"
@@ -375,7 +375,7 @@ function ConfidenceBadge({
   } as const;
   return (
     <span
-      className={`font-mono text-[9px] tracking-[2px] uppercase ${styles[confidence]}`}
+      className={`font-mono text-[12px] tracking-[1px] uppercase ${styles[confidence]}`}
     >
       {confidence}
     </span>

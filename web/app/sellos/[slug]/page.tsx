@@ -237,7 +237,7 @@ export default async function SelloPage({
                 </div>
                 {detail.image_attribution && (
                   <p
-                    className="font-mono text-[10px] tracking-[1px] text-ink-faint mt-2 leading-relaxed"
+                    className="font-mono text-[12px] tracking-[1px] text-ink-faint mt-2 leading-relaxed"
                     dangerouslySetInnerHTML={{
                       __html: detail.image_attribution
                         .replace(
@@ -258,7 +258,7 @@ export default async function SelloPage({
             )}
 
             <div>
-              <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-2">
+              <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
                 {kindLabel}
                 {years ? ` · ${years}` : ""}
               </p>
@@ -276,7 +276,7 @@ export default async function SelloPage({
                 </p>
               )}
 
-              <dl className="mt-8 space-y-2 font-mono text-[11px] tracking-[1px] uppercase text-ink-faint">
+              <dl className="mt-8 space-y-2 font-mono text-[13px] tracking-[1px] uppercase text-ink-faint">
                 {detail.members.length > 0 && (
                   <div className="flex gap-4">
                     <dt className="w-32">artistas</dt>
