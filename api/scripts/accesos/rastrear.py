@@ -2,9 +2,11 @@
 
 Recorre la web desde la portada siguiendo enlaces internos y guarda en `crawl_pages`
 profundidad, enlaces entrantes, estado y redirecciones. Va contra el Next interno
-(`--base http://web:3000`), sin Cloudflare: no cuenta en los logs ni gasta caché.
+(`--base http://web:3000`) o por la web pública: el User-Agent propio hace que el
+clasificador de logs lo aparte como tráfico nuestro.
 
-  python -m scripts.accesos.rastrear --base http://web:3000
+  python -m scripts.accesos.rastrear                       (MONITOR_BASE_URL o la web pública)
+  python -m scripts.accesos.rastrear --base http://web:3000 (sin Cloudflare)
 """
 from __future__ import annotations
 
@@ -42,6 +44,11 @@ def main() -> None:
             raise SystemExit("sitemap vacío: no se toca nada")
         paginas = rastreo.rastrear(client, args.base, sitemap, maximo=args.maximo)
 
+    # Con la web caída o a medias, todo saldría en error y pisaría el rastreo bueno.
+    ok = sum(1 for p in paginas.values() if p.in_sitemap and p.status == 200)
+    if ok < len(sitemap) * 0.8:
+        raise SystemExit(f"solo {ok} de {len(sitemap)} páginas del sitemap dan 200: no se "
+                         "guarda este rastreo")
     ahora = datetime.now(UTC)
     with SessionLocal() as db:
         db.query(CrawlPage).delete()

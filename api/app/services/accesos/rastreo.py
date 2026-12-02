@@ -25,9 +25,12 @@ logger = logging.getLogger(__name__)
 
 USER_AGENT = "EntreInteriores-Monitor/1.0 (+https://entreinteriores.com)"
 HOSTS = {"entreinteriores.com", "www.entreinteriores.com"}
-FUERA = re.compile(r"^/(biblioteca|api|_next|login|logout|registro|sesion|olvide-password|"
-                   r"reset-password|verificar-email)(/|$)")
-_RECURSO = re.compile(r"\.(png|jpe?g|gif|webp|avif|svg|ico|css|js|xml|txt|pdf|json)$", re.I)
+# `cdn-cgi` es de Cloudflare (el enlace de protección de email sale en todas las
+# páginas): a través del Next interno da 404 y no es nuestro.
+FUERA = re.compile(r"^/(biblioteca|api|_next|cdn-cgi|login|logout|registro|sesion|"
+                   r"olvide-password|reset-password|verificar-email)(/|$)")
+_RECURSO = re.compile(r"\.(png|jpe?g|gif|webp|avif|svg|ico|css|js|xml|txt|pdf|json|csv|zip|"
+                      r"mp3|mp4)$", re.I)
 
 
 def normalizar(href: str, desde: str, base_host: str | None = None) -> str | None:
@@ -94,9 +97,13 @@ def rastrear(client, base: str, sitemap: set[str], *, maximo: int = 3000) -> dic
         if 300 <= r.status_code < 400:
             destino = normalizar(r.headers.get("location", ""), path, urlsplit(base).hostname)
             pag.redirect_to = destino
-            if destino and destino not in paginas:
-                paginas[destino] = Pagina(destino, depth=pag.depth)
-                cola.append(destino)
+            # El destino puede estar ya en el diccionario por venir del sitemap, sin
+            # profundidad ni visita: se le da la de la redirección y se encola igual.
+            if destino and destino != path:
+                d = paginas.setdefault(destino, Pagina(destino))
+                if d.depth is None:
+                    d.depth = pag.depth
+                    cola.append(destino)
             continue
         if r.status_code != 200 or "html" not in r.headers.get("content-type", ""):
             continue
