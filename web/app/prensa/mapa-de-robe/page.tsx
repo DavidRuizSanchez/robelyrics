@@ -29,7 +29,7 @@ export default function PrensaMapaRobe() {
       <PublicHeader />
       <main className="px-4 md:px-14 py-10 md:py-14 max-w-[1040px] mx-auto">
         <header className="mb-10 max-w-[760px]">
-          <p className="font-mono text-[11px] tracking-[3px] uppercase text-accent mb-3">
+          <p className="font-mono text-[13px] tracking-[1.5px] uppercase text-accent mb-3">
             para medios
           </p>
           <h1 className="font-serif text-4xl md:text-[52px] text-ink leading-[1.02] tracking-[-1px] m-0">
@@ -67,7 +67,7 @@ export default function PrensaMapaRobe() {
         </header>
 
         <section aria-labelledby="mapas" className="mb-14">
-          <h2 id="mapas" className="font-mono text-[12px] tracking-[3px] uppercase text-ink-dim mb-2">
+          <h2 id="mapas" className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-dim mb-2">
             Mapas
           </h2>
           <p className="font-serif text-[15px] text-ink-dim mb-5">
@@ -100,7 +100,7 @@ export default function PrensaMapaRobe() {
         </section>
 
         <section aria-labelledby="ilustraciones" className="mb-6">
-          <h2 id="ilustraciones" className="font-mono text-[12px] tracking-[3px] uppercase text-ink-dim mb-5">
+          <h2 id="ilustraciones" className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-dim mb-5">
             Ilustraciones
           </h2>
           <ul className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">

@@ -37,7 +37,7 @@ export default function InstagramLink({
         <circle cx="17.6" cy="6.4" r="1.15" fill="currentColor" stroke="none" />
       </svg>
       {showHandle && (
-        <span className="font-mono text-[11px] tracking-[1px]">
+        <span className="font-mono text-[13px] tracking-[1px]">
           {INSTAGRAM_HANDLE}
         </span>
       )}

@@ -86,7 +86,7 @@ export default function AddToPlaylist({ songId }: { songId: number }) {
         type="button"
         data-cursor="hover"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5 border border-accent/60 text-accent hover:bg-accent hover:text-white font-mono text-[10px] tracking-[2px] uppercase px-3 py-1.5 transition-colors rounded-sm"
+        className="inline-flex items-center gap-1.5 border border-accent/60 text-accent hover:bg-accent hover:text-white font-mono text-[12px] tracking-[1px] uppercase px-3 py-1.5 transition-colors rounded-sm"
       >
         <svg viewBox="0 0 16 16" className="w-3 h-3" fill="currentColor" aria-hidden>
           <path d="M7 2h2v5h5v2H9v5H7V9H2V7h5V2z" />
@@ -97,13 +97,13 @@ export default function AddToPlaylist({ songId }: { songId: number }) {
       {open && (
         <div className="absolute z-50 mt-2 w-64 bg-bg border border-divider rounded-sm shadow-xl right-0 p-2">
           {msg && (
-            <p className="font-mono text-[10px] tracking-[1px] uppercase text-accent px-2 py-2">
+            <p className="font-mono text-[12px] tracking-[1px] uppercase text-accent px-2 py-2">
               {msg}
             </p>
           )}
           {!msg && (
             <>
-              <p className="font-mono text-[9px] tracking-[2px] uppercase text-ink-faint px-2 py-1.5">
+              <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint px-2 py-1.5">
                 añadir a una lista
               </p>
               <div className="max-h-44 overflow-y-auto">
@@ -126,7 +126,7 @@ export default function AddToPlaylist({ songId }: { songId: number }) {
                     className="w-full text-left px-2 py-2 font-serif text-ink hover:text-accent hover:bg-paper transition-colors rounded-sm flex items-center justify-between gap-2"
                   >
                     <span className="truncate">{pl.name}</span>
-                    <span className="font-mono text-[9px] text-ink-faint shrink-0">
+                    <span className="font-mono text-[12px] text-ink-faint shrink-0">
                       {pl.track_count}
                     </span>
                   </button>
@@ -150,7 +150,7 @@ export default function AddToPlaylist({ songId }: { songId: number }) {
                   type="submit"
                   disabled={busy || newName.trim().length === 0}
                   data-cursor="hover"
-                  className="font-mono text-[9px] tracking-[1px] uppercase text-accent border border-accent/60 px-2 rounded-sm hover:bg-accent hover:text-white disabled:opacity-50 transition-colors"
+                  className="font-mono text-[12px] tracking-[1px] uppercase text-accent border border-accent/60 px-2 rounded-sm hover:bg-accent hover:text-white disabled:opacity-50 transition-colors"
                 >
                   crear
                 </button>

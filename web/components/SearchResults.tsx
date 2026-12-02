@@ -45,7 +45,7 @@ export default async function SearchResults({
         event={mode === "semantic" ? "buscador_semantico" : "completar"}
         params={{ n_results: result.results.length, query: query.slice(0, 100) }}
       />
-      <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
+      <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
         {result.results.length} resultado
         {result.results.length === 1 ? "" : "s"} para «{query}»
       </p>
@@ -67,7 +67,7 @@ export default async function SearchResults({
       {mode === "semantic" &&
         ((result as SemanticOut).robe_says?.length ?? 0) > 0 && (
           <div className="mt-6 pt-8 border-t border-divider">
-            <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-5">
+            <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-5">
               y esto dijo Robe
             </p>
             <div className="space-y-6">
@@ -76,7 +76,7 @@ export default async function SearchResults({
                   <blockquote className="font-serif italic text-ink text-lg md:text-xl leading-relaxed m-0">
                     “{r.fragmento}”
                   </blockquote>
-                  <figcaption className="mt-2 font-mono text-[10px] tracking-[1px] uppercase text-ink-faint">
+                  <figcaption className="mt-2 font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
                     {r.url ? (
                       <a
                         href={r.url}

@@ -95,7 +95,7 @@ export default function KaraokePlayer({
     >
       <div ref={containerRef} className="absolute inset-0" />
       {!ready && (
-        <div className="absolute inset-0 flex items-center justify-center text-ink-faint font-mono text-[10px] tracking-[2px] uppercase">
+        <div className="absolute inset-0 flex items-center justify-center text-ink-faint font-mono text-[12px] tracking-[1px] uppercase">
           cargando reproductor…
         </div>
       )}

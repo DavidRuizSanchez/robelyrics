@@ -123,7 +123,7 @@ export default async function PersonasPage() {
         />
 
         <header className="mb-14">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-2">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
             los colegas
           </p>
           <h1 className="font-serif text-5xl md:text-[80px] text-ink leading-[0.95] tracking-[-2px] m-0">
@@ -193,7 +193,7 @@ export default async function PersonasPage() {
                         ? p.full_name
                         : p.papel || ""}
                     </p>
-                    <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mt-2 min-h-[1rem]">
+                    <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mt-2 min-h-[1rem]">
                       {years}
                     </p>
                   </Link>

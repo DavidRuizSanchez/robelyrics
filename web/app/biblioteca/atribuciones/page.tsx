@@ -75,13 +75,13 @@ export default async function AtribucionesPage() {
       <Link
         href="/biblioteca"
         data-cursor="hover"
-        className="font-mono text-[11px] tracking-[2px] uppercase text-ink-dim hover:text-ink"
+        className="font-mono text-[13px] tracking-[1px] uppercase text-ink-dim hover:text-ink"
       >
         ← biblioteca
       </Link>
 
       <header className="mt-6 mb-12">
-        <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-2">
+        <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
           atribuciones
         </p>
         <h1 className="font-serif text-4xl md:text-5xl text-ink mb-5 leading-[1.1] tracking-[-0.5px]">
@@ -95,7 +95,7 @@ export default async function AtribucionesPage() {
       </header>
 
       <section className="mb-12 border-l-2 border-accent/40 pl-5">
-        <h2 className="font-mono text-[10px] tracking-[2px] uppercase text-accent mb-3">
+        <h2 className="font-mono text-[12px] tracking-[1px] uppercase text-accent mb-3">
           Licencia del contenido derivado
         </h2>
         <p className="font-serif text-ink leading-relaxed">
@@ -116,7 +116,7 @@ export default async function AtribucionesPage() {
         </p>
       </section>
 
-      <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mb-6">
+      <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mb-6">
         {data.total} fuentes catalogadas
       </p>
 
@@ -127,11 +127,11 @@ export default async function AtribucionesPage() {
             <section key={kind}>
               <h2 className="font-serif text-2xl text-ink mb-1">
                 {KIND_LABELS[kind] || kind}{" "}
-                <span className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint align-middle">
+                <span className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint align-middle">
                   · {items.length}
                 </span>
               </h2>
-              <p className="font-mono text-[10px] tracking-[1.5px] uppercase text-ink-faint mb-4">
+              <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint mb-4">
                 {KIND_LICENSES[kind] || "©de su autor"}
               </p>
               <ul className="divide-y divide-divider border-t border-divider">
@@ -146,7 +146,7 @@ export default async function AtribucionesPage() {
                       <p className="font-serif text-ink group-hover:text-accent transition-colors leading-snug">
                         {s.title || s.url}
                       </p>
-                      <p className="font-mono text-[10px] tracking-[1.5px] text-ink-faint mt-1">
+                      <p className="font-mono text-[12px] tracking-[1.5px] text-ink-faint mt-1">
                         {s.author || "anónimo"}
                         {s.published_at &&
                           ` · ${new Date(s.published_at).toLocaleDateString("es-ES")}`}

@@ -24,7 +24,7 @@ export default function PlayTracksButton({
       onClick={() => playQueue(tracks.map(toPlayerTrack), startIndex)}
       className={
         "inline-flex items-center gap-2 border border-accent bg-accent text-white " +
-        "hover:bg-accent-bright font-mono text-[11px] tracking-[2.5px] uppercase " +
+        "hover:bg-accent-bright font-mono text-[13px] tracking-[1.5px] uppercase " +
         "px-5 py-2.5 transition-colors rounded-sm " +
         className
       }

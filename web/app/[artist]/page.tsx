@@ -124,7 +124,7 @@ export default async function ArtistPublicPage({
           ? m.stage_name
           : m.full_name}
       </p>
-      <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mt-1">
+      <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mt-1">
         {m.role}
         {m.era && ` · ${m.era}`}
         {m.is_founder && " · fundador"}
@@ -145,7 +145,7 @@ export default async function ArtistPublicPage({
         />
         <article>
           <header className="mb-12">
-            <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-2">
+            <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
               {detail.active_years || "·"}
             </p>
             <h1 className="font-serif text-5xl md:text-[80px] text-ink leading-[0.95] tracking-[-2px] m-0">
@@ -166,7 +166,7 @@ export default async function ArtistPublicPage({
                 />
               </div>
               {detail.image_attribution && (
-                <figcaption className="mt-2 font-mono text-[10px] tracking-[1px] text-ink-faint">
+                <figcaption className="mt-2 font-mono text-[12px] tracking-[1px] text-ink-faint">
                   {detail.image_attribution}
                 </figcaption>
               )}
@@ -187,7 +187,7 @@ export default async function ArtistPublicPage({
         </article>
 
         <section className="mt-20">
-          <h2 className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-6">
+          <h2 className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-6">
             Discografía
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-6 md:gap-8">
@@ -208,7 +208,7 @@ export default async function ArtistPublicPage({
                 <p className="mt-3 font-serif text-[17px] md:text-lg text-ink leading-[1.25] transition-colors group-hover:text-accent">
                   {alb.title}
                 </p>
-                <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mt-1">
+                <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mt-1">
                   {alb.year} · {alb.kind}
                 </p>
               </Link>
@@ -228,7 +228,7 @@ export default async function ArtistPublicPage({
 
         {detail.members && detail.members.length > 0 && (
           <section className="mt-20">
-            <h2 className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-6">
+            <h2 className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-6">
               Quiénes · miembros del grupo
             </h2>
             <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-6 md:gap-8">

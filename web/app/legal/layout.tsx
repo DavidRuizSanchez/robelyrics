@@ -15,11 +15,11 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
       <Link
         href="/"
         data-cursor="hover"
-        className="font-mono text-[11px] tracking-[2px] uppercase text-ink-dim hover:text-ink"
+        className="font-mono text-[13px] tracking-[1px] uppercase text-ink-dim hover:text-ink"
       >
         ← inicio
       </Link>
-      <nav className="mt-8 mb-12 flex flex-wrap gap-x-4 gap-y-2 font-mono text-[10px] tracking-[2px] uppercase text-ink-faint border-b border-divider pb-4">
+      <nav className="mt-8 mb-12 flex flex-wrap gap-x-4 gap-y-2 font-mono text-[12px] tracking-[1px] uppercase text-ink-faint border-b border-divider pb-4">
         {PAGES.map((p) => (
           <Link
             key={p.href}

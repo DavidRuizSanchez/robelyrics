@@ -65,7 +65,7 @@ export default function BookDataTable({
   return (
     <section className="my-12 border border-divider">
       <table className="w-full border-collapse text-left">
-        <caption className="caption-top px-5 py-3 font-mono text-[11px] tracking-[3px] uppercase text-accent border-b border-divider text-left">
+        <caption className="caption-top px-5 py-3 font-mono text-[13px] tracking-[1.5px] uppercase text-accent border-b border-divider text-left">
           Ficha del libro
         </caption>
         <tbody>
@@ -73,7 +73,7 @@ export default function BookDataTable({
             <tr key={row.label} className="border-b border-divider last:border-b-0">
               <th
                 scope="row"
-                className="align-top w-[40%] md:w-[28%] px-5 py-4 font-mono text-[10px] md:text-[11px] tracking-[2px] uppercase text-ink-faint font-normal"
+                className="align-top w-[40%] md:w-[28%] px-5 py-4 font-mono text-[12px] md:text-[13px] tracking-[1px] uppercase text-ink-faint font-normal"
               >
                 {row.label}
               </th>

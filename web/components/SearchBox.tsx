@@ -99,7 +99,7 @@ export default function SearchBox({
           type="submit"
           data-cursor="hover"
           disabled={!query.trim()}
-          className="absolute right-0 top-1/2 -translate-y-1/2 border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-accent font-mono text-[10px] tracking-[3px] uppercase px-3.5 py-2.5 md:px-4 md:py-3 transition-colors flex items-center gap-2"
+          className="absolute right-0 top-1/2 -translate-y-1/2 border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-accent font-mono text-[12px] tracking-[1.5px] uppercase px-3.5 py-2.5 md:px-4 md:py-3 transition-colors flex items-center gap-2"
         >
           {isPending && (
             <span className="inline-block w-3 h-3 border-2 border-accent/30 border-t-accent rounded-full animate-spin" />
@@ -125,7 +125,7 @@ function ModeButton({
       type="button"
       onClick={onClick}
       data-cursor="hover"
-      className={`font-mono text-[10px] tracking-[2.5px] uppercase px-3 py-1.5 transition-colors ${
+      className={`font-mono text-[12px] tracking-[1.5px] uppercase px-3 py-1.5 transition-colors ${
         active
           ? "text-accent border-b border-accent"
           : "text-ink-dim hover:text-ink border-b border-transparent"

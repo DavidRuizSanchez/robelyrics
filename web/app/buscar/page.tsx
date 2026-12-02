@@ -121,21 +121,21 @@ export default async function BuscarPage({
           <button
             type="submit"
             data-cursor="hover"
-            className="px-6 py-3 bg-accent text-white font-mono text-[11px] tracking-[2.5px] uppercase hover:opacity-90"
+            className="px-6 py-3 bg-accent text-white font-mono text-[13px] tracking-[1.5px] uppercase hover:opacity-90"
           >
             Buscar
           </button>
         </form>
 
         {query && !data && (
-          <p className="font-mono text-[11px] tracking-[2px] uppercase text-ink-faint">
+          <p className="font-mono text-[13px] tracking-[1px] uppercase text-ink-faint">
             Error al consultar. Intenta de nuevo.
           </p>
         )}
 
         {data && (
           <section>
-            <p className="font-mono text-[10px] tracking-[3px] uppercase text-ink-faint mb-6">
+            <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint mb-6">
               {data.results.length} resultado{data.results.length === 1 ? "" : "s"} para «{query}»
             </p>
 
@@ -160,7 +160,7 @@ export default async function BuscarPage({
                       data-cursor="hover"
                       className="block py-4 group"
                     >
-                      <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-1">
+                      <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-1">
                         {KIND_LABEL[hit.kind] || hit.kind}
                         {hit.lyric_match && " · cita en letra"}
                       </p>
@@ -168,7 +168,7 @@ export default async function BuscarPage({
                         {hit.title}
                       </p>
                       {hit.subtitle && (
-                        <p className="mt-1 font-mono text-[11px] tracking-[1px] text-ink-dim">
+                        <p className="mt-1 font-mono text-[13px] tracking-[1px] text-ink-dim">
                           {hit.subtitle}
                         </p>
                       )}

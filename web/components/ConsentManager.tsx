@@ -95,7 +95,7 @@ gtag('config', '${gaId}', { anonymize_ip: true });`}
             type="button"
             onClick={() => decide("rejected")}
             data-cursor="hover"
-            className="border border-divider hover:border-divider-strong text-ink-dim hover:text-ink font-mono text-[11px] tracking-[3px] uppercase px-5 py-3 transition-colors"
+            className="border border-divider hover:border-divider-strong text-ink-dim hover:text-ink font-mono text-[13px] tracking-[1.5px] uppercase px-5 py-3 transition-colors"
           >
             Rechazar
           </button>
@@ -103,7 +103,7 @@ gtag('config', '${gaId}', { anonymize_ip: true });`}
             type="button"
             onClick={() => decide("accepted")}
             data-cursor="hover"
-            className="border border-accent bg-accent text-white hover:bg-accent-bright font-mono text-[11px] tracking-[3px] uppercase px-5 py-3 transition-colors"
+            className="border border-accent bg-accent text-white hover:bg-accent-bright font-mono text-[13px] tracking-[1.5px] uppercase px-5 py-3 transition-colors"
           >
             Aceptar
           </button>

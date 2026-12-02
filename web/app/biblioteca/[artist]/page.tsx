@@ -30,14 +30,14 @@ export default async function ArtistPage({
       <Link
         href="/biblioteca"
         data-cursor="hover"
-        className="font-mono text-[11px] tracking-[2px] uppercase text-ink-dim hover:text-ink"
+        className="font-mono text-[13px] tracking-[1px] uppercase text-ink-dim hover:text-ink"
       >
         ← inicio
       </Link>
 
       <div className="mt-6 flex items-center gap-3.5 mb-3">
         <span className="block w-7 h-px bg-accent" />
-        <span className="font-mono text-[11px] tracking-[4px] uppercase text-accent">
+        <span className="font-mono text-[13px] tracking-[2px] uppercase text-accent">
           artista
         </span>
       </div>
@@ -45,7 +45,7 @@ export default async function ArtistPage({
         {artistInfo?.name || artist}
       </h1>
       {artistInfo?.active_years && (
-        <p className="font-mono text-[11px] tracking-[2px] text-ink-faint mt-2">
+        <p className="font-mono text-[13px] tracking-[1px] text-ink-faint mt-2">
           {artistInfo.active_years}
         </p>
       )}
@@ -71,7 +71,7 @@ export default async function ArtistPage({
             <p className="mt-3 font-serif text-[17px] md:text-lg text-ink leading-[1.25] transition-colors group-hover:text-accent">
               {alb.title}
             </p>
-            <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mt-1">
+            <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mt-1">
               {alb.year} · {alb.kind}
             </p>
           </Link>

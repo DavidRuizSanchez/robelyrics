@@ -6,7 +6,7 @@ export default function ApoyoCTA({ ubicacion = "post" }: { ubicacion?: string })
     <section className="px-5 md:px-14 py-20 md:py-28 max-w-[920px] mx-auto text-center border-t border-b border-divider">
       <div className="flex items-center justify-center gap-3.5 mb-6">
         <span className="block w-6 h-px bg-accent" />
-        <span className="font-mono text-[11px] tracking-[4px] uppercase text-accent">
+        <span className="font-mono text-[13px] tracking-[2px] uppercase text-accent">
           una invitación
         </span>
         <span className="block w-6 h-px bg-accent" />
@@ -27,12 +27,12 @@ export default function ApoyoCTA({ ubicacion = "post" }: { ubicacion?: string })
 
       <KofiLink
         ubicacion={ubicacion}
-        className="inline-block bg-accent hover:bg-accent-bright text-white font-mono text-[12px] tracking-[3px] uppercase px-9 py-4 transition-colors"
+        className="inline-block bg-accent hover:bg-accent-bright text-white font-mono text-[12px] tracking-[1.5px] uppercase px-9 py-4 transition-colors"
       >
         Invítame a algo pa podé fumar · Ko-fi →
       </KofiLink>
 
-      <p className="mt-6 font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
+      <p className="mt-6 font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
         {KOFI_LABEL}
       </p>
     </section>

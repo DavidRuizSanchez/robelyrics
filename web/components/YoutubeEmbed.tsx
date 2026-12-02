@@ -37,7 +37,7 @@ export default function YoutubeEmbed({
             className="w-full h-full object-cover opacity-80 transition group-hover:opacity-100"
           />
           <span className="absolute inset-0 flex items-center justify-center">
-            <span className="font-mono text-[11px] tracking-[2px] uppercase text-white bg-accent/90 px-4 py-2">
+            <span className="font-mono text-[13px] tracking-[1px] uppercase text-white bg-accent/90 px-4 py-2">
               ▶ ver vídeo
             </span>
           </span>

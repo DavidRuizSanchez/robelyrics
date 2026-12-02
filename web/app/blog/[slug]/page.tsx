@@ -151,7 +151,7 @@ export default async function BlogPostPage({
 
         <article>
           <header className="mb-10">
-            <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+            <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
               {KIND_LABEL[post.kind] || post.kind} · {formatDate(post.published_at)}
             </p>
             <h1 className="font-serif text-4xl md:text-[56px] text-ink leading-[0.95] tracking-[-1.5px] m-0">
@@ -176,7 +176,7 @@ export default async function BlogPostPage({
           <MarkdownArticle markdown={post.body_md} />
 
           {post.source_url && post.source_name && (
-            <p className="mt-12 font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
+            <p className="mt-12 font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
               Fuente:{" "}
               <a
                 href={post.source_url}

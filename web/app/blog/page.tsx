@@ -74,7 +74,7 @@ export default async function BlogPage() {
         />
 
         <header className="mb-14">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
             bitácora · de manera urgente
           </p>
           <h1 className="font-serif text-5xl md:text-[72px] text-ink leading-[0.95] tracking-[-2px] m-0">
@@ -89,7 +89,7 @@ export default async function BlogPage() {
 
         {/* Explainer: qué te llevas al registrarte (premium gratis) */}
         <section id="suscribete" className="scroll-mt-24 mb-12">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
             lo que te llevas
           </p>
           <h2 className="font-serif text-3xl md:text-[44px] text-ink leading-[1.05] tracking-[-1px] m-0">
@@ -144,7 +144,7 @@ export default async function BlogPage() {
                   data-cursor="hover"
                   className="block py-8 group"
                 >
-                  <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-2">
+                  <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
                     {KIND_LABEL[p.kind] || p.kind} · {formatDate(p.published_at)}
                   </p>
                   <h2 className="font-serif text-2xl md:text-[34px] text-ink group-hover:text-accent transition-colors leading-tight">

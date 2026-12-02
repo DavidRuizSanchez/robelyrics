@@ -44,7 +44,7 @@ export default function PlaylistDetailClient({
             type="button"
             data-cursor="hover"
             onClick={() => playFrom(0)}
-            className="inline-flex items-center gap-2 border border-accent bg-accent text-white hover:bg-accent-bright font-mono text-[11px] tracking-[2.5px] uppercase px-5 py-2.5 transition-colors rounded-sm"
+            className="inline-flex items-center gap-2 border border-accent bg-accent text-white hover:bg-accent-bright font-mono text-[13px] tracking-[1.5px] uppercase px-5 py-2.5 transition-colors rounded-sm"
           >
             <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="currentColor" aria-hidden>
               <path d="M4 3l9 5-9 5V3z" />
@@ -60,7 +60,7 @@ export default function PlaylistDetailClient({
           type="button"
           data-cursor="hover"
           onClick={deleteList}
-          className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint hover:text-accent transition-colors"
+          className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint hover:text-accent transition-colors"
         >
           borrar lista
         </button>
@@ -78,7 +78,7 @@ export default function PlaylistDetailClient({
               aria-label={`Reproducir desde ${t.title}`}
               className="text-ink-faint group-hover:text-accent shrink-0 w-6 text-center"
             >
-              <span className="group-hover:hidden font-mono text-[11px] tabular-nums">
+              <span className="group-hover:hidden font-mono text-[13px] tabular-nums">
                 {String(i + 1).padStart(2, "0")}
               </span>
               <svg
@@ -98,7 +98,7 @@ export default function PlaylistDetailClient({
               <span className="font-serif text-[17px] md:text-[19px] text-ink group-hover:text-accent transition-colors block truncate">
                 {t.title}
               </span>
-              <span className="font-mono text-[10px] tracking-[1px] uppercase text-ink-faint">
+              <span className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
                 {t.artist}
               </span>
             </Link>

@@ -38,7 +38,7 @@ export default function TrackNav({
           data-cursor="hover"
           className="group block py-4 px-4 -mx-4 hover:bg-paper transition-colors"
         >
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-ink-faint mb-2">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint mb-2">
             ← Canción anterior
           </p>
           <p className="font-serif text-lg md:text-xl text-ink-dim group-hover:text-accent transition-colors leading-tight">
@@ -54,7 +54,7 @@ export default function TrackNav({
           data-cursor="hover"
           className="group block py-4 px-4 -mx-4 hover:bg-paper transition-colors md:text-right"
         >
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-ink-faint mb-2">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint mb-2">
             Canción siguiente →
           </p>
           <p className="font-serif text-lg md:text-xl text-ink-dim group-hover:text-accent transition-colors leading-tight">

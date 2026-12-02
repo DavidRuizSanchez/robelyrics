@@ -3,9 +3,9 @@ import NewsletterForm from "@/components/NewsletterForm";
 import InstagramLink from "@/components/InstagramLink";
 
 const colTitleCls =
-  "font-mono text-[10px] tracking-[3px] uppercase text-accent mb-4";
+  "font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-4";
 const linkCls =
-  "block py-1 font-mono text-[11px] tracking-[1px] text-ink-dim hover:text-ink";
+  "block py-1 font-mono text-[13px] tracking-[1px] text-ink-dim hover:text-ink";
 
 export default function PublicFooter() {
   return (
@@ -55,7 +55,7 @@ export default function PublicFooter() {
           <Link
             href="/apoyar"
             data-cursor="hover"
-            className="block py-1 font-mono text-[11px] tracking-[1px] text-accent hover:underline"
+            className="block py-1 font-mono text-[13px] tracking-[1px] text-accent hover:underline"
           >
             Echar una mano
           </Link>
@@ -94,7 +94,7 @@ export default function PublicFooter() {
       </div>
 
       <div className="max-w-[1100px] mx-auto mt-12 pt-6 border-t border-divider/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
+        <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
           © 2026 Entre Interiores · Sitio fan no oficial · Letras © sus autores
         </p>
         <InstagramLink

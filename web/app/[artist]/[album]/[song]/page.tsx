@@ -193,7 +193,7 @@ export default async function SongPublicPage({
           />
           <div>
             {detail.track_number != null && (
-              <p className="font-mono text-[11px] tracking-[3px] uppercase text-accent">
+              <p className="font-mono text-[13px] tracking-[1.5px] uppercase text-accent">
                 · {String(detail.track_number).padStart(2, "0")}
               </p>
             )}
@@ -201,7 +201,7 @@ export default async function SongPublicPage({
               {detail.seo_h1 || detail.title}
             </h1>
             {detail.credits && detail.credits.length > 0 && (
-              <p className="font-mono text-[10px] md:text-[11px] tracking-[2px] uppercase text-ink-dim mb-3 leading-relaxed">
+              <p className="font-serif text-[16px] md:text-[17px] text-ink-dim mb-3 leading-relaxed">
                 {detail.credits.map((c, i) => (
                   <span key={`${c.role}-${c.name}`}>
                     {i > 0 && <span className="text-ink-faint"> · </span>}
@@ -222,7 +222,7 @@ export default async function SongPublicPage({
               </p>
             )}
             {detail.youtube_id && (
-              <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-dim">
+              <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-dim">
                 <a
                   href={`https://www.youtube.com/watch?v=${detail.youtube_id}`}
                   target="_blank"
@@ -315,7 +315,7 @@ export default async function SongPublicPage({
               </Link>
               , la zona de lectura del sitio. Hay que registrarse para entrar.
             </p>
-            <p className="mt-4 font-mono text-[10px] tracking-[2px] uppercase text-ink-faint leading-relaxed">
+            <p className="mt-4 font-mono text-[12px] tracking-[1px] uppercase text-ink-faint leading-relaxed">
               {detail.snippet_attribution}.{" "}
               {detail.genius_url && (
                 <a

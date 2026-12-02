@@ -79,7 +79,7 @@ export default async function DiscografiaPage({
         />
 
         <header className="mb-14">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
             catálogo completo
           </p>
           <h1 className="font-serif text-5xl md:text-[72px] text-ink leading-[0.95] tracking-[-2px] m-0">
@@ -89,7 +89,7 @@ export default async function DiscografiaPage({
             Toda la obra de Extremoduro y Robe en orden, del primer guitarrazo
             al último. Cada disco abre a su historia, sus versos y sus canciones.
           </p>
-          <nav className="mt-7 flex flex-wrap gap-x-8 gap-y-3 font-mono text-[11px] tracking-[2px] uppercase">
+          <nav className="mt-7 flex flex-wrap gap-x-8 gap-y-3 font-mono text-[13px] tracking-[1px] uppercase">
             {ARTIST_SLUGS.map((slug) => (
               <Link
                 key={slug}
@@ -115,7 +115,7 @@ export default async function DiscografiaPage({
                   {a.name}
                 </Link>
               </h2>
-              <p className="font-mono text-[11px] tracking-[2px] uppercase text-ink-faint">
+              <p className="font-mono text-[13px] tracking-[1px] uppercase text-ink-faint">
                 {a.active_years} · {a.albums.length} discos
               </p>
             </div>
@@ -138,7 +138,7 @@ export default async function DiscografiaPage({
                     <p className="mt-3 font-serif text-[17px] md:text-lg text-ink leading-[1.25] transition-colors group-hover:text-accent">
                       {alb.title}
                     </p>
-                    <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mt-1">
+                    <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mt-1">
                       {alb.year} · {alb.kind}
                     </p>
                   </Link>

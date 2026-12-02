@@ -107,7 +107,7 @@ export default function TaxonomyDetailLayout({ hubSlug, hubLabel, detail }: Prop
         />
 
         <header className="mb-12">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
             {hubLabel} · {detail.songs.length} canción
             {detail.songs.length === 1 ? "" : "es"}
           </p>
@@ -133,7 +133,7 @@ export default function TaxonomyDetailLayout({ hubSlug, hubLabel, detail }: Prop
               />
             </div>
             {detail.image_attribution && (
-              <figcaption className="mt-2 font-mono text-[10px] tracking-[1px] text-ink-faint">
+              <figcaption className="mt-2 font-mono text-[12px] tracking-[1px] text-ink-faint">
                 {detail.image_attribution}
               </figcaption>
             )}
@@ -161,7 +161,7 @@ export default function TaxonomyDetailLayout({ hubSlug, hubLabel, detail }: Prop
 
         {tieneCanciones && (
         <section>
-          <h2 className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-5">
+          <h2 className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-5">
             Canciones
           </h2>
           <ul className="divide-y divide-divider">
@@ -175,7 +175,7 @@ export default function TaxonomyDetailLayout({ hubSlug, hubLabel, detail }: Prop
                   <p className="font-serif text-xl md:text-2xl text-ink group-hover:text-accent transition-colors leading-tight">
                     {s.title}
                   </p>
-                  <p className="mt-1 font-mono text-[11px] tracking-[1px] text-ink-dim">
+                  <p className="mt-1 font-mono text-[13px] tracking-[1px] text-ink-dim">
                     {s.artist_name} · {s.album_title}
                     {s.year ? ` (${s.year})` : ""}
                   </p>

@@ -55,7 +55,7 @@ export default function MoodPlaylist() {
 
   return (
     <section className="border border-divider rounded-sm p-6 md:p-8 bg-paper/40">
-      <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-2">
+      <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
         según cómo andes
       </p>
       <h2 className="font-serif text-2xl md:text-3xl text-ink mb-2 leading-tight">
@@ -84,7 +84,7 @@ export default function MoodPlaylist() {
           type="submit"
           disabled={loading || mood.trim().length < 2}
           data-cursor="hover"
-          className="border border-accent bg-accent text-white hover:bg-accent-bright disabled:opacity-50 font-mono text-[11px] tracking-[2.5px] uppercase px-6 py-2.5 transition-colors rounded-sm"
+          className="border border-accent bg-accent text-white hover:bg-accent-bright disabled:opacity-50 font-mono text-[13px] tracking-[1.5px] uppercase px-6 py-2.5 transition-colors rounded-sm"
         >
           {loading ? "armando…" : "montar lista"}
         </button>
@@ -107,10 +107,10 @@ export default function MoodPlaylist() {
       </ul>
 
       {error && (
-        <p className="mt-4 font-mono text-[11px] tracking-[1px] text-accent">{error}</p>
+        <p className="mt-4 font-mono text-[13px] tracking-[1px] text-accent">{error}</p>
       )}
       {count != null && count > 0 && (
-        <p className="mt-4 font-mono text-[11px] tracking-[1px] text-ink-dim">
+        <p className="mt-4 font-mono text-[13px] tracking-[1px] text-ink-dim">
           Sonando ya: {count} canciones para «{mood}». Cambia de página, que la
           música no se corta.
         </p>
