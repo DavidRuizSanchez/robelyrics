@@ -86,8 +86,13 @@ def test_trafico_propio_se_aparta():
 
 
 def test_una_ruta_de_escaner_delata_aunque_el_ua_sea_de_navegador():
-    for ruta in ("/.env", "/.git/config", "/wp-login.php", "/wp-content/x.php", "/.aws/credentials"):
+    for ruta in ("/.env", "/.git/config", "/wp-login.php", "/wp-content/x.php", "/.aws/credentials",
+                 "/old/.git/HEAD", "/pnpm-lock.yaml", "/inputs.php", "/composer.lock",
+                 "/_next/static/chunks/main.js.map", "/backup/site.zip"):
         assert clasificar(_p(uri=ruta, extra=CABECERAS_NAVEGADOR)).clase == "escaner", ruta
+    # Lo que sí sirve la web no es de escáner.
+    for ruta in ("/robe", "/sitemap.xml", "/robots.txt", "/llms.txt", "/_next/static/chunks/a.js"):
+        assert clasificar(_p(uri=ruta, extra=CABECERAS_NAVEGADOR)).clase == "persona_probable", ruta
     # .well-known no es una ruta de escáner (la pide el proxy de precarga de Chrome).
     assert clasificar(_p(uri="/.well-known/traffic-advice",
                          ua="Chrome Privacy Preserving Prefetch Proxy")).clase == "servicio"

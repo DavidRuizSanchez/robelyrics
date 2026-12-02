@@ -104,12 +104,15 @@ def agentes() -> tuple[Agente, ...]:
 
 
 @lru_cache(maxsize=1)
-def _rutas_escaner() -> re.Pattern:
-    return re.compile(registro().get("rutas_escaner") or r"^$", re.I)
+def _rutas_escaner() -> tuple[re.Pattern, re.Pattern]:
+    r = registro()
+    return (re.compile(r.get("rutas_escaner") or r"^$", re.I),
+            re.compile(r.get("rutas_escaner_en_cualquier_sitio") or r"^$", re.I))
 
 
 def es_ruta_de_escaner(path: str) -> bool:
-    return bool(_rutas_escaner().search(path or ""))
+    inicio, cualquiera = _rutas_escaner()
+    return bool(inicio.search(path or "") or cualquiera.search(path or ""))
 
 
 def por_user_agent(ua: str) -> Agente | None:

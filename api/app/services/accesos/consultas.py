@@ -1,0 +1,326 @@
+"""Consultas del panel de logs (`/biblioteca/admin/accesos`).
+
+Dos fuentes, y el panel dice siempre cuál usa:
+  - `access_log`: cada petición, solo los últimos 30 días (con IP). El explorador.
+  - `access_daily` / `access_page_daily`: resúmenes por día, para siempre. Las
+    tendencias y los listados por página.
+
+Los días y las horas de los filtros son UTC, como se guardan: el panel convierte a
+hora de Madrid al pintar.
+"""
+from __future__ import annotations
+
+import csv
+import io
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+
+from sqlalchemy import bindparam, text
+from sqlalchemy.orm import Session
+
+from app.services.accesos.clasificador import CLASES_BOT, CLASES_IA
+
+CLASES_SIN_RUIDO = ("propio",)
+MAX_LIMIT = 500
+MAX_CSV = 50_000
+
+
+def _rango(desde: date | None, hasta: date | None, dias: int = 30) -> tuple[date, date]:
+    hasta = hasta or datetime.now(UTC).date()
+    desde = desde or hasta - timedelta(days=dias - 1)
+    return desde, hasta
+
+
+def _ts(d: date, fin: bool = False) -> datetime:
+    base = datetime(d.year, d.month, d.day, tzinfo=UTC)
+    return base + timedelta(days=1) if fin else base
+
+
+# --------------------------------------------------------------------------- resumen
+def resumen(db: Session, desde: date | None = None, hasta: date | None = None) -> dict:
+    d0, d1 = _rango(desde, hasta)
+    p = {"d0": d0, "d1": d1}
+    por_dia = db.execute(text("""
+        SELECT day, agent_class, sum(hits) FROM access_daily
+        WHERE day BETWEEN :d0 AND :d1 GROUP BY day, agent_class ORDER BY day"""), p).all()
+    por_clase = db.execute(text("""
+        SELECT agent_class, sum(hits), sum(bytes) FROM access_daily
+        WHERE day BETWEEN :d0 AND :d1 GROUP BY agent_class ORDER BY 2 DESC"""), p).all()
+    agentes = db.execute(text("""
+        SELECT agent_class, agent_name, sum(hits),
+               sum(hits) FILTER (WHERE verification = 'verificado'),
+               sum(hits) FILTER (WHERE verification = 'no_coincide'),
+               sum(hits) FILTER (WHERE verification = 'firmado'),
+               sum(hits) FILTER (WHERE resource_type = 'pagina')
+        FROM access_daily WHERE day BETWEEN :d0 AND :d1
+          AND agent_class IN :bots
+        GROUP BY agent_class, agent_name ORDER BY 3 DESC LIMIT 60""").bindparams(
+        bindparam("bots", expanding=True)), {**p, "bots": sorted(CLASES_BOT - {"escaner", "script"})}).all()
+    ia_dia = db.execute(text("""
+        SELECT day, agent_class, sum(hits) FROM access_daily
+        WHERE day BETWEEN :d0 AND :d1 AND agent_class IN :ia
+        GROUP BY day, agent_class ORDER BY day""").bindparams(bindparam("ia", expanding=True)),
+        {**p, "ia": sorted(CLASES_IA)}).all()
+    desde_ia = db.execute(text("""
+        SELECT ai_referral, sum(hits) FILTER (WHERE resource_type = 'pagina') FROM access_daily
+        WHERE day BETWEEN :d0 AND :d1 AND ai_referral <> ''
+        GROUP BY ai_referral ORDER BY 2 DESC"""), p).all()
+    googlebot = db.execute(text("""
+        SELECT day, sum(hits), sum(hits) FILTER (WHERE verification = 'verificado')
+        FROM access_daily WHERE day BETWEEN :d0 AND :d1 AND agent_name = 'Googlebot'
+          AND resource_type = 'pagina' GROUP BY day ORDER BY day"""), p).all()
+    nuevos = db.execute(text("""
+        SELECT u.agent_class, u.agent_name, u.ua, u.first_seen,
+               (SELECT count(*) FROM access_log a WHERE a.ua_id = u.id)
+        FROM user_agents u
+        WHERE u.first_seen >= :desde AND u.agent_class IN :bots
+          -- Con menos de una semana de histórico todo parecería nuevo.
+          AND u.first_seen >= (SELECT min(first_seen) FROM user_agents) + interval '7 days'
+        ORDER BY 5 DESC LIMIT 15""").bindparams(bindparam("bots", expanding=True)),
+        {"desde": datetime.now(UTC) - timedelta(days=7),
+         "bots": sorted(CLASES_BOT - {"escaner", "script"})}).all()
+    # El eje empieza en el primer día con datos: antes del 16-11-2026 no hay log.
+    primero = db.execute(text("SELECT min(day) FROM access_daily")).scalar()
+    if primero and primero > d0:
+        d0 = primero
+    return {
+        "desde": d0.isoformat(), "hasta": d1.isoformat(),
+        "por_dia": [{"dia": d.isoformat(), "clase": c, "hits": int(h)} for d, c, h in por_dia],
+        "por_clase": [{"clase": c, "hits": int(h), "bytes": int(b or 0)} for c, h, b in por_clase],
+        "agentes": [{"clase": c, "nombre": n, "hits": int(h), "verificados": int(v or 0),
+                     "no_coincide": int(x or 0), "firmados": int(f or 0), "paginas": int(pg or 0)}
+                    for c, n, h, v, x, f, pg in agentes],
+        "ia_por_dia": [{"dia": d.isoformat(), "clase": c, "hits": int(h)} for d, c, h in ia_dia],
+        "desde_asistentes": [{"asistente": a, "visitas": int(v or 0)} for a, v in desde_ia],
+        "googlebot_por_dia": [{"dia": d.isoformat(), "hits": int(h), "verificados": int(v or 0)}
+                              for d, h, v in googlebot],
+        "agentes_nuevos": [{"clase": c, "nombre": n, "ua": ua, "first_seen": fs.isoformat(),
+                            "hits": int(h)} for c, n, ua, fs, h in nuevos],
+    }
+
+
+# --------------------------------------------------------------------------- explorador
+@dataclass
+class Filtros:
+    desde: date | None = None
+    hasta: date | None = None
+    clases: list[str] = field(default_factory=list)
+    agente: str | None = None
+    verificacion: str | None = None
+    status: str | None = None          # "404" o "4xx"
+    recurso: str | None = None
+    pagina: str | None = None
+    pais: str | None = None
+    ip: str | None = None              # prefijo
+    path: str | None = None            # contiene
+    referer: str | None = None         # host contiene
+    asistente: str | None = None
+    bytes_min: int | None = None
+    bytes_max: int | None = None
+    hora_desde: int | None = None      # 0-23, hora de Madrid
+    hora_hasta: int | None = None
+    incluir_propio: bool = False
+
+
+def _where(f: Filtros) -> tuple[str, dict, list]:
+    d0, d1 = _rango(f.desde, f.hasta)
+    cond = ["ts >= :t0", "ts < :t1"]
+    p: dict = {"t0": _ts(d0), "t1": _ts(d1, fin=True)}
+    expand: list = []
+    if f.clases:
+        cond.append("agent_class IN :clases")
+        p["clases"] = f.clases
+        expand.append(bindparam("clases", expanding=True))
+    elif not f.incluir_propio:
+        cond.append("agent_class <> 'propio'")
+    for col, val in (("agent_name", f.agente), ("verification", f.verificacion),
+                     ("resource_type", f.recurso), ("page_type", f.pagina),
+                     ("country", f.pais.upper() if f.pais else None),
+                     ("ai_referral", f.asistente)):
+        if val:
+            cond.append(f"{col} = :{col}")
+            p[col] = val
+    if f.status:
+        if f.status.endswith("xx") and f.status[0].isdigit():
+            cond.append("status / 100 = :status_cl")
+            p["status_cl"] = int(f.status[0])
+        elif f.status.isdigit():
+            cond.append("status = :status")
+            p["status"] = int(f.status)
+    if f.ip:
+        cond.append("ip LIKE :ip")
+        p["ip"] = f.ip.strip() + "%"
+    if f.path:
+        cond.append("path ILIKE :path")
+        p["path"] = f"%{f.path.strip()}%"
+    if f.referer:
+        cond.append("referer_host ILIKE :referer")
+        p["referer"] = f"%{f.referer.strip()}%"
+    if f.bytes_min is not None:
+        cond.append("bytes >= :bmin")
+        p["bmin"] = f.bytes_min
+    if f.bytes_max is not None:
+        cond.append("bytes <= :bmax")
+        p["bmax"] = f.bytes_max
+    if f.hora_desde is not None or f.hora_hasta is not None:
+        cond.append("extract(hour FROM ts AT TIME ZONE 'Europe/Madrid') BETWEEN :h0 AND :h1")
+        p["h0"] = f.hora_desde if f.hora_desde is not None else 0
+        p["h1"] = f.hora_hasta if f.hora_hasta is not None else 23
+    return " AND ".join(cond), p, expand
+
+
+_COLUMNAS = ("a.id, a.ts, a.method, a.path, a.query, a.status, a.bytes, a.duration_ms, a.ip, "
+             "a.country, a.via_cloudflare, a.referer_host, a.ai_referral, a.resource_type, "
+             "a.page_type, a.agent_class, a.agent_name, a.verification, a.signature_agent, "
+             "a.next_cache, u.ua")
+
+
+def _fila(r) -> dict:
+    return {
+        "id": r.id, "ts": r.ts.isoformat(), "method": r.method, "path": r.path,
+        "query": r.query, "status": r.status, "bytes": r.bytes, "duration_ms": r.duration_ms,
+        "ip": r.ip, "country": r.country, "via_cloudflare": r.via_cloudflare,
+        "referer_host": r.referer_host, "asistente": r.ai_referral,
+        "recurso": r.resource_type, "pagina": r.page_type, "clase": r.agent_class,
+        "agente": r.agent_name, "verificacion": r.verification, "firma": r.signature_agent,
+        "next_cache": r.next_cache, "ua": r.ua,
+    }
+
+
+def peticiones(db: Session, f: Filtros, offset: int = 0, limit: int = 100) -> dict:
+    where, p, expand = _where(f)
+    limit = max(1, min(limit, MAX_LIMIT))
+    total = db.execute(text(f"SELECT count(*) FROM access_log WHERE {where}").bindparams(*expand),
+                       p).scalar() or 0
+    # Se filtra en una subconsulta: `user_agents` también tiene agent_class y agent_name.
+    filas = db.execute(text(
+        f"SELECT {_COLUMNAS} FROM (SELECT * FROM access_log WHERE {where} "
+        "ORDER BY ts DESC OFFSET :off LIMIT :lim) a "
+        "LEFT JOIN user_agents u ON u.id = a.ua_id ORDER BY a.ts DESC"
+    ).bindparams(*expand), {**p, "off": max(0, offset), "lim": limit}).all()
+    facetas = {}
+    for col, nombre in (("agent_class", "clase"), ("resource_type", "recurso"),
+                        ("(status / 100)::text || 'xx'", "status"), ("country", "pais"),
+                        ("verification", "verificacion")):
+        filas_f = db.execute(text(
+            f"SELECT {col}, count(*) FROM access_log WHERE {where} GROUP BY 1 ORDER BY 2 DESC "
+            "LIMIT 20").bindparams(*expand), p).all()
+        facetas[nombre] = [{"valor": v, "n": int(n)} for v, n in filas_f]
+    return {"total": int(total), "offset": offset, "limit": limit,
+            "filas": [_fila(r) for r in filas], "facetas": facetas,
+            "detalle_desde": _detalle_desde(db)}
+
+
+def peticiones_csv(db: Session, f: Filtros) -> str:
+    where, p, expand = _where(f)
+    filas = db.execute(text(
+        f"SELECT {_COLUMNAS} FROM (SELECT * FROM access_log WHERE {where} "
+        f"ORDER BY ts DESC LIMIT {MAX_CSV}) a "
+        "LEFT JOIN user_agents u ON u.id = a.ua_id ORDER BY a.ts DESC"
+    ).bindparams(*expand), p).all()
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    cabecera = list(_fila(filas[0]).keys()) if filas else ["ts"]
+    w.writerow(cabecera)
+    for r in filas:
+        w.writerow([_fila(r)[k] for k in cabecera])
+    return buf.getvalue()
+
+
+def _detalle_desde(db: Session) -> str | None:
+    v = db.execute(text("SELECT min(ts) FROM access_log")).scalar()
+    return v.isoformat() if v else None
+
+
+# --------------------------------------------------------------------------- páginas
+_GRUPOS = {
+    "googlebot": "agent_name LIKE 'Googlebot%'",
+    "bing": "agent_name = 'Bingbot'",
+    "ia_entrenamiento": "agent_class = 'ia_entrenamiento'",
+    "ia_busqueda": "agent_class = 'ia_busqueda'",
+    "ia_usuario": "agent_class IN ('ia_usuario', 'agente')",
+    "personas": "agent_class = 'persona_probable'",
+}
+
+
+def paginas(db: Session, desde: date | None = None, hasta: date | None = None,
+            orden: str = "googlebot", limit: int = 300) -> dict:
+    """Cada página con sus visitas por grupo, la última de Googlebot y su estado en el
+    monitor (sitemap, status, noindex). Incluye las del sitemap que nadie visitó."""
+    d0, d1 = _rango(desde, hasta)
+    sumas = ", ".join(f"coalesce(sum(hits) FILTER (WHERE {c}), 0) AS {g}"
+                      for g, c in _GRUPOS.items())
+    orden = orden if orden in _GRUPOS else "googlebot"
+    filas = db.execute(text(f"""
+        WITH v AS (
+            SELECT path, max(page_type) AS page_type, {sumas},
+                   max(last_ts) FILTER (WHERE agent_name LIKE 'Googlebot%') AS ultimo_googlebot,
+                   coalesce(sum(hits_3xx + hits_4xx + hits_5xx)
+                            FILTER (WHERE agent_name LIKE 'Googlebot%'), 0) AS googlebot_no_200
+            FROM access_page_daily WHERE day BETWEEN :d0 AND :d1 GROUP BY path
+        )
+        SELECT coalesce(v.path, s.path) AS path, v.page_type,
+               {", ".join(f"coalesce(v.{g}, 0) AS {g}" for g in _GRUPOS)},
+               v.ultimo_googlebot, coalesce(v.googlebot_no_200, 0),
+               s.in_sitemap, s.status, s.campos->>'robots', s.campos->>'x_robots'
+        FROM v FULL OUTER JOIN page_snapshots s ON s.path = v.path
+        WHERE v.path IS NOT NULL OR (s.in_sitemap AND s.status = 200)
+        ORDER BY {orden} DESC, path
+        LIMIT :lim"""), {"d0": d0, "d1": d1, "lim": max(1, min(limit, 2000))}).all()
+    out = []
+    for r in filas:
+        vals = list(r)
+        path, page_type = vals[0], vals[1]
+        grupos = dict(zip(_GRUPOS, (int(x) for x in vals[2:2 + len(_GRUPOS)]), strict=True))
+        resto = vals[2 + len(_GRUPOS):]
+        robots = " ".join(x or "" for x in resto[4:6]).lower()
+        out.append({"path": path, "pagina": page_type, **grupos,
+                    "ultimo_googlebot": resto[0].isoformat() if resto[0] else None,
+                    "googlebot_no_200": int(resto[1]),
+                    "en_sitemap": resto[2], "status_monitor": resto[3],
+                    "noindex": "noindex" in robots})
+    sin_visita = sum(1 for x in out if x["en_sitemap"] and not x["googlebot"])
+    return {"desde": d0.isoformat(), "hasta": d1.isoformat(), "filas": out,
+            "sitemap_sin_googlebot": sin_visita}
+
+
+# --------------------------------------------------------------------------- anomalías
+def anomalias(db: Session, dias: int = 7) -> dict:
+    p = {"t0": datetime.now(UTC) - timedelta(days=dias)}
+    utiles = "agent_class IN ('persona_probable','buscador','ia_busqueda','ia_usuario','agente','ia_entrenamiento')"
+    e404 = db.execute(text(f"""
+        SELECT path, count(*), count(DISTINCT agent_name), string_agg(DISTINCT agent_class, ', ')
+        FROM access_log WHERE ts >= :t0 AND status = 404 AND {utiles}
+        GROUP BY path ORDER BY 2 DESC LIMIT 30"""), p).all()
+    e5xx = db.execute(text("""
+        SELECT path, status, count(*), max(ts) FROM access_log
+        WHERE ts >= :t0 AND status >= 500 AND agent_class <> 'propio'
+        GROUP BY path, status ORDER BY 3 DESC LIMIT 30"""), p).all()
+    suplantados = db.execute(text("""
+        SELECT agent_name, ip, country, count(*), max(ts) FROM access_log
+        WHERE ts >= :t0 AND verification = 'no_coincide'
+        GROUP BY agent_name, ip, country ORDER BY 4 DESC LIMIT 30"""), p).all()
+    lentas = db.execute(text("""
+        SELECT page_type,
+               CASE WHEN agent_name LIKE 'Googlebot%' THEN 'Googlebot'
+                    WHEN agent_class = 'persona_probable' THEN 'personas' ELSE 'otros bots' END,
+               count(*), percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms),
+               percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms)
+        FROM access_log WHERE ts >= :t0 AND resource_type = 'pagina' AND page_type IS NOT NULL
+          AND agent_class IN ('persona_probable','buscador','ia_busqueda','ia_usuario','agente')
+        GROUP BY 1, 2 HAVING count(*) >= 10 ORDER BY 5 DESC"""), p).all()
+    escaneres = db.execute(text("""
+        SELECT count(*), count(DISTINCT ip) FROM access_log
+        WHERE ts >= :t0 AND agent_class IN ('escaner', 'navegador_sospechoso')"""), p).first()
+    return {
+        "dias": dias,
+        "errores_404": [{"path": a, "n": int(n), "agentes": int(g), "clases": c}
+                        for a, n, g, c in e404],
+        "errores_5xx": [{"path": a, "status": s, "n": int(n), "ultimo": t.isoformat()}
+                        for a, s, n, t in e5xx],
+        "suplantados": [{"agente": a, "ip": ip, "pais": pa, "n": int(n), "ultimo": t.isoformat()}
+                        for a, ip, pa, n, t in suplantados],
+        "lentas": [{"pagina": pg, "quien": q, "n": int(n), "p50": round(p50 or 0),
+                    "p95": round(p95 or 0)} for pg, q, n, p50, p95 in lentas],
+        "escaneres": {"peticiones": int(escaneres[0] or 0), "ips": int(escaneres[1] or 0)},
+    }

@@ -138,6 +138,12 @@ def descargar_rangos(db: Session, cliente: httpx.Client | None = None) -> dict[s
         db.add_all(BotIpRange(fuente=fuente, cidr=c, fetched_at=ahora) for c in set(prefijos))
         db.commit()
         out[fuente] = len(set(prefijos))
+    # Rangos comprobados a mano (whois), con su evidencia en data/agentes.yaml.
+    for fuente, cidrs in (registro().get("rangos_manuales") or {}).items():
+        db.query(BotIpRange).filter(BotIpRange.fuente == fuente).delete()
+        db.add_all(BotIpRange(fuente=fuente, cidr=c, fetched_at=ahora) for c in cidrs)
+        db.commit()
+        out[fuente] = len(cidrs)
     return out
 
 

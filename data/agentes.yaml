@@ -31,19 +31,19 @@ agentes:
   - {nombre: Google-Agent, patron: 'Google-Agent', clase: agente, operador: Google,
      verificar: [google_agentes], firma: agent.bot.goog, rdns: [googlebot.com, google.com, googleusercontent.com]}
   - {nombre: Google-InspectionTool, patron: 'Google-InspectionTool', clase: buscador,
-     operador: Google, verificar: [google_comun, google_especiales], rdns: [googlebot.com, google.com, googleusercontent.com]}
+     operador: Google, verificar: [google_comun, google_especiales, google_whois], rdns: [googlebot.com, google.com, googleusercontent.com]}
   - {nombre: Googlebot-Image, patron: 'Googlebot-Image', clase: buscador, operador: Google,
-     verificar: [google_comun], rdns: [googlebot.com, google.com, googleusercontent.com]}
+     verificar: [google_comun, google_whois], rdns: [googlebot.com, google.com, googleusercontent.com]}
   - {nombre: Googlebot-Video, patron: 'Googlebot-Video', clase: buscador, operador: Google,
-     verificar: [google_comun], rdns: [googlebot.com, google.com, googleusercontent.com]}
+     verificar: [google_comun, google_whois], rdns: [googlebot.com, google.com, googleusercontent.com]}
   - {nombre: Googlebot-News, patron: 'Googlebot-News', clase: buscador, operador: Google,
-     verificar: [google_comun], rdns: [googlebot.com, google.com, googleusercontent.com]}
+     verificar: [google_comun, google_whois], rdns: [googlebot.com, google.com, googleusercontent.com]}
   - {nombre: Storebot-Google, patron: 'Storebot-Google', clase: buscador, operador: Google,
-     verificar: [google_comun, google_especiales], rdns: [googlebot.com, google.com, googleusercontent.com]}
+     verificar: [google_comun, google_especiales, google_whois], rdns: [googlebot.com, google.com, googleusercontent.com]}
   - {nombre: GoogleOther, patron: 'GoogleOther', clase: buscador, operador: Google,
-     verificar: [google_comun], rdns: [googlebot.com, google.com, googleusercontent.com]}
+     verificar: [google_comun, google_whois], rdns: [googlebot.com, google.com, googleusercontent.com]}
   - {nombre: Googlebot, patron: 'Googlebot', clase: buscador, operador: Google,
-     verificar: [google_comun], rdns: [googlebot.com, google.com, googleusercontent.com]}
+     verificar: [google_comun, google_whois], rdns: [googlebot.com, google.com, googleusercontent.com]}
   - {nombre: AdsBot-Google, patron: 'AdsBot-Google|Mediapartners-Google', clase: servicio,
      operador: Google, verificar: [google_especiales], rdns: [googlebot.com, google.com, googleusercontent.com]}
   - {nombre: Google-Read-Aloud, patron: 'Google-Read-Aloud', clase: ia_usuario, operador: Google,
@@ -212,6 +212,13 @@ fuentes_ip:
   anthropic: [https://claude.com/crawling/bots.json]
   ccbot: [https://index.commoncrawl.org/ccbot.json]
 
+# Rangos comprobados a mano, con su evidencia, que el operador no publica en sus listas
+# de rastreadores. Se cargan junto a los descargados (`descargar_rangos`).
+rangos_manuales:
+  # whois 02-12-2026: 136.22.128.0 - 136.22.159.255, NetName YL-29, OrgName «YouTube, LLC».
+  # De ahí llegaban 96 peticiones de «GoogleOther» que ninguna lista de Google recoge.
+  google_whois: [136.22.128.0/19]
+
 # Firmas Web Bot Auth sin user-agent conocido: el dominio de Signature-Agent dice quién es.
 firmas:
   agent.bot.goog: {nombre: Google-Agent, clase: agente, operador: Google}
@@ -234,5 +241,9 @@ apps_ia:
   gemini: 'GeminiiOS|GeminiAndroid'
   chatgpt: 'ChatGPT/\d'
 
-# Rutas que solo pide un escáner: cualquier user-agent que las pida es escáner.
+# Rutas que solo pide un escáner: cualquier user-agent que las pida es escáner. La web
+# es Next.js: no sirve PHP, ni ficheros de dependencias, ni mapas de JS, ni un .git. Del
+# 26-11 al 02-12 llegaban como 404 «de personas» porque estos escáneres mandan las
+# cabeceras de un navegador real.
+rutas_escaner_en_cualquier_sitio: '(\.php\d?$|\.(lock|ya?ml|sum|map|env|bak|old|sql|ini|log|zip|tar|gz|rar|7z)$|/\.(git|svn|hg|env|aws|ssh)(/|$)|/(package|composer)(-lock)?\.json$|/node_modules(/|$)|\.git(/|$)|^/vendor(/|$)|/(Gemfile|Pipfile|requirements\.txt|go\.mod)$)'
 rutas_escaner: '^/(\.(?!well-known/)|\.git|\.aws|\.ssh|\.svn|\.DS_Store|\.vscode|wp-|wordpress|xmlrpc\.php|phpmyadmin|pma|admin\.php|config\.(php|json|yml)|vendor/|cgi-bin|boaform|actuator|server-status|_profiler|telescope|debug|backup|sites/default|app/etc|api/v1/|owa/|autodiscover)'
