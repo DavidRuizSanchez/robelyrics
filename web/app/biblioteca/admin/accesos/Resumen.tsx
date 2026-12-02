@@ -20,6 +20,8 @@ type Datos = {
   agentes: { clase: string; nombre: string; hits: number; verificados: number; no_coincide: number; firmados: number; paginas: number }[];
   ia_por_dia: { dia: string; clase: string; hits: number }[];
   desde_asistentes: { asistente: string; visitas: number }[];
+  ga4_desde_asistentes: { asistente: string; sesiones: number }[];
+  ga4_hasta: string | null;
   googlebot_por_dia: { dia: string; hits: number; verificados: number }[];
   agentes_nuevos: { clase: string; nombre: string; ua: string; first_seen: string; hits: number }[];
 };
@@ -117,14 +119,21 @@ export default async function Resumen({ sp }: { sp: Params }) {
         <BarrasApiladas dias={dias} series={seriesIa} alto={180} titulo="Peticiones de IA y agentes por día" />
       </Section>
 
-      {d.desde_asistentes.length > 0 && (
-        <Section title="Personas que llegan desde un asistente">
+      {(d.desde_asistentes.length > 0 || d.ga4_desde_asistentes.length > 0) && (
+        <Section title="Personas que llegan desde un asistente"
+          help="Páginas de entrada con Referer, utm_source o la app de un asistente, según los logs. GA4 cuenta sesiones y solo de quien acepta las cookies: siempre sale menos, y la diferencia es la proporción de quien no las acepta.">
           <BarrasHorizontales color={GRUPO_ACCESO.personas.color}
             filas={d.desde_asistentes.map((a) => ({
               key: a.asistente,
               label: <Link className="hover:underline" href={explorar({ asistente: a.asistente })}>{ACCESO_ASISTENTE[a.asistente] ?? a.asistente}</Link>,
               valor: a.visitas,
             }))} />
+          <p className="mt-2 text-sm text-ink-dim">
+            Según GA4{d.ga4_hasta ? ` (datos hasta ${d.ga4_hasta})` : ""}:{" "}
+            {d.ga4_desde_asistentes.length
+              ? d.ga4_desde_asistentes.map((a) => `${ACCESO_ASISTENTE[a.asistente] ?? a.asistente} ${cifra(a.sesiones)}`).join(" · ")
+              : "ninguna sesión en el periodo"}.
+          </p>
         </Section>
       )}
 

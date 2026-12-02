@@ -65,6 +65,13 @@ def resumen(db: Session, desde: date | None = None, hasta: date | None = None) -
         SELECT ai_referral, sum(hits) FILTER (WHERE resource_type = 'pagina') FROM access_daily
         WHERE day BETWEEN :d0 AND :d1 AND ai_referral <> '' AND agent_class = 'persona_probable'
         GROUP BY ai_referral ORDER BY 2 DESC"""), p).all()
+    # GA4 en el mismo periodo: sesiones que entran desde un asistente. Solo ve a quien
+    # acepta las cookies, así que es una proporción de lo que cuentan los logs.
+    ga4_ia = db.execute(text("""
+        SELECT asistente, sum(sessions) FROM ga4_page_daily
+        WHERE day BETWEEN :d0 AND :d1 AND asistente IS NOT NULL
+        GROUP BY asistente ORDER BY 2 DESC"""), p).all()
+    ga4_hasta = db.execute(text("SELECT max(day) FROM ga4_page_daily")).scalar()
     googlebot = db.execute(text("""
         SELECT day, sum(hits), sum(hits) FILTER (WHERE verification = 'verificado')
         FROM access_daily WHERE day BETWEEN :d0 AND :d1 AND agent_name = 'Googlebot'
@@ -92,6 +99,8 @@ def resumen(db: Session, desde: date | None = None, hasta: date | None = None) -
                     for c, n, h, v, x, f, pg in agentes],
         "ia_por_dia": [{"dia": d.isoformat(), "clase": c, "hits": int(h)} for d, c, h in ia_dia],
         "desde_asistentes": [{"asistente": a, "visitas": int(v or 0)} for a, v in desde_ia],
+        "ga4_desde_asistentes": [{"asistente": a, "sesiones": int(v or 0)} for a, v in ga4_ia],
+        "ga4_hasta": ga4_hasta.isoformat() if ga4_hasta else None,
         "googlebot_por_dia": [{"dia": d.isoformat(), "hits": int(h), "verificados": int(v or 0)}
                               for d, h, v in googlebot],
         "agentes_nuevos": [{"clase": c, "nombre": n, "ua": ua, "first_seen": fs.isoformat(),
@@ -261,7 +270,8 @@ def paginas(db: Session, desde: date | None = None, hasta: date | None = None,
                "impresiones": "impresiones DESC",
                # Las menos enlazadas desde el cuerpo primero: candidatas a enlazado interno.
                "pocos_enlaces": "c.inlinks_main ASC NULLS LAST, c.inlinks ASC",
-               "profundidad": "c.depth DESC NULLS LAST"}
+               "profundidad": "c.depth DESC NULLS LAST",
+               "ga4": "coalesce(a4.ga4_sesiones, 0) DESC"}
     orden = ordenes.get(orden, "googlebot DESC")
     p = {"d0": d0, "d1": d1, "lim": max(1, min(limit, 2000))}
     base = f"""
@@ -278,11 +288,18 @@ def paginas(db: Session, desde: date | None = None, hasta: date | None = None,
                         THEN sum(position * impressions) / sum(impressions) END AS posicion
             FROM gsc_page_daily WHERE day BETWEEN :d0 AND :d1 GROUP BY path
         ),
+        a4 AS (
+            SELECT path, sum(sessions) AS ga4_sesiones,
+                   sum(sessions) FILTER (WHERE asistente IS NOT NULL) AS ga4_desde_ia,
+                   sum(sessions) FILTER (WHERE medium = 'organic') AS ga4_organico
+            FROM ga4_page_daily WHERE day BETWEEN :d0 AND :d1 GROUP BY path
+        ),
         rutas AS (
             SELECT path FROM v
             UNION SELECT path FROM page_snapshots WHERE in_sitemap AND status = 200
             UNION SELECT path FROM g
             UNION SELECT path FROM crawl_pages WHERE status = 200 AND inlinks > 0
+            UNION SELECT path FROM a4 WHERE path LIKE '/%'
         )"""
     filas = db.execute(text(base + f"""
         SELECT r.path, v.page_type,
@@ -290,12 +307,15 @@ def paginas(db: Session, desde: date | None = None, hasta: date | None = None,
                v.ultimo_googlebot, coalesce(v.googlebot_no_200, 0),
                s.in_sitemap, s.status, s.campos->>'robots', s.campos->>'x_robots',
                coalesce(g.clics, 0) AS clics, coalesce(g.impresiones, 0) AS impresiones, g.posicion,
-               c.depth, c.inlinks, c.inlinks_main, c.status
+               c.depth, c.inlinks, c.inlinks_main, c.status,
+               coalesce(a4.ga4_sesiones, 0), coalesce(a4.ga4_desde_ia, 0),
+               coalesce(a4.ga4_organico, 0)
         FROM rutas r
         LEFT JOIN v ON v.path = r.path
         LEFT JOIN page_snapshots s ON s.path = r.path
         LEFT JOIN g ON g.path = r.path
         LEFT JOIN crawl_pages c ON c.path = r.path
+        LEFT JOIN a4 ON a4.path = r.path
         ORDER BY {orden}, r.path
         LIMIT :lim"""), p).all()
     out = []
@@ -313,7 +333,8 @@ def paginas(db: Session, desde: date | None = None, hasta: date | None = None,
                     "clics": int(resto[6]), "impresiones": int(resto[7]),
                     "posicion": round(float(resto[8]), 1) if resto[8] is not None else None,
                     "profundidad": resto[9], "enlaces": resto[10], "enlaces_cuerpo": resto[11],
-                    "status_rastreo": resto[12]})
+                    "status_rastreo": resto[12], "ga4_sesiones": int(resto[13]),
+                    "ga4_desde_ia": int(resto[14]), "ga4_organico": int(resto[15])})
     # Las cifras de cabecera se cuentan sobre TODAS las páginas, no sobre las filas que
     # caben en la tabla (con LIMIT cambiaban según el orden elegido).
     m = db.execute(text(base + """
@@ -336,6 +357,15 @@ def paginas(db: Session, desde: date | None = None, hasta: date | None = None,
              (SELECT 1 FROM crawl_pages c WHERE c.path = v.path AND c.inlinks > 0
                 AND c.status <> 200))"""), p).one()
     rastreo = rastreo_resumen(db)
+    # Proporción GA4 / GSC en el periodo: cuánto de lo que Google manda llega a GA4
+    # (consentimiento de cookies). Solo sobre los días que tienen las dos fuentes.
+    g4 = db.execute(text("""
+        WITH dias AS (SELECT day FROM gsc_page_daily WHERE day BETWEEN :d0 AND :d1
+                      INTERSECT SELECT day FROM ga4_page_daily)
+        SELECT (SELECT sum(clicks) FROM gsc_page_daily WHERE day IN (SELECT day FROM dias)),
+               (SELECT sum(sessions) FROM ga4_page_daily WHERE day IN (SELECT day FROM dias)
+                  AND medium = 'organic' AND source = 'google'),
+               (SELECT max(day) FROM ga4_page_daily)"""), p).one()
     return {"desde": d0.isoformat(), "hasta": d1.isoformat(), "filas": out,
             "sitemap_sin_googlebot": int(m[0]), "sitemap_con_googlebot": int(m[1]),
             "sitemap_total": int(m[2]), "googlebot_no_200": int(m[3]),
@@ -347,7 +377,9 @@ def paginas(db: Session, desde: date | None = None, hasta: date | None = None,
             # exige que el rastreo también vea el no-200; `/discografia?artist=robe`
             # redirige y `/discografia` no). El resto son URLs viejas que Google recuerda.
             "googlebot_no_200_enlazadas": int(m[9]) if rastreo["fecha"] else None,
-            "rastreo": rastreo}
+            "rastreo": rastreo,
+            "gsc_clics_comparables": int(g4[0] or 0), "ga4_google_organico": int(g4[1] or 0),
+            "ga4_hasta": g4[2].isoformat() if g4[2] else None}
 
 
 def rastreo_resumen(db: Session) -> dict:

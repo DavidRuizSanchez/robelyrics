@@ -2643,6 +2643,27 @@ class GscPageDaily(Base):
     position: Mapped[float] = mapped_column(Float, nullable=False, default=0)
 
 
+class Ga4PageDaily(Base):
+    """GA4 por página de entrada, día y fuente (02-12-2026). Lo baja la Mac, donde vive el
+    token (`scripts/accesos/ga4_diario.py`). `asistente` se calcula al cargar con
+    `recursos.referencia_ia`, el mismo criterio que los logs. GA4 solo ve a quien acepta
+    las cookies."""
+
+    __tablename__ = "ga4_page_daily"
+    __table_args__ = (UniqueConstraint("day", "path", "source", "medium",
+                                       name="uq_ga4_page_daily"),
+                      Index("ix_ga4_page_daily_path", "path"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    path: Mapped[str] = mapped_column(String(1000), nullable=False)
+    source: Mapped[str] = mapped_column(String(255), nullable=False)
+    medium: Mapped[str] = mapped_column(String(64), nullable=False)
+    asistente: Mapped[str | None] = mapped_column(String(32))
+    sessions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    engaged_sessions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
 class CrawlPage(Base):
     """Último rastreo propio de cada URL (`app/services/accesos/rastreo.py`, 02-12-2026).
     Se sustituye entera en cada pasada."""
