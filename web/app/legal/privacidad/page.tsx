@@ -7,7 +7,7 @@ export default function PoliticaPrivacidad() {
     <>
       <LegalSchema path="/legal/privacidad" name="Política de privacidad" />
       <h1>Política de privacidad</h1>
-      <p>Última actualización: 6 de mayo de 2026.</p>
+      <p>Última actualización: 2 de diciembre de 2026.</p>
 
       <h2>Responsable del tratamiento</h2>
       <p>
@@ -58,19 +58,35 @@ export default function PoliticaPrivacidad() {
         consentimiento (RGPD art. 6.1.a, ePrivacy).
       </p>
 
-      <h3>5. Logs operacionales</h3>
+      <h3>5. Registros del servidor</h3>
       <p>
-        El servidor mantiene logs cortos (30 días) con IPs y rutas de
-        peticiones, exclusivamente para detectar abusos y depurar errores.
-        No se cruzan con tu cuenta y no se ceden a terceros. Base jurídica:
-        interés legítimo del responsable en la seguridad del servicio.
+        El servidor registra cada petición que recibe: la ruta, la fecha y la
+        hora, el código de respuesta, el tamaño, el navegador o programa que la
+        hace (user-agent), el país aproximado que indica Cloudflare y la
+        dirección IP. Se usan para dos cosas:
+      </p>
+      <ul>
+        <li>detectar abusos y depurar errores;</li>
+        <li>
+          saber qué buscadores, asistentes de inteligencia artificial y otros
+          programas automáticos visitan el sitio, para mejorar cómo aparece en
+          ellos.
+        </li>
+      </ul>
+      <p>
+        Los registros con la IP completa se borran a los 30 días. Pasado ese
+        plazo solo se conservan estadísticas agregadas y una copia con la IP
+        recortada (sin el último bloque), que ya no permite identificar a nadie.
+        No se cruzan con tu cuenta ni se ceden a terceros. Base jurídica: interés
+        legítimo del responsable en la seguridad del servicio y en conocer cómo
+        se usa.
       </p>
 
       <h2>Plazos de conservación</h2>
       <ul>
         <li>Cuenta y email: hasta que solicites su borrado.</li>
         <li>Tokens de verificación / reseteo: hasta su consumo o caducidad.</li>
-        <li>Logs operacionales: 30 días desde su generación.</li>
+        <li>Registros del servidor: 30 días con la IP completa; después, solo estadísticas agregadas y una copia con la IP recortada.</li>
         <li>Datos analíticos GA4: según la retención por defecto de Google (2 meses para datos de usuario).</li>
       </ul>
 
