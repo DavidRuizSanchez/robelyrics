@@ -260,3 +260,23 @@ def test_publicar_tal_cual_programa_en_el_primer_dia_libre(db, monkeypatch):  # 
     # Idempotente: el segundo clic no la mueve.
     msg, ok = _publicar_tal_cual(db, p)
     assert ok and "No se ha tocado nada" in msg and p.scheduled_for == HOY + timedelta(days=2)
+
+
+def test_el_juicio_recibe_el_anio_que_fija_el_articulo(monkeypatch):
+    # «Sinfónico Extremo» (#589): el artículo dice «el próximo sábado, 26 de diciembre» y la
+    # comprobación de hechos daba el 2026 por «sin confirmar» porque nadie se lo decía.
+    from app.services import blog_gates, news_research
+
+    vistos = {}
+
+    def _cascada(_db, **kw):
+        vistos.update(kw)
+        return Juicio(True, None, [], 80, kw["body_md"])
+
+    monkeypatch.setattr(blog_gates, "cascada_en_seco", _cascada)
+    monkeypatch.setattr(news_research, "material_de_casa", lambda _db, _t, **_k: "")
+    p = SimpleNamespace(title="Sinfónico Extremo", target_keyword=None,
+                        body_md="Llegará a Salamanca el sábado 26 de diciembre de 2026.")
+    noticia_prep._juzgar(None, p, "El Palacio de Congresos acogerá el próximo sábado, "
+                                  "26 de diciembre, un concierto.")
+    assert "26 de diciembre de 2026" in vistos["hard_facts"]
