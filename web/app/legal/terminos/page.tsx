@@ -53,7 +53,7 @@ export default function TerminosUso() {
 
       <h2>4. Donaciones</h2>
       <p>
-        Las donaciones a través de Patreon o Ko-fi son{" "}
+        Las donaciones a través de Ko-fi son{" "}
         <strong>voluntarias</strong>. Su único fin es contribuir a los costes
         de infraestructura y mantenimiento. No otorgan derecho a contenido
         adicional protegido por copyright ni a servicios premium

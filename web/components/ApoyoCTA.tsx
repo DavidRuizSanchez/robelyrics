@@ -1,9 +1,7 @@
-import Link from "next/link";
+import KofiLink from "@/components/KofiLink";
+import { KOFI_LABEL } from "@/lib/apoyo";
 
-const PATREON_URL = "https://www.patreon.com/c/EntreInteriores";
-const KOFI_URL = "https://ko-fi.com/entreinteriores";
-
-export default function PatreonCTA() {
+export default function ApoyoCTA({ ubicacion = "post" }: { ubicacion?: string }) {
   return (
     <section className="px-5 md:px-14 py-20 md:py-28 max-w-[920px] mx-auto text-center border-t border-b border-divider">
       <div className="flex items-center justify-center gap-3.5 mb-6">
@@ -27,29 +25,15 @@ export default function PatreonCTA() {
         verso a verso, teniendo en cuenta tu voz.
       </p>
 
-      <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center items-center">
-        <Link
-          href={PATREON_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-cursor="hover"
-          className="inline-block bg-accent hover:bg-accent-bright text-white font-mono text-[12px] tracking-[3px] uppercase px-9 py-4 transition-colors"
-        >
-          Hacerme mecenas en Patreon →
-        </Link>
-        <Link
-          href={KOFI_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-cursor="hover"
-          className="inline-block border border-accent text-accent hover:bg-accent hover:text-white font-mono text-[12px] tracking-[3px] uppercase px-9 py-4 transition-colors"
-        >
-          Invitar a un café · Ko-fi →
-        </Link>
-      </div>
+      <KofiLink
+        ubicacion={ubicacion}
+        className="inline-block bg-accent hover:bg-accent-bright text-white font-mono text-[12px] tracking-[3px] uppercase px-9 py-4 transition-colors"
+      >
+        Invitar a un café · Ko-fi →
+      </KofiLink>
 
       <p className="mt-6 font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
-        patreon.com/c/EntreInteriores · ko-fi.com/entreinteriores
+        {KOFI_LABEL}
       </p>
     </section>
   );

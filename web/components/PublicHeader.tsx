@@ -95,7 +95,7 @@ export default function PublicHeader() {
         <ForSession
           anon={<Link href="/blog#suscribete" data-cursor="hover" className="border border-accent/60 text-accent hover:bg-accent hover:text-white px-3 py-1.5 transition-colors" title="Suscríbete al diario">Suscríbete</Link>}
         />
-        <Link href="/biblioteca/donar" data-cursor="hover" className={linkCls} title="Echar una mano para que esto siga vivo">Apoyar</Link>
+        <Link href="/apoyar" data-cursor="hover" className={linkCls} title="Echar una mano para que esto siga vivo">Apoyar</Link>
         <InstagramLink size={18} className="text-ink-dim hover:text-accent transition-colors" />
         <ForSession
           anon={<Link href="/login" data-cursor="hover" className="border border-accent/60 text-accent hover:bg-accent hover:text-white px-4 py-2 transition-colors">acceder</Link>}
@@ -129,7 +129,7 @@ export default function PublicHeader() {
           <ForSession
             anon={<Link href="/blog#suscribete" className="text-accent hover:text-ink transition-colors">Suscríbete al diario</Link>}
           />
-          <Link href="/biblioteca/donar" className={linkCls}>Apoyar el proyecto</Link>
+          <Link href="/apoyar" className={linkCls}>Apoyar el proyecto</Link>
           <ForSession
             anon={<Link href="/login" className="text-accent hover:text-ink transition-colors">acceder</Link>}
             admin={<Link href="/biblioteca/admin" className={linkCls}>Admin</Link>}

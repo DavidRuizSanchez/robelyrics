@@ -27,7 +27,7 @@ export default function AvisoLegal() {
       </p>
       <p>
         El sitio puede aceptar donaciones voluntarias a través de plataformas
-        de terceros (Patreon, Ko-fi) para sufragar los costes de
+        de terceros (Ko-fi) para sufragar los costes de
         mantenimiento e infraestructura, pero no comercializa contenido
         protegido por derechos de autor.
       </p>

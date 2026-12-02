@@ -3,7 +3,7 @@ import HeroImagen from "@/components/HeroImagen";
 import { notFound } from "next/navigation";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import MarkdownArticle from "@/components/MarkdownArticle";
-import PatreonCTA from "@/components/PatreonCTA";
+import ApoyoCTA from "@/components/ApoyoCTA";
 import PublicFooter from "@/components/PublicFooter";
 import PublicHeader from "@/components/PublicHeader";
 import { apiFetch, ApiError } from "@/lib/api";
@@ -228,7 +228,7 @@ export default async function BlogPostPage({
           }}
         />
       </main>
-      <PatreonCTA />
+      <ApoyoCTA ubicacion="post" />
       <PublicFooter />
     </>
   );

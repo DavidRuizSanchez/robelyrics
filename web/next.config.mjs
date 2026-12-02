@@ -65,6 +65,9 @@ const nextConfig = {
         permanent: true,
       })),
       ...postRedirects.map((r) => ({ ...r, statusCode: 301 })),
+      // La página de apoyo pasó a ser pública (02-12-2026). Va aquí y no en la página
+      // porque el middleware manda /biblioteca/* a /login antes de llegar a ella.
+      { source: "/biblioteca/donar", destination: "/apoyar", permanent: true },
     ];
   },
   // Marca como noindex las requests de prefetch RSC. Aplicamos por dos vías

@@ -53,7 +53,7 @@ export default function PublicFooter() {
             Escríbeme
           </a>
           <Link
-            href="/biblioteca/donar"
+            href="/apoyar"
             data-cursor="hover"
             className="block py-1 font-mono text-[11px] tracking-[1px] text-accent hover:underline"
           >
