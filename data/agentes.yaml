@@ -105,6 +105,33 @@ agentes:
   - {nombre: facebookexternalhit, patron: 'facebookexternalhit|facebookcatalog|Facebot',
      clase: preview, operador: Meta}
 
+  # --- De la hoja de bots de David (02-12-2026, 40 bots; estos 13 faltaban) ------
+  # Solo se verifica por IP cuando ya descargamos la lista oficial del operador
+  # (Google y Amazon). Para el resto la hoja dice «Official IP list» sin la URL, o que
+  # no hay lista: quedan como «no_verificable», nunca como «no_coincide».
+  - {nombre: Google-CloudVertexBot, patron: 'Google-CloudVertexBot', clase: ia_busqueda,
+     operador: Google, verificar: [google_comun, google_especiales, google_usuario],
+     rdns: [googlebot.com, google.com, googleusercontent.com]}
+  - {nombre: Google-GeminiNotebook, patron: 'Google-GeminiNotebook|Google-NotebookLM',
+     clase: ia_usuario, operador: Google, verificar: [google_usuario],
+     rdns: [googlebot.com, google.com, googleusercontent.com]}
+  - {nombre: Claude-Agent, patron: 'Claude-Agent', clase: agente, operador: Anthropic}
+  - {nombre: OAI-AdsBot, patron: 'OAI-AdsBot', clase: servicio, operador: OpenAI}
+  - {nombre: Meta-ExternalAds, patron: 'meta-externalads', clase: servicio, operador: Meta}
+  - {nombre: Amzn-SearchBot, patron: 'Amzn-SearchBot', clase: ia_busqueda, operador: Amazon,
+     verificar: [amazon]}
+  - {nombre: Amzn-User, patron: 'Amzn-User', clase: ia_usuario, operador: Amazon,
+     verificar: [amazon]}
+  - {nombre: MistralAI-Index, patron: 'MistralAI-Index', clase: ia_busqueda, operador: Mistral}
+  - {nombre: MistralAI-Training, patron: 'MistralAI-Training', clase: ia_entrenamiento,
+     operador: Mistral}
+  - {nombre: ICC-Crawler, patron: 'ICC-Crawler', clase: ia_entrenamiento, operador: NICT}
+  - {nombre: Reflectionbot, patron: 'Reflectionbot', clase: ia_entrenamiento,
+     operador: Reflection AI}
+  - {nombre: ElevenlabsCrawler, patron: 'ElevenlabsCrawler', clase: ia_entrenamiento,
+     operador: ElevenLabs}
+  - {nombre: GrokBot-LinkPreview, patron: 'GrokBot', clase: ia_usuario, operador: xAI}
+
   # --- Otras IA ---------------------------------------------------------------
   - {nombre: MistralAI-User, patron: 'MistralAI-User', clase: ia_usuario, operador: Mistral}
   - {nombre: Gemini-Deep-Research, patron: 'Gemini-Deep-Research', clase: ia_usuario,
