@@ -2880,6 +2880,31 @@ def _placement_activas(p) -> list[str]:
     return proposal_keywords(p)
 
 
+def _publicar_tal_cual(db: Session, p) -> tuple[str, bool]:
+    """«Publicar tal cual» desde el correo: la pieza retenida sale en el primer día libre.
+
+    Solo salta el juicio de estilo (juez y foco), que es lo que David decide al leerla.
+    El artículo de una noticia, las citas de letra, las fuentes y la comprobación de
+    hechos corren igual el día que sale. Idempotente: una pieza ya forzada, publicada o
+    descartada no se mueve."""
+    from app.services.publishing import primer_dia_libre
+
+    if p.status in ("used", "discarded", "merged"):
+        return (f"«{p.title}» ya no está en la cola ({p.status}). No se ha tocado nada.", True)
+    if p.force_publish and p.status == "scheduled":
+        return (f"«{p.title}» ya estaba lista para salir el {p.scheduled_for:%d-%m}. "
+                "No se ha tocado nada.", True)
+    if not (p.body_md or "").strip():
+        return (f"«{p.title}» no tiene texto que publicar. Reescríbela desde el panel.", False)
+    dia = primer_dia_libre(db)
+    p.force_publish = True
+    p.status = "scheduled"
+    p.scheduled_for = dia
+    db.commit()
+    return (f"✓ «{p.title}» sale tal cual el {dia:%d-%m}. Las comprobaciones de verdad "
+            "(artículo, citas, hechos) se pasan igual ese día.", True)
+
+
 @router.get("/proposal-action", response_class=HTMLResponse)
 def proposal_action(
     token: str,
@@ -2905,6 +2930,10 @@ def proposal_action(
     if p is None:
         return HTMLResponse(_render_admin_action_page(
             "Esa propuesta ya no existe.", success=True))
+    if data["action"] == "force":
+        msg, ok = _publicar_tal_cual(db, p)
+        return HTMLResponse(_render_admin_action_page(msg, success=ok),
+                            status_code=200 if ok else 409)
     if p.status != "proposed":
         return HTMLResponse(_render_admin_action_page(
             f"La propuesta #{p.id} ya estaba decidida ({p.status}). No se ha tocado nada.",

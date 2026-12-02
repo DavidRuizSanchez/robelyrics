@@ -68,6 +68,13 @@ def is_google_news(url: str) -> bool:
     return "news.google.com" in (url or "")
 
 
+# Lo ya resuelto en este proceso. El 02-12-2026 el materializador resolvió el enlace de
+# la #574 a las 08:01:05 y, al pedir el artículo un segundo después, Google no lo
+# resolvió: la noticia se descartó por un fallo que ya estaba resuelto. Solo se guardan
+# los aciertos, así que un fallo se vuelve a intentar.
+_RESUELTAS: dict[str, str] = {}
+
+
 def resolve(url: str, *, timeout: float = 15.0) -> str | None:
     """Devuelve la URL real del medio, o None si no se puede resolver.
 
@@ -79,6 +86,8 @@ def resolve(url: str, *, timeout: float = 15.0) -> str | None:
         return None
     if not is_google_news(url):
         return url
+    if url in _RESUELTAS:
+        return _RESUELTAS[url]
 
     try:
         with httpx.Client(
@@ -131,4 +140,5 @@ def resolve(url: str, *, timeout: float = 15.0) -> str | None:
 
     real = match.group(0)
     logger.info("[gnews] %s -> %s", url[:50], real[:70])
+    _RESUELTAS[url] = real
     return real

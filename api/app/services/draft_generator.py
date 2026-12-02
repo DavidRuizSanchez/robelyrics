@@ -1114,7 +1114,11 @@ def con_nota(veredicto: dict, previas) -> dict:
     previas = previas if isinstance(previas, dict) else {}
     # También la marca de la reescritura automática de `calendario_blog`: sin ella, una
     # efeméride retenida se reescribiría cada mañana sin llegar nunca a avisar.
-    conservar = {k: previas[k] for k in ("nota", "reescrita_auto") if previas.get(k)}
+    # Y el redactor de una noticia y sus reescrituras (`noticia_prep`), o una noticia ya
+    # reescrita se volvería a reescribir, y el correo de retenidas no sabría cuántas van.
+    conservar = {k: previas[k] for k in ("nota", "reescrita_auto", "redactor", "reescrituras",
+                                         "avisada")
+                 if previas.get(k)}
     return {**veredicto, **conservar}
 
 
@@ -1154,9 +1158,13 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
     Si no pasa por rigor, foco o voz, se reescribe con los motivos delante, hasta
     `MAX_REESCRITURAS` veces, y se queda la mejor versión. Lo que sigue sin pasar queda
     `retenida` con su motivo: no se programa ni se descarta en silencio (David,
-    18-11-2026: que pase, y retener es el último recurso). Las noticias no pasan por
-    aquí: su comprobación es contra su artículo, en `materialize_proposals`."""
-    if p.kind == "news" or not (p.body_md or "").strip():
+    18-11-2026: que pase, y retener es el último recurso). Las noticias van por
+    `noticia_prep.preparar_noticia`: se juzgan con su artículo delante (02-12-2026; antes
+    no se juzgaban hasta el día D, con una sola tirada y sin artículo)."""
+    if p.kind == "news":
+        from app.services.noticia_prep import preparar_noticia
+        return preparar_noticia(db, p, reescribir=reescribir)
+    if not (p.body_md or "").strip():
         return None
     hard = hechos_de_propuesta(db, p)
     intentos = 1

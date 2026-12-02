@@ -37,6 +37,15 @@ def _ya_avisado(db, firma: str) -> bool:
     return last is not None and last.signature == firma
 
 
+def _enlace_publicar(p) -> str:
+    """«Publicar tal cual» de una retenida: el mismo enlace firmado del correo de propuestas."""
+    from app.config import get_settings
+    from app.services.auth import create_proposal_action_token
+
+    token = create_proposal_action_token(p.id, "force")
+    return f"{get_settings().site_url.rstrip('/')}/api/public/proposal-action?token={token}"
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--dry-run", action="store_true", help="dice lo que haría, sin tocar nada")
@@ -46,7 +55,7 @@ def main() -> None:
 
     with SessionLocal() as db:
         rev = revisar(db, date.today(), articulo_de=_articulo_de_propuesta,
-                      aplicar=not args.dry_run)
+                      aplicar=not args.dry_run, enlace_publicar=_enlace_publicar)
         asunto, texto = correo(rev, _SITE)
         for linea in texto.splitlines():
             logger.info("%s%s", "(dry-run) " if args.dry_run else "", linea)

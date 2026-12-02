@@ -1311,6 +1311,8 @@ def escribir_noticia(db, titular: str, articulo: str, *, casa: str = "",
     de_casa = "\n".join(robe_facts.must_facts_lines(db))
     anios = anios_de_fechas(f"{titular}\n{articulo}", hoy)
     nota = nota_de_fechas(anios)
+    from app.services.noticia_prep import CORRECCIONES_NOTICIA
+    correcciones = CORRECCIONES_NOTICIA.get()
 
     def _cuerpo(historias: list[Historia]) -> str:
         citas_de_robe = [h.tramo for h in historias if h.citable]
@@ -1330,6 +1332,15 @@ def escribir_noticia(db, titular: str, articulo: str, *, casa: str = "",
             + (f"- Estas fechas llevan su AÑO aunque el artículo no lo escriba: {nota[1:-1]}\n"
                if nota else "")
             + "- A cualquier otra fecha NO le pongas un año que el artículo no escriba.\n"
+            # 02-12-2026: «En el Pleno Infantil celebrado en Cáceres este viernes» (#567) y
+            # «La noticia no explica la elección…». Leído días después, «este viernes» no
+            # dice cuándo; y narrar lo que falta es hablar del proceso.
+            + "- Nunca escribas fechas relativas («este viernes», «ayer», «la semana pasada»): "
+            "pon el día exacto si el artículo permite saberlo; si no, no digas cuándo.\n"
+            + "- No cuentes lo que el artículo NO dice («no explica», «no informa», «no "
+            "aclara»): cuenta solo lo que sí dice.\n"
+            + (f"- El editor señaló esto en la versión anterior; arréglalo SIN añadir nada que "
+               f"el artículo no diga: {correcciones}\n" if correcciones else "")
             + "- No expliques quién era Robe ni recuerdes su biografía: el lector lo sabe.\n"
             "- Cuéntalo como hechos: nunca «según el artículo», «según la información» ni "
             "nada que hable de dónde sale el dato.\n"
