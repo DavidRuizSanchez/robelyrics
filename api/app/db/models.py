@@ -2625,6 +2625,43 @@ class BotIpRange(Base):
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class GscPageDaily(Base):
+    """Search Console por página y día, para cruzarlo con el rastreo (02-12-2026).
+
+    `day` es el día de GSC (hora del Pacífico), no el UTC de los logs. Lo baja la Mac,
+    que es donde vive el token (`scripts/accesos/gsc_diario.py`)."""
+
+    __tablename__ = "gsc_page_daily"
+    __table_args__ = (UniqueConstraint("day", "path", name="uq_gsc_page_daily"),
+                      Index("ix_gsc_page_daily_path", "path"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    path: Mapped[str] = mapped_column(String(1000), nullable=False)
+    clicks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    impressions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    position: Mapped[float] = mapped_column(Float, nullable=False, default=0)
+
+
+class CrawlPage(Base):
+    """Último rastreo propio de cada URL (`app/services/accesos/rastreo.py`, 02-12-2026).
+    Se sustituye entera en cada pasada."""
+
+    __tablename__ = "crawl_pages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    path: Mapped[str] = mapped_column(String(1000), nullable=False, unique=True)
+    depth: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    redirect_to: Mapped[str | None] = mapped_column(String(1000))
+    noindex: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    in_sitemap: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    inlinks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    inlinks_main: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    ejemplo_origen: Mapped[str | None] = mapped_column(String(1000))
+    crawled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class LogIngestRun(Base):
     """Una pasada de ingesta: cuánto se leyó, cuánto entró y por qué se descartó el resto."""
 

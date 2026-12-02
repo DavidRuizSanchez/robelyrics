@@ -8,14 +8,18 @@ type Fila = {
   path: string; pagina: string | null; googlebot: number; bing: number; ia_entrenamiento: number;
   ia_busqueda: number; ia_usuario: number; personas: number; ultimo_googlebot: string | null;
   googlebot_no_200: number; en_sitemap: boolean | null; status_monitor: number | null; noindex: boolean;
+  clics: number; impresiones: number; posicion: number | null;
 };
 type Datos = {
   desde: string; hasta: string; filas: Fila[]; sitemap_sin_googlebot: number; sitemap_con_googlebot: number;
   sitemap_total: number; googlebot_no_200: number; googlebot_fuera_sitemap: number; paginas_desde_asistentes: number;
+  rastreadas_sin_impresiones: number; impresiones_sin_rastreo: number; gsc_hasta: string | null;
 };
 
 const ORDENES = [
   { value: "googlebot", label: "Googlebot" },
+  { value: "impresiones", label: "Impresiones (GSC)" },
+  { value: "clics", label: "Clics (GSC)" },
   { value: "ia_usuario", label: "Visitas desde asistentes" },
   { value: "ia_busqueda", label: "IA que busca" },
   { value: "ia_entrenamiento", label: "IA que entrena" },
@@ -47,7 +51,7 @@ export default async function Paginas({ sp }: { sp: Params }) {
     <>
       <p className="text-sm text-ink-faint">
         Del {d.desde} al {d.hasta}. Cada página con quién la ha pedido, cruzada con el monitor diario (si está en el
-        sitemap, su estado y si lleva noindex). Solo páginas, robots.txt, sitemaps y llms.txt.
+        sitemap, su estado y si lleva noindex) y con Search Console. Solo páginas, robots.txt, sitemaps y llms.txt.
       </p>
       <MetricGrid>
         <Metric label="Del sitemap sin visita de Googlebot" value={cifra(d.sitemap_sin_googlebot)}
@@ -59,7 +63,15 @@ export default async function Paginas({ sp }: { sp: Params }) {
                 hint="rutas rastreadas que no están en el sitemap" />
         <Metric label="Páginas leídas desde asistentes" value={cifra(d.paginas_desde_asistentes)} tone="ok"
                 hint="ChatGPT-User, Claude-User, agentes…" />
+        <Metric label="Rastreadas sin impresiones" value={cifra(d.rastreadas_sin_impresiones)}
+                hint="Googlebot las visita y no salen en Google (GSC)" />
+        <Metric label="Con impresiones y sin rastreo" value={cifra(d.impresiones_sin_rastreo)}
+                hint="salen en Google y Googlebot no ha vuelto en el periodo" />
       </MetricGrid>
+      <p className="text-xs text-ink-faint">
+        Search Console va unos días por detrás (datos cerrados hasta {d.gsc_hasta ?? "—"}) y cuenta por día del Pacífico;
+        los logs, por día UTC. Para comparar, mejor periodos de una semana o más.
+      </p>
 
       {d.googlebot_no_200 > 0 && (
         <Callout tone="warn" title="A Googlebot se le sirven redirecciones o errores">
@@ -80,7 +92,7 @@ export default async function Paginas({ sp }: { sp: Params }) {
       </Section>
 
       <Section title="Páginas" count={cifra(d.filas.length)}>
-        <Table head={["Página", "Googlebot", "Última", "Bing", "IA entrena", "IA busca", "Desde asistentes", "Personas", "Monitor"]}>
+        <Table head={["Página", "Googlebot", "Última", "Impr. · clics (GSC)", "Posición", "Bing", "IA entrena", "IA busca", "Desde asistentes", "Personas", "Monitor"]}>
           {d.filas.map((f) => (
             <tr key={f.path}>
               <td className={`${tdClass} max-w-[20rem]`}>
@@ -94,6 +106,10 @@ export default async function Paginas({ sp }: { sp: Params }) {
                 {f.googlebot_no_200 > 0 && <div className="text-xs text-warn">{cifra(f.googlebot_no_200)} no 200</div>}
               </td>
               <td className={`${tdClass} text-xs whitespace-nowrap text-ink-dim`}>{hace(f.ultimo_googlebot)}</td>
+              <td className={`${tdClass} font-mono text-right whitespace-nowrap`}>
+                {cifra(f.impresiones)}<div className="text-xs text-ink-faint">{cifra(f.clics)} clics</div>
+              </td>
+              <td className={`${tdClass} font-mono text-right`}>{f.posicion !== null ? cifra(f.posicion, 1) : "—"}</td>
               <td className={`${tdClass} font-mono text-right`}>{cifra(f.bing)}</td>
               <td className={`${tdClass} font-mono text-right`}>{cifra(f.ia_entrenamiento)}</td>
               <td className={`${tdClass} font-mono text-right`}>{cifra(f.ia_busqueda)}</td>

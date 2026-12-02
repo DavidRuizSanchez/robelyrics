@@ -245,68 +245,90 @@ _GRUPOS = {
 
 def paginas(db: Session, desde: date | None = None, hasta: date | None = None,
             orden: str = "googlebot", limit: int = 300) -> dict:
-    """Cada página con sus visitas por grupo, la última de Googlebot y su estado en el
-    monitor (sitemap, status, noindex). Incluye las del sitemap que nadie visitó."""
+    """Cada página con sus visitas por grupo, la última de Googlebot, su estado en el
+    monitor (sitemap, status, noindex) y lo que dice Search Console en el mismo periodo.
+
+    El periodo empieza como pronto el primer día con logs, para que GSC y el rastreo se
+    comparen sobre las mismas fechas (GSC cuenta por día del Pacífico y los logs por
+    día UTC: a escala de semanas da igual, a escala de un día no)."""
     d0, d1 = _rango(desde, hasta)
+    primero = db.execute(text("SELECT min(day) FROM access_page_daily")).scalar()
+    if primero and primero > d0:
+        d0 = primero
     sumas = ", ".join(f"coalesce(sum(hits) FILTER (WHERE {c}), 0) AS {g}"
                       for g, c in _GRUPOS.items())
-    orden = orden if orden in _GRUPOS else "googlebot"
-    filas = db.execute(text(f"""
+    ordenes = {**{g: g for g in _GRUPOS}, "clics": "clics", "impresiones": "impresiones"}
+    orden = ordenes.get(orden, "googlebot")
+    p = {"d0": d0, "d1": d1, "lim": max(1, min(limit, 2000))}
+    base = f"""
         WITH v AS (
             SELECT path, max(page_type) AS page_type, {sumas},
                    max(last_ts) FILTER (WHERE agent_name LIKE 'Googlebot%') AS ultimo_googlebot,
                    coalesce(sum(hits_3xx + hits_4xx + hits_5xx)
                             FILTER (WHERE agent_name LIKE 'Googlebot%'), 0) AS googlebot_no_200
             FROM access_page_daily WHERE day BETWEEN :d0 AND :d1 GROUP BY path
-        )
-        SELECT coalesce(v.path, s.path) AS path, v.page_type,
+        ),
+        g AS (
+            SELECT path, sum(clicks) AS clics, sum(impressions) AS impresiones,
+                   CASE WHEN sum(impressions) > 0
+                        THEN sum(position * impressions) / sum(impressions) END AS posicion
+            FROM gsc_page_daily WHERE day BETWEEN :d0 AND :d1 GROUP BY path
+        ),
+        rutas AS (
+            SELECT path FROM v
+            UNION SELECT path FROM page_snapshots WHERE in_sitemap AND status = 200
+            UNION SELECT path FROM g
+        )"""
+    filas = db.execute(text(base + f"""
+        SELECT r.path, v.page_type,
                {", ".join(f"coalesce(v.{g}, 0) AS {g}" for g in _GRUPOS)},
                v.ultimo_googlebot, coalesce(v.googlebot_no_200, 0),
-               s.in_sitemap, s.status, s.campos->>'robots', s.campos->>'x_robots'
-        FROM v FULL OUTER JOIN page_snapshots s ON s.path = v.path
-        WHERE v.path IS NOT NULL OR (s.in_sitemap AND s.status = 200)
-        ORDER BY {orden} DESC, path
-        LIMIT :lim"""), {"d0": d0, "d1": d1, "lim": max(1, min(limit, 2000))}).all()
+               s.in_sitemap, s.status, s.campos->>'robots', s.campos->>'x_robots',
+               coalesce(g.clics, 0) AS clics, coalesce(g.impresiones, 0) AS impresiones, g.posicion
+        FROM rutas r
+        LEFT JOIN v ON v.path = r.path
+        LEFT JOIN page_snapshots s ON s.path = r.path
+        LEFT JOIN g ON g.path = r.path
+        ORDER BY {orden} DESC, r.path
+        LIMIT :lim"""), p).all()
     out = []
+    n = len(_GRUPOS)
     for r in filas:
         vals = list(r)
-        path, page_type = vals[0], vals[1]
-        grupos = dict(zip(_GRUPOS, (int(x) for x in vals[2:2 + len(_GRUPOS)]), strict=True))
-        resto = vals[2 + len(_GRUPOS):]
+        grupos = dict(zip(_GRUPOS, (int(x) for x in vals[2:2 + n]), strict=True))
+        resto = vals[2 + n:]
         robots = " ".join(x or "" for x in resto[4:6]).lower()
-        out.append({"path": path, "pagina": page_type, **grupos,
+        out.append({"path": vals[0], "pagina": vals[1], **grupos,
                     "ultimo_googlebot": resto[0].isoformat() if resto[0] else None,
                     "googlebot_no_200": int(resto[1]),
                     "en_sitemap": resto[2], "status_monitor": resto[3],
-                    "noindex": "noindex" in robots})
+                    "noindex": "noindex" in robots,
+                    "clics": int(resto[6]), "impresiones": int(resto[7]),
+                    "posicion": round(float(resto[8]), 1) if resto[8] is not None else None})
     # Las cifras de cabecera se cuentan sobre TODAS las páginas, no sobre las filas que
     # caben en la tabla (con LIMIT cambiaban según el orden elegido).
-    m = db.execute(text("""
-        WITH v AS (
-            SELECT path,
-                   coalesce(sum(hits) FILTER (WHERE agent_name LIKE 'Googlebot%'), 0) AS gbot,
-                   coalesce(sum(hits_3xx + hits_4xx + hits_5xx)
-                            FILTER (WHERE agent_name LIKE 'Googlebot%'), 0) AS gbot_no_200,
-                   coalesce(sum(hits) FILTER (WHERE agent_class IN ('ia_usuario', 'agente')), 0)
-                       AS desde_ia
-            FROM access_page_daily WHERE day BETWEEN :d0 AND :d1 GROUP BY path
-        )
+    m = db.execute(text(base + """
         SELECT
-          (SELECT count(*) FROM page_snapshots s
-             WHERE s.in_sitemap AND s.status = 200
-               AND NOT EXISTS (SELECT 1 FROM v WHERE v.path = s.path AND v.gbot > 0)),
-          (SELECT count(*) FROM page_snapshots s
-             WHERE s.in_sitemap AND s.status = 200
-               AND EXISTS (SELECT 1 FROM v WHERE v.path = s.path AND v.gbot > 0)),
+          (SELECT count(*) FROM page_snapshots s WHERE s.in_sitemap AND s.status = 200
+             AND NOT EXISTS (SELECT 1 FROM v WHERE v.path = s.path AND v.googlebot > 0)),
+          (SELECT count(*) FROM page_snapshots s WHERE s.in_sitemap AND s.status = 200
+             AND EXISTS (SELECT 1 FROM v WHERE v.path = s.path AND v.googlebot > 0)),
           (SELECT count(*) FROM page_snapshots WHERE in_sitemap AND status = 200),
-          (SELECT count(*) FROM v WHERE gbot_no_200 > 0),
-          (SELECT count(*) FROM v WHERE gbot > 0
+          (SELECT count(*) FROM v WHERE googlebot_no_200 > 0),
+          (SELECT count(*) FROM v WHERE googlebot > 0
              AND NOT EXISTS (SELECT 1 FROM page_snapshots s WHERE s.path = v.path AND s.in_sitemap)),
-          (SELECT count(*) FROM v WHERE desde_ia > 0)"""), {"d0": d0, "d1": d1}).one()
+          (SELECT count(*) FROM v WHERE ia_usuario > 0),
+          (SELECT count(*) FROM v WHERE googlebot > 0 AND page_type IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM g WHERE g.path = v.path AND g.impresiones > 0)),
+          (SELECT count(*) FROM g WHERE impresiones > 0
+             AND NOT EXISTS (SELECT 1 FROM v WHERE v.path = g.path AND v.googlebot > 0)),
+          (SELECT max(day) FROM gsc_page_daily)"""), p).one()
     return {"desde": d0.isoformat(), "hasta": d1.isoformat(), "filas": out,
             "sitemap_sin_googlebot": int(m[0]), "sitemap_con_googlebot": int(m[1]),
             "sitemap_total": int(m[2]), "googlebot_no_200": int(m[3]),
-            "googlebot_fuera_sitemap": int(m[4]), "paginas_desde_asistentes": int(m[5])}
+            "googlebot_fuera_sitemap": int(m[4]), "paginas_desde_asistentes": int(m[5]),
+            "rastreadas_sin_impresiones": int(m[6]), "impresiones_sin_rastreo": int(m[7]),
+            "gsc_hasta": m[8].isoformat() if m[8] else None}
 
 
 # --------------------------------------------------------------------------- anomalías

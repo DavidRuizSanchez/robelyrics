@@ -74,4 +74,21 @@ find "$BRUTO" -name '*.log.gz' -mtime +"$DIAS_BRUTO" | while read -r g; do
   if [ -s "$a" ]; then rm -f "$g"; echo "borrado (más de $DIAS_BRUTO días): $(basename "$g")"; fi
 done
 
+# 4. Search Console por página y día (F3): la Mac lo baja (el token vive aquí) y prod lo
+#    carga en gsc_page_daily para cruzarlo con el rastreo. Suave: si prod aún no tiene el
+#    código, se salta sin tocar lo anterior.
+REPO="${ROBELYRICS_REPO:-$HOME/Documents/Claude Code/RobeLyrics}"
+DC='docker compose -f docker-compose.yml -f docker-compose.prod.yml'
+if ssh robelyrics "test -f /opt/robelyrics/api/scripts/accesos/gsc_diario.py" 2>/dev/null; then
+  if PYTHONPATH="$REPO/api" arch -arm64 python3 -m scripts.accesos.gsc_diario descargar \
+       --dias 10 --out "$DIR/gsc_page_daily.json"; then
+    ssh robelyrics "mkdir -p /opt/robelyrics/data/accesos" \
+      && rsync -az "$DIR/gsc_page_daily.json" robelyrics:/opt/robelyrics/data/accesos/ \
+      && ssh robelyrics "cd /opt/robelyrics && $DC exec -T api python -m scripts.accesos.gsc_diario cargar --fichero /app/data/accesos/gsc_page_daily.json" \
+      || avisar "No se pudo cargar GSC en prod"
+  else
+    avisar "GSC no devolvió datos. Si es invalid_grant: python -m scripts.seo.gsc_reauth"
+  fi
+fi
+
 echo "[archivar-logs] hecho: $(ls "$BRUTO" | wc -l | tr -d ' ') brutos, $(ls "$ANONIMO" | wc -l | tr -d ' ') anónimos"
