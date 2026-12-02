@@ -10,7 +10,7 @@ from app.services.accesos.clasificador import clasificar
 from app.services.accesos.ingesta import fila
 from app.services.accesos.parseo import parsear
 from app.services.accesos.recursos import referencia_ia, tipo_pagina, tipo_recurso
-from app.services.accesos.verificacion import Rangos, extraer_prefijos, verificar
+from app.services.accesos.verificacion import Rangos, SinDns, extraer_prefijos, verificar
 
 CF = "172.70.1.10"        # Cloudflare (172.64.0.0/13)
 GOOGLEBOT_IP = "66.249.66.1"
@@ -175,3 +175,11 @@ def test_fila_de_una_persona_desde_chatgpt():
     assert f["agent_class"] == "persona_probable" and f["ai_referral"] == "chatgpt"
     assert f["resource_type"] == "pagina" and f["page_type"] == "artist"
     assert f["verification"] is None and len(f["line_hash"]) == 40
+
+
+def test_sin_dns_no_acusa_de_suplantar():
+    """Sin preguntar al DNS no se puede afirmar que la IP no cuadre (PetalBot y
+    Baiduspider solo se verifican por DNS inverso)."""
+    c = clasificar(_p(ua="Mozilla/5.0 (compatible; PetalBot;+https://webmaster.petalsearch.com/site/petalbot)"))
+    assert c.rdns and not c.verificar
+    assert verificar(c, "114.119.1.1", None, Rangos(), SinDns()) == "no_verificable"

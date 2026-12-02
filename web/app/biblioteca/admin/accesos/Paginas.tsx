@@ -3,6 +3,7 @@ import { apiFetch } from "@/lib/api";
 import { Callout, Data, EmptyState, Metric, MetricGrid, Section, StatusBadge, Table, filterClass, tdClass } from "@/components/admin/ui";
 import { cifra } from "@/lib/admin/labels";
 import type { Params } from "./page";
+import Grafica from "./Grafica";
 
 type Fila = {
   path: string; pagina: string | null; googlebot: number; bing: number; ia_entrenamiento: number;
@@ -96,6 +97,10 @@ export default async function Paginas({ sp }: { sp: Params }) {
         del total del periodo que da GA4 (medido: 213 frente a 210 del 16 al 29-11), porque una sesión puede contar en dos
         días.
       </p>
+
+      <Grafica titulo="Peticiones de páginas" sp={sp} alto={180}
+               filtros={{ desde: sp.desde, hasta: sp.hasta, recurso: "pagina" }}
+               help="Solo páginas (sin imágenes, JS ni navegación interna). Pulsa una serie para ver esas peticiones en el explorador." />
 
       {d.googlebot_no_200 > 0 && d.googlebot_no_200_enlazadas === null && (
         <Callout tone="warn" title="A Googlebot se le sirven redirecciones o errores">

@@ -116,7 +116,7 @@ class Filtros:
     clases: list[str] = field(default_factory=list)
     agente: str | None = None
     verificacion: str | None = None
-    status: str | None = None          # "404" o "4xx"
+    status: str | None = None          # "404", "4xx" o "error" (4xx y 5xx)
     recurso: str | None = None
     pagina: str | None = None
     pais: str | None = None
@@ -129,6 +129,7 @@ class Filtros:
     hora_desde: int | None = None      # 0-23, hora de Madrid
     hora_hasta: int | None = None
     incluir_propio: bool = False
+    ua: str | None = None              # user-agent exacto (para pulsar en la gráfica)
 
 
 def _where(f: Filtros) -> tuple[str, dict, list]:
@@ -150,16 +151,26 @@ def _where(f: Filtros) -> tuple[str, dict, list]:
             cond.append(f"{col} = :{col}")
             p[col] = val
     if f.status:
-        if f.status.endswith("xx") and f.status[0].isdigit():
+        if f.status == "error":
+            cond.append("status >= 400")
+        elif f.status.endswith("xx") and f.status[0].isdigit():
             cond.append("status / 100 = :status_cl")
             p["status_cl"] = int(f.status[0])
         elif f.status.isdigit():
             cond.append("status = :status")
             p["status"] = int(f.status)
+    if f.ua:
+        cond.append("ua_id IN (SELECT id FROM user_agents WHERE ua = :ua)")
+        p["ua"] = f.ua
     if f.ip:
         cond.append("ip LIKE :ip")
         p["ip"] = f.ip.strip() + "%"
-    if f.path:
+    if f.path and f.path.startswith("="):
+        # Ruta exacta («=/»): lo que pone la gráfica al pulsar una ruta. «Contiene /»
+        # casaría con todas.
+        cond.append("path = :path")
+        p["path"] = f.path[1:].strip()
+    elif f.path:
         cond.append("path ILIKE :path")
         p["path"] = f"%{f.path.strip()}%"
     if f.referer:

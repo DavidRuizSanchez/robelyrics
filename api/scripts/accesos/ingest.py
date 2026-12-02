@@ -47,17 +47,13 @@ def main() -> None:
 
     from app.db.session import SessionLocal
     from app.services.accesos import ingesta
-    from app.services.accesos.verificacion import DnsInverso
-
-    class _SinDns(DnsInverso):
-        def nombre_confirmado(self, ip):  # noqa: D401
-            return None
+    from app.services.accesos.verificacion import SinDns
 
     with SessionLocal() as db:
         desde = None if (args.todo or args.reclasificar) else ingesta.ultimo_ts(db)
         fuente = "stdin" if args.stdin else ",".join(args.fichero)[:255]
         res = ingesta.ingerir(db, _lineas(args), fuente=fuente, desde=desde,
-                              dns=_SinDns() if args.sin_dns else None,
+                              dns=SinDns() if args.sin_dns else None,
                               reclasificar=args.reclasificar)
     nuevas = "nuevas o reclasificadas" if args.reclasificar else "nuevas"
     print(f"leídas {res.leidas} · {nuevas} {res.insertadas} · repetidas {res.repetidas} · "

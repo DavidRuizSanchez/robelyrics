@@ -21,6 +21,7 @@ import {
   cifra,
 } from "@/lib/admin/labels";
 import type { Params } from "./page";
+import Grafica from "./Grafica";
 
 type Fila = {
   id: number; ts: string; method: string; path: string; query: string; status: number; bytes: number;
@@ -36,7 +37,7 @@ type Datos = {
 
 // Los filtros que entiende `/admin/accesos/peticiones` (mismos nombres en la URL).
 const FILTROS = ["desde", "hasta", "clase", "agente", "verificacion", "status", "recurso", "pagina", "pais",
-  "ip", "path", "referer", "asistente", "bytes_min", "bytes_max", "hora_desde", "hora_hasta", "propio"] as const;
+  "ip", "path", "referer", "asistente", "bytes_min", "bytes_max", "hora_desde", "hora_hasta", "propio", "ua"] as const;
 const POR_PAGINA = 100;
 const PAGINAS = ["portada", "artist", "album", "song", "person", "band", "theme", "place", "concept", "book",
   "post", "estudio", "discografia", "hub", "legal", "cuenta", "otra"];
@@ -62,6 +63,9 @@ export default async function Explorador({ sp }: { sp: Params }) {
   }
   const url = (cambios: Record<string, string | undefined>) => {
     const p = new URLSearchParams({ vista: "explorador", ...activos });
+    // La vista de la gráfica se conserva al filtrar desde la tabla o las facetas.
+    if (sp.por) p.set("por", sp.por);
+    if (sp.grano) p.set("grano", sp.grano);
     for (const [k, v] of Object.entries(cambios)) {
       if (v === undefined) p.delete(k);
       else p.set(k, v);
@@ -76,6 +80,8 @@ export default async function Explorador({ sp }: { sp: Params }) {
       <Section title="Filtros" help="Las horas son de Madrid. «IP» busca por prefijo (66.249 encuentra 66.249.66.1). «Ruta» y «Referer» buscan por contenido. Estado: un código (404) o una familia (4xx).">
         <form method="get" action="/biblioteca/admin/accesos" className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <input type="hidden" name="vista" value="explorador" />
+          {sp.por && <input type="hidden" name="por" value={sp.por} />}
+          {sp.grano && <input type="hidden" name="grano" value={sp.grano} />}
           <Field label="Desde" htmlFor="f-desde"><input id="f-desde" type="date" name="desde" defaultValue={sp.desde} className={inputClass} /></Field>
           <Field label="Hasta" htmlFor="f-hasta"><input id="f-hasta" type="date" name="hasta" defaultValue={sp.hasta} className={inputClass} /></Field>
           <Field label="Tipo de visitante" htmlFor="f-clase">
@@ -105,7 +111,8 @@ export default async function Explorador({ sp }: { sp: Params }) {
               {PAGINAS.map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
           </Field>
-          <Field label="Ruta contiene" htmlFor="f-path"><input id="f-path" name="path" defaultValue={sp.path} placeholder="/robe/" className={inputClass} /></Field>
+          <Field label="Ruta contiene (=/ruta, exacta)" htmlFor="f-path"><input id="f-path" name="path" defaultValue={sp.path} placeholder="/robe/" className={inputClass} /></Field>
+          <Field label="User-agent (exacto)" htmlFor="f-ua"><input id="f-ua" name="ua" defaultValue={sp.ua} className={inputClass} /></Field>
           <Field label="IP (prefijo)" htmlFor="f-ip"><input id="f-ip" name="ip" defaultValue={sp.ip} className={inputClass} /></Field>
           <Field label="País (2 letras)" htmlFor="f-pais"><input id="f-pais" name="pais" defaultValue={sp.pais} maxLength={2} className={inputClass} /></Field>
           <Field label="Referer contiene" htmlFor="f-ref"><input id="f-ref" name="referer" defaultValue={sp.referer} placeholder="google" className={inputClass} /></Field>
@@ -137,6 +144,9 @@ export default async function Explorador({ sp }: { sp: Params }) {
           </div>
         </form>
       </Section>
+
+      <Grafica titulo="Peticiones en el tiempo" sp={sp} filtros={activos} alFiltrar="aqui"
+               help="Con los filtros de arriba. Cambia la vista para cortar por bot, user-agent, código, ruta…" />
 
       {!d ? (
         <EmptyState>No se pudieron cargar las peticiones.</EmptyState>
