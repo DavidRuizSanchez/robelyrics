@@ -512,9 +512,13 @@ export function montar(D: Datos): () => void {
     sel.on(".zoom", null).on("wheel.aviso", null);
     (svg as any).__zoom = d3.zoomIdentity;   // si no, al volver a montar el zoom arranca con la escala vieja
     while (svg.lastChild && svg.lastChild.nodeName !== "title") svg.lastChild.remove();
-    for (const id of ["nav", "texto", "ficha", "homenaje-portada", "pie", "contador-cab", "aviso", "rotulo"]) $(id).replaceChildren();
-    ficha.hidden = true;
-    $("velo").hidden = true;
-    $("volver").hidden = true;
+    // Al navegar a otra página, React ya ha quitado este HTML cuando corre la limpieza:
+    // `getElementById` devuelve null y `null.replaceChildren()` tumbaba la navegación
+    // entera («Application error» al pulsar la portada desde el homenaje, 03-12-2026).
+    // Solo hay que limpiar lo que siga en la página (al volver a montar, p. ej.).
+    const enPagina = (id: string) => document.getElementById(id);
+    for (const id of ["nav", "texto", "ficha", "homenaje-portada", "pie", "contador-cab", "aviso", "rotulo"]) enPagina(id)?.replaceChildren();
+    if (ficha) ficha.hidden = true;
+    for (const id of ["velo", "volver"]) { const e = enPagina(id); if (e) e.hidden = true; }
   };
 }
