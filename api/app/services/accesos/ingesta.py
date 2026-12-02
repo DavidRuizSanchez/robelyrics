@@ -125,19 +125,33 @@ def _ua_ids(db: Session, filas: list[dict]) -> dict[str, int]:
     return dict(filas_ids)
 
 
-def _volcar(db: Session, lote: list[dict], res: Resultado) -> None:
+def _volcar(db: Session, lote: list[dict], res: Resultado, reclasificar: bool = False) -> None:
     from app.db.models import AccessLog
 
     if not lote:
         return
     ids = _ua_ids(db, lote)
     valores = []
+    vistos: set[str] = set()
     for f in lote:
+        # Una línea repetida dentro del lote rompería el ON CONFLICT DO UPDATE.
+        if f["line_hash"] in vistos:
+            continue
+        vistos.add(f["line_hash"])
         v = {k: val for k, val in f.items() if not k.startswith("_")}
         v["ua_id"] = ids.get(f["_ua_hash"])
         valores.append(v)
-    stmt = pg_insert(AccessLog).values(valores).on_conflict_do_nothing(
-        index_elements=["line_hash"]).returning(AccessLog.agent_class)
+    stmt = pg_insert(AccessLog).values(valores)
+    if reclasificar:
+        # La clasificación se congela al entrar: si el registro de agentes cambia, esto
+        # rehace las columnas derivadas de lo que ya estaba (el resto no se toca).
+        stmt = stmt.on_conflict_do_update(index_elements=["line_hash"], set_={
+            c: getattr(stmt.excluded, c) for c in (
+                "agent_class", "agent_name", "verification", "resource_type", "page_type",
+                "ai_referral", "ua_id")})
+    else:
+        stmt = stmt.on_conflict_do_nothing(index_elements=["line_hash"])
+    stmt = stmt.returning(AccessLog.agent_class)
     insertadas = db.execute(stmt).scalars().all()
     db.commit()
     res.insertadas += len(insertadas)
@@ -148,7 +162,7 @@ def _volcar(db: Session, lote: list[dict], res: Resultado) -> None:
 
 def ingerir(db: Session, lineas: Iterable[str], *, fuente: str = "",
             desde: datetime | None = None, ahora: datetime | None = None,
-            dns: DnsInverso | None = None) -> Resultado:
+            dns: DnsInverso | None = None, reclasificar: bool = False) -> Resultado:
     """Mete las líneas en `access_log`. `desde`: lo anterior no se mira (None = todo)."""
     from app.db.models import LogIngestRun
 
@@ -175,9 +189,9 @@ def ingerir(db: Session, lineas: Iterable[str], *, fuente: str = "",
             continue
         lote.append(fila(p, rangos, arts, dns))
         if len(lote) >= LOTE:
-            _volcar(db, lote, res)
+            _volcar(db, lote, res, reclasificar)
             lote = []
-    _volcar(db, lote, res)
+    _volcar(db, lote, res, reclasificar)
 
     run.finished_at = datetime.now(UTC)
     run.leidas, run.insertadas, run.repetidas = res.leidas, res.insertadas, res.repetidas

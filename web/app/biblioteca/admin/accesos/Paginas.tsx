@@ -9,7 +9,10 @@ type Fila = {
   ia_busqueda: number; ia_usuario: number; personas: number; ultimo_googlebot: string | null;
   googlebot_no_200: number; en_sitemap: boolean | null; status_monitor: number | null; noindex: boolean;
 };
-type Datos = { desde: string; hasta: string; filas: Fila[]; sitemap_sin_googlebot: number };
+type Datos = {
+  desde: string; hasta: string; filas: Fila[]; sitemap_sin_googlebot: number; sitemap_con_googlebot: number;
+  sitemap_total: number; googlebot_no_200: number; googlebot_fuera_sitemap: number; paginas_desde_asistentes: number;
+};
 
 const ORDENES = [
   { value: "googlebot", label: "Googlebot" },
@@ -39,9 +42,6 @@ export default async function Paginas({ sp }: { sp: Params }) {
   }
   if (!d) return <EmptyState>No se pudieron cargar las páginas.</EmptyState>;
 
-  const conProblema = d.filas.filter((f) => f.googlebot_no_200 > 0);
-  const sinVisita = d.filas.filter((f) => f.en_sitemap && f.googlebot === 0);
-  const fueraSitemap = d.filas.filter((f) => f.googlebot > 0 && f.en_sitemap === null && f.pagina && f.pagina !== "otra");
 
   return (
     <>
@@ -51,18 +51,20 @@ export default async function Paginas({ sp }: { sp: Params }) {
       </p>
       <MetricGrid>
         <Metric label="Del sitemap sin visita de Googlebot" value={cifra(d.sitemap_sin_googlebot)}
-                tone={d.sitemap_sin_googlebot ? "warn" : "ok"} hint="en el periodo elegido" />
-        <Metric label="Googlebot recibe redirección o error" value={cifra(conProblema.length)}
-                tone={conProblema.length ? "warn" : "ok"} hint="páginas con alguna respuesta distinta de 200" />
-        <Metric label="Googlebot fuera del sitemap" value={cifra(fueraSitemap.length)}
-                hint="páginas rastreadas que el monitor no tiene en el sitemap" />
-        <Metric label="Páginas con visitas desde asistentes" value={cifra(d.filas.filter((f) => f.ia_usuario > 0).length)} tone="ok" />
+                tone={d.sitemap_sin_googlebot ? "warn" : "ok"}
+                hint={`de ${cifra(d.sitemap_total)} páginas del sitemap (${cifra(d.sitemap_con_googlebot)} visitadas)`} />
+        <Metric label="Googlebot recibe redirección o error" value={cifra(d.googlebot_no_200)}
+                tone={d.googlebot_no_200 ? "warn" : "ok"} hint="páginas con alguna respuesta distinta de 200" />
+        <Metric label="Googlebot fuera del sitemap" value={cifra(d.googlebot_fuera_sitemap)}
+                hint="rutas rastreadas que no están en el sitemap" />
+        <Metric label="Páginas leídas desde asistentes" value={cifra(d.paginas_desde_asistentes)} tone="ok"
+                hint="ChatGPT-User, Claude-User, agentes…" />
       </MetricGrid>
 
-      {conProblema.length > 0 && (
+      {d.googlebot_no_200 > 0 && (
         <Callout tone="warn" title="A Googlebot se le sirven redirecciones o errores">
           Cada redirección le cuesta un rastreo de más. Suele ser un enlace interno que apunta a la URL vieja.
-          Las {cifra(conProblema.length)} páginas están marcadas en la tabla.
+          Las {cifra(d.googlebot_no_200)} páginas están marcadas en la tabla (columna Googlebot, «no 200»).
         </Callout>
       )}
 
@@ -109,9 +111,10 @@ export default async function Paginas({ sp }: { sp: Params }) {
             </tr>
           ))}
         </Table>
-        {sinVisita.length > 0 && (
+        {d.sitemap_sin_googlebot > 0 && (
           <p className="mt-2 text-sm text-ink-faint">
-            {cifra(sinVisita.length)} páginas del sitemap no tienen ni una visita de Googlebot en el periodo: aparecen con 0 en la tabla.
+            {cifra(d.sitemap_sin_googlebot)} páginas del sitemap no tienen ni una visita de Googlebot en el periodo. Ordena por
+            Googlebot y ve al final de la tabla para verlas.
           </p>
         )}
       </Section>

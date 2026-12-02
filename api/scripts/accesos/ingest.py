@@ -38,6 +38,9 @@ def main() -> None:
     ap.add_argument("--fichero", action="append", help="ruta (.log o .log.gz); repetible")
     ap.add_argument("--todo", action="store_true", help="sin corte por la última fecha")
     ap.add_argument("--sin-dns", action="store_true", help="sin DNS inverso (más rápido)")
+    ap.add_argument("--reclasificar", action="store_true",
+                    help="rehace la clase y la verificación de lo ya cargado (tras cambiar "
+                         "data/agentes.yaml); implica --todo")
     args = ap.parse_args()
     if not args.stdin and not args.fichero:
         ap.error("--stdin o --fichero")
@@ -51,11 +54,13 @@ def main() -> None:
             return None
 
     with SessionLocal() as db:
-        desde = None if args.todo else ingesta.ultimo_ts(db)
+        desde = None if (args.todo or args.reclasificar) else ingesta.ultimo_ts(db)
         fuente = "stdin" if args.stdin else ",".join(args.fichero)[:255]
         res = ingesta.ingerir(db, _lineas(args), fuente=fuente, desde=desde,
-                              dns=_SinDns() if args.sin_dns else None)
-    print(f"leídas {res.leidas} · nuevas {res.insertadas} · repetidas {res.repetidas} · "
+                              dns=_SinDns() if args.sin_dns else None,
+                              reclasificar=args.reclasificar)
+    nuevas = "nuevas o reclasificadas" if args.reclasificar else "nuevas"
+    print(f"leídas {res.leidas} · {nuevas} {res.insertadas} · repetidas {res.repetidas} · "
           f"antiguas {res.antiguas} · inválidas {res.invalidas}")
     if res.por_clase:
         print("nuevas por clase:", dict(sorted(res.por_clase.items(), key=lambda x: -x[1])))

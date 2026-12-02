@@ -63,7 +63,7 @@ def resumen(db: Session, desde: date | None = None, hasta: date | None = None) -
         {**p, "ia": sorted(CLASES_IA)}).all()
     desde_ia = db.execute(text("""
         SELECT ai_referral, sum(hits) FILTER (WHERE resource_type = 'pagina') FROM access_daily
-        WHERE day BETWEEN :d0 AND :d1 AND ai_referral <> ''
+        WHERE day BETWEEN :d0 AND :d1 AND ai_referral <> '' AND agent_class = 'persona_probable'
         GROUP BY ai_referral ORDER BY 2 DESC"""), p).all()
     googlebot = db.execute(text("""
         SELECT day, sum(hits), sum(hits) FILTER (WHERE verification = 'verificado')
@@ -279,9 +279,34 @@ def paginas(db: Session, desde: date | None = None, hasta: date | None = None,
                     "googlebot_no_200": int(resto[1]),
                     "en_sitemap": resto[2], "status_monitor": resto[3],
                     "noindex": "noindex" in robots})
-    sin_visita = sum(1 for x in out if x["en_sitemap"] and not x["googlebot"])
+    # Las cifras de cabecera se cuentan sobre TODAS las páginas, no sobre las filas que
+    # caben en la tabla (con LIMIT cambiaban según el orden elegido).
+    m = db.execute(text("""
+        WITH v AS (
+            SELECT path,
+                   coalesce(sum(hits) FILTER (WHERE agent_name LIKE 'Googlebot%'), 0) AS gbot,
+                   coalesce(sum(hits_3xx + hits_4xx + hits_5xx)
+                            FILTER (WHERE agent_name LIKE 'Googlebot%'), 0) AS gbot_no_200,
+                   coalesce(sum(hits) FILTER (WHERE agent_class IN ('ia_usuario', 'agente')), 0)
+                       AS desde_ia
+            FROM access_page_daily WHERE day BETWEEN :d0 AND :d1 GROUP BY path
+        )
+        SELECT
+          (SELECT count(*) FROM page_snapshots s
+             WHERE s.in_sitemap AND s.status = 200
+               AND NOT EXISTS (SELECT 1 FROM v WHERE v.path = s.path AND v.gbot > 0)),
+          (SELECT count(*) FROM page_snapshots s
+             WHERE s.in_sitemap AND s.status = 200
+               AND EXISTS (SELECT 1 FROM v WHERE v.path = s.path AND v.gbot > 0)),
+          (SELECT count(*) FROM page_snapshots WHERE in_sitemap AND status = 200),
+          (SELECT count(*) FROM v WHERE gbot_no_200 > 0),
+          (SELECT count(*) FROM v WHERE gbot > 0
+             AND NOT EXISTS (SELECT 1 FROM page_snapshots s WHERE s.path = v.path AND s.in_sitemap)),
+          (SELECT count(*) FROM v WHERE desde_ia > 0)"""), {"d0": d0, "d1": d1}).one()
     return {"desde": d0.isoformat(), "hasta": d1.isoformat(), "filas": out,
-            "sitemap_sin_googlebot": sin_visita}
+            "sitemap_sin_googlebot": int(m[0]), "sitemap_con_googlebot": int(m[1]),
+            "sitemap_total": int(m[2]), "googlebot_no_200": int(m[3]),
+            "googlebot_fuera_sitemap": int(m[4]), "paginas_desde_asistentes": int(m[5])}
 
 
 # --------------------------------------------------------------------------- anomalías
