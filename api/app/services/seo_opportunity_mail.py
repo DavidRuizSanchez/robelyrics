@@ -57,21 +57,17 @@ def _etiqueta(texto: str) -> str:
 
 
 def _marco(titulo: str, subtitulo: str, cuerpo: str, pie: str = "") -> str:
-    return f"""\
-<!doctype html>
-<html lang="es">
-<body style="margin:0;padding:32px;background:#0d0b0a;color:{_PAPEL};font-family:Georgia,serif;">
-  <div style="max-width:660px;margin:0 auto;padding:32px;border:1px solid rgba(237,228,211,0.08);background:rgba(237,228,211,0.02);">
-    <p style="font-family:{_MONO};font-size:10px;letter-spacing:3px;text-transform:uppercase;color:{_ACCENT};margin:0 0 12px;">
-      entre interiores · oportunidades seo
-    </p>
-    <h1 style="font-family:Georgia,serif;font-size:25px;color:{_PAPEL};margin:0 0 8px;line-height:1.25;">{titulo}</h1>
-    <p style="font-family:Georgia,serif;font-style:italic;color:rgba(237,228,211,0.6);font-size:14px;margin:0 0 8px;line-height:1.6;">{subtitulo}</p>
-    {cuerpo}
-    {pie}
-  </div>
-</body>
-</html>"""
+    """El armazón común de los correos (`correo_marco`), que blinda lo de dentro."""
+    from app.services.correo_marco import marco
+
+    return marco(
+        cuerpo + pie,
+        titular=titulo,
+        etiqueta_superior="entre interiores · oportunidades seo",
+        entradilla=subtitulo,
+        preheader=subtitulo,
+        ancho=660,
+    )
 
 
 def _fila_queries(queries: list[dict], n: int = 4) -> str:

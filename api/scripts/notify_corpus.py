@@ -108,8 +108,7 @@ def _build_html(data: dict, site: str) -> str:
     from app.services.auth import create_corpus_retire_token, create_youtube_ingest_token
 
     st = "font-family:'Courier New',monospace;font-size:11px;letter-spacing:2px;color:#a83a3a"
-    p = ["<div style=\"font-family:Georgia,serif;max-width:680px\">",
-         "<h2>Entre Interiores · el corpus esta semana</h2>"]
+    p: list[str] = []
     r = data["ritmo"]
     p.append(f"<p>Han entrado <b>{r['hechos_semana']}</b> fuentes de vídeo en 7 días "
              f"(tope {r['max_semana']}). Whisper este mes: <b>{r['gasto_mes_usd']:.2f} $</b> de "
@@ -151,8 +150,11 @@ def _build_html(data: dict, site: str) -> str:
                      f"</span>{aviso} <a href='{url}' style=\"{st}\">aprobar</a>"
                      f"<br><span style='color:#888;font-size:12px'>{_motivo(q)}</span></li>")
         p.append("</ul>")
-    p.append(f"<p><a href='{site}/biblioteca/admin/corpus'>→ La cola en el panel</a></p></div>")
-    return "\n".join(p)
+    p.append(f"<p><a href='{site}/biblioteca/admin/corpus'>→ La cola en el panel</a></p>")
+    from app.services.correo_marco import marco
+
+    return marco("\n".join(p), titular="El corpus esta semana",
+                 etiqueta_superior="entre interiores · corpus", site_url=site, ancho=640)
 
 
 def main() -> None:

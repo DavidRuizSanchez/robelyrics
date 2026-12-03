@@ -19,6 +19,20 @@ from email.message import EmailMessage
 import httpx
 
 from app.config import get_settings
+from app.services.correo_marco import (
+    C_ACENTO,
+    C_FONDO,
+    C_GRANATE,
+    C_LINEA,
+    C_OCRE,
+    C_PAPEL,
+    C_PIE,
+    C_RESUMEN,
+    C_SECUNDARIO,
+    C_TARJETA,
+    boton,
+    marco,
+)
 
 RESEND_API_URL = "https://api.resend.com/emails"
 
@@ -28,31 +42,6 @@ def _site_url() -> str:
     imágenes y rutas accesibles desde cualquier cliente de email."""
     import os
     return os.environ.get("SITE_URL", "https://entreinteriores.com").rstrip("/")
-
-
-def _email_logo_header() -> str:
-    """Bloque HTML con el logo bomba de Entre Interiores (Robe en bote,
-    ballenas, sol y nube, mecha encendida) centrado, listo para inyectar al
-    inicio del <body> de los emails. Usa una URL absoluta para que Gmail y
-    otros clientes lo carguen.
-
-    Nota: en local con SITE_URL=http://localhost:..., Gmail/clientes externos
-    no podrán descargar la imagen. En prod (entreinteriores.com) sí.
-    """
-    base = _site_url()
-    return f"""\
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 24px;">
-  <tr>
-    <td align="center">
-      <a href="{base}" style="text-decoration:none;display:inline-block;">
-        <img src="{base}/logo-bomba-light-256.png"
-             width="128" height="128"
-             alt="Entre Interiores · Robe en bote, ballenas, sol y nube"
-             style="display:block;border:0;outline:none;width:128px;height:128px;" />
-      </a>
-    </td>
-  </tr>
-</table>"""
 
 
 class EmailError(Exception):
@@ -135,35 +124,33 @@ def _send_resend(settings, to: str, subject: str, html: str, text: str | None) -
     return r.json().get("id", "resend-sent")
 
 
+def _parrafos(*textos: str) -> str:
+    return "".join(
+        f'<p style="margin:0 0 14px;font-family:Georgia,serif;font-size:17px;'
+        f'line-height:27px;color:{_C_RESUMEN};">{t}</p>'
+        for t in textos
+    )
+
+
+def _aviso(texto: str) -> str:
+    return (
+        f'<p style="margin:22px 0 0;font-family:Georgia,serif;font-size:14px;'
+        f'line-height:22px;color:{_C_PIE};">{texto}</p>'
+    )
+
+
 def render_verify_email(verify_url: str) -> tuple[str, str]:
     """Devuelve (html, text) para el email de verificación de cuenta nueva."""
-    html = f"""\
-<!doctype html>
-<html lang="es">
-<body style="margin:0;padding:32px;background:#0d0b0a;color:#ede4d3;font-family:Georgia,serif;">
-  {_email_logo_header()}
-  <div style="max-width:520px;margin:0 auto;padding:32px;border:1px solid rgba(237,228,211,0.08);background:rgba(237,228,211,0.02);">
-    <p style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:#e85050;margin:0 0 12px;">
-      entre interiores
-    </p>
-    <h1 style="font-family:Georgia,serif;font-size:28px;color:#ede4d3;margin:0 0 16px;">
-      Confirma tu email
-    </h1>
-    <p style="font-style:italic;line-height:1.6;color:rgba(237,228,211,0.7);font-size:16px;margin:0 0 24px;">
-      Hola, hemos recibido tu solicitud de acceso al cancionero íntimo.
-      Confirma tu email pulsando el botón. El enlace caduca en 24&nbsp;horas.
-    </p>
-    <p style="margin:32px 0;text-align:center;">
-      <a href="{verify_url}" style="display:inline-block;padding:14px 28px;border:1px solid #e85050;color:#e85050;text-decoration:none;font-family:'Courier New',monospace;font-size:11px;letter-spacing:3px;text-transform:uppercase;">
-        verificar email
-      </a>
-    </p>
-    <p style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:1px;color:rgba(237,228,211,0.4);margin:24px 0 0;">
-      Si no solicitaste esto, ignora este email.
-    </p>
-  </div>
-</body>
-</html>"""
+    html = marco(
+        _parrafos(
+            "Hola, hemos recibido tu solicitud de acceso al cancionero íntimo. "
+            "Confirma tu email pulsando el botón. El enlace caduca en 24&nbsp;horas."
+        )
+        + boton(verify_url, "Verificar mi email →")
+        + _aviso("Si no lo solicitaste tú, ignora este correo."),
+        titular="Confirma tu email",
+        preheader="Confirma tu email para entrar en Entre Interiores. El enlace caduca en 24 horas.",
+    )
     text = (
         "Confirma tu email en Entre Interiores.\n\n"
         f"Pulsa el siguiente enlace (caduca en 24h):\n{verify_url}\n\n"
@@ -175,34 +162,19 @@ def render_verify_email(verify_url: str) -> tuple[str, str]:
 def render_reset_password_email(reset_url: str) -> tuple[str, str]:
     """Devuelve (html, text) para el email de reseteo de contraseña.
     TTL más corto (30 min) y advertencia explícita ante ignorar."""
-    html = f"""\
-<!doctype html>
-<html lang="es">
-<body style="margin:0;padding:32px;background:#0d0b0a;color:#ede4d3;font-family:Georgia,serif;">
-  {_email_logo_header()}
-  <div style="max-width:520px;margin:0 auto;padding:32px;border:1px solid rgba(237,228,211,0.08);background:rgba(237,228,211,0.02);">
-    <p style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:#e85050;margin:0 0 12px;">
-      entre interiores
-    </p>
-    <h1 style="font-family:Georgia,serif;font-size:28px;color:#ede4d3;margin:0 0 16px;">
-      Restablecer contraseña
-    </h1>
-    <p style="font-style:italic;line-height:1.6;color:rgba(237,228,211,0.7);font-size:16px;margin:0 0 24px;">
-      Hemos recibido una petición para restablecer tu contraseña.
-      Pulsa el botón para elegir una nueva. El enlace caduca en 30&nbsp;minutos.
-    </p>
-    <p style="margin:32px 0;text-align:center;">
-      <a href="{reset_url}" style="display:inline-block;padding:14px 28px;border:1px solid #e85050;color:#e85050;text-decoration:none;font-family:'Courier New',monospace;font-size:11px;letter-spacing:3px;text-transform:uppercase;">
-        elegir nueva contraseña
-      </a>
-    </p>
-    <p style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:1px;color:rgba(237,228,211,0.4);margin:24px 0 0;line-height:1.6;">
-      Si no solicitaste esto, ignora este email — tu contraseña sigue intacta.
-      Si recibes muchos avisos como éste sin haberlos pedido, contáctanos.
-    </p>
-  </div>
-</body>
-</html>"""
+    html = marco(
+        _parrafos(
+            "Hemos recibido una petición para restablecer tu contraseña. "
+            "Pulsa el botón para elegir una nueva. El enlace caduca en 30&nbsp;minutos."
+        )
+        + boton(reset_url, "Elegir nueva contraseña →")
+        + _aviso(
+            "Si no lo solicitaste tú, ignora este correo: tu contraseña sigue intacta. "
+            "Si te llegan muchos avisos como este sin haberlos pedido, escríbenos."
+        ),
+        titular="Restablecer contraseña",
+        preheader="Elige una contraseña nueva. El enlace caduca en 30 minutos.",
+    )
     text = (
         "Restablecer contraseña en Entre Interiores.\n\n"
         f"Pulsa el siguiente enlace (caduca en 30 min):\n{reset_url}\n\n"
@@ -214,35 +186,21 @@ def render_reset_password_email(reset_url: str) -> tuple[str, str]:
 def render_newsletter_confirm_email(confirm_url: str) -> tuple[str, str]:
     """Email de doble opt-in: la persona se suscribió a la newsletter y debe
     confirmar pinchando el link. Sin confirmar, no recibe nada más."""
-    html = f"""\
-<!doctype html>
-<html lang="es">
-<body style="margin:0;padding:32px;background:#0d0b0a;color:#ede4d3;font-family:Georgia,serif;">
-  {_email_logo_header()}
-  <div style="max-width:520px;margin:0 auto;padding:32px;border:1px solid rgba(237,228,211,0.08);background:rgba(237,228,211,0.02);">
-    <p style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:#e85050;margin:0 0 12px;">
-      entre interiores
-    </p>
-    <h1 style="font-family:Georgia,serif;font-size:28px;color:#ede4d3;margin:0 0 16px;">
-      Confirma tu suscripción
-    </h1>
-    <p style="font-style:italic;line-height:1.6;color:rgba(237,228,211,0.7);font-size:16px;margin:0 0 24px;">
-      Te has apuntado a recibir las entradas de <em>De manera urgente</em>, el
-      diario de Entre Interiores. Confirma que quieres que te lleguen los avisos
-      pulsando aquí abajo — sin esto, no enviaremos nada.
-    </p>
-    <p style="margin:32px 0;text-align:center;">
-      <a href="{confirm_url}" style="display:inline-block;padding:14px 28px;border:1px solid #e85050;color:#e85050;text-decoration:none;font-family:'Courier New',monospace;font-size:11px;letter-spacing:3px;text-transform:uppercase;">
-        confirmar suscripción
-      </a>
-    </p>
-    <p style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:1px;color:rgba(237,228,211,0.4);margin:24px 0 0;line-height:1.6;">
-      Si no fuiste tú quien se apuntó, ignora este email — no se hará nada con tu
-      dirección. Sin tu confirmación tu email no entra en la lista.
-    </p>
-  </div>
-</body>
-</html>"""
+    html = marco(
+        _parrafos(
+            "Te has apuntado a recibir las entradas de <em>De manera urgente</em>, el "
+            "diario de Entre Interiores. Confirma que quieres que te lleguen los avisos "
+            "pulsando aquí abajo: sin esto, no enviaremos nada."
+        )
+        + boton(confirm_url, "Confirmar suscripción →")
+        + _aviso(
+            "Si no fuiste tú quien se apuntó, ignora este correo: no se hará nada con tu "
+            "dirección. Sin tu confirmación, tu email no entra en la lista."
+        ),
+        titular="Confirma tu suscripción",
+        etiqueta_superior="entre interiores · de manera urgente",
+        preheader="Un clic y te llegarán las entradas del diario de Entre Interiores.",
+    )
     text = (
         "Confirma tu suscripción a Entre Interiores · De manera urgente.\n\n"
         f"Pulsa este enlace para activar la suscripción:\n{confirm_url}\n\n"
@@ -251,20 +209,17 @@ def render_newsletter_confirm_email(confirm_url: str) -> tuple[str, str]:
     return html, text
 
 
-# Paleta del correo en HEX, nunca rgba: Outlook no entiende rgba y Gmail no
-# siempre lo respeta. Contrastes WCAG medidos sobre el fondo (#0d0b0a):
-# papel 15,6 · resumen 12,4 · secundario 8,5 · pie 6,4 · acento 5,3; texto
-# blanco sobre el botón granate, 6,3. El pie de antes (papel al 40 %) daba 3,25.
-_C_FONDO = "#0d0b0a"
-_C_TARJETA = "#16130f"
-_C_LINEA = "#2b2622"
-_C_PAPEL = "#ede4d3"
-_C_RESUMEN = "#d6ccbb"
-_C_SECUNDARIO = "#b3a999"
-_C_PIE = "#9c9284"
-_C_ACENTO = "#e85050"
-_C_GRANATE = "#a83a3a"
-_C_OCRE = "#b08a2a"
+# Paleta: la de `correo_marco`, que es la de todos los correos.
+_C_FONDO = C_FONDO
+_C_TARJETA = C_TARJETA
+_C_LINEA = C_LINEA
+_C_PAPEL = C_PAPEL
+_C_RESUMEN = C_RESUMEN
+_C_SECUNDARIO = C_SECUNDARIO
+_C_PIE = C_PIE
+_C_ACENTO = C_ACENTO
+_C_GRANATE = C_GRANATE
+_C_OCRE = C_OCRE
 
 
 def _imagen_para_correo(url: str | None) -> str | None:
@@ -469,87 +424,29 @@ def render_newsletter_digest_email(
     primero = (posts or estudios or [{}])[0]
     titular = f"{intro} en el diario" if intro else "Entre Interiores en los medios"
     preheader = (primero.get("excerpt") or (medios[0]["nota"] if medios else "") or titular).strip()
-    relleno = "&#847;&zwnj;&nbsp;" * 40  # que el cliente no rellene con el cuerpo
 
-    base = site_url.rstrip("/")
-    html = f"""\
-<!doctype html>
-<html lang="es">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark">
-<meta name="supported-color-schemes" content="dark">
-<title>{titular} · Entre Interiores</title>
-<style>
-  @media only screen and (max-width:620px) {{
-    .marco {{ padding:20px 12px 28px !important; }}
-    .pad {{ padding:20px 18px 24px !important; }}
-  }}
-  /* Gmail para iPhone con modo oscuro invierte los colores de un correo oscuro:
-     el fondo negro pasa a blanco y el texto claro a oscuro. Los fondos van
-     también como background-image, que no invierte, y estas dos capas, que solo
-     casan dentro de Gmail (pone un <u> delante del body), deshacen la inversión
-     del texto. Las fotos van fuera, para que no se alteren. */
-  u + .body .gm-s {{ background:#000; mix-blend-mode:screen; }}
-  u + .body .gm-d {{ background:#000; mix-blend-mode:difference; }}
-</style>
-</head>
-<body class="body" style="margin:0;padding:0;background:{_C_FONDO};">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:{_C_FONDO};font-size:1px;line-height:1px;">{preheader}{relleno}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{_C_FONDO}" style="background:{_C_FONDO};background-image:linear-gradient({_C_FONDO},{_C_FONDO});">
-  <tr>
-    <td align="center" class="marco" bgcolor="{_C_FONDO}" style="background:{_C_FONDO};background-image:linear-gradient({_C_FONDO},{_C_FONDO});padding:32px 16px 40px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{_C_FONDO}" style="max-width:580px;background:{_C_FONDO};background-image:linear-gradient({_C_FONDO},{_C_FONDO});">
-        <tr>
-          <td align="center" style="padding:0 0 24px;">
-            <a href="{base}" style="text-decoration:none;display:inline-block;">
-              <img src="{base}/logo-bomba-light-256.png" width="88" height="88"
-                   alt="Entre Interiores"
-                   style="display:block;border:0;outline:none;width:88px;height:88px;" />
-            </a>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:0 2px 22px;">
-            <div class="gm-s"><div class="gm-d">
-            {_etiqueta("entre interiores · de manera urgente", _C_ACENTO)}
-            <h1 style="margin:0 0 8px;font-family:Georgia,serif;font-size:30px;line-height:36px;font-weight:normal;color:{_C_PAPEL};">
-              {titular}
-            </h1>
-            <p style="margin:0;font-family:Georgia,serif;font-style:italic;font-size:17px;line-height:26px;color:{_C_SECUNDARIO};">
-              Lo último que se ha publicado sobre Robe y Extremoduro en
-              Entre Interiores. Tómatelo con calma.
-            </p>
-            </div></div>
-          </td>
-        </tr>
-        <tr>
-          <td>
-            {posts_html}
-            {estudios_html}
-            {medios_html}
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:28px 2px 0;">
-            <div class="gm-s"><div class="gm-d">
-            <p style="margin:0;padding:18px 0 0;border-top:1px solid {_C_LINEA};font-family:Georgia,serif;font-size:13px;line-height:21px;color:{_C_PIE};">
-              Recibes este correo porque te suscribiste en
-              <a href="{site_url}" style="color:{_C_SECUNDARIO};">entreinteriores.com</a>.
-              Si ya no quieres recibirlos,
-              <a href="{unsubscribe_url}" style="color:{_C_ACENTO};">date de baja aquí</a>,
-              sin preguntas.
-            </p>
-            </div></div>
-          </td>
-        </tr>
-      </table>
-    </td>
-  </tr>
-</table>
-</body>
-</html>"""
+    pie = (
+        f"Recibes este correo porque te suscribiste en "
+        f'<a href="{site_url}" style="color:{_C_SECUNDARIO};">entreinteriores.com</a>. '
+        f"Si ya no quieres recibirlos, "
+        f'<a href="{unsubscribe_url}" style="color:{_C_ACENTO};">date de baja aquí</a>, '
+        f"sin preguntas."
+    )
+    # Las fotos de las tarjetas van fuera de las capas: cada bloque envuelve él
+    # su texto (ver `correo_marco`).
+    html = marco(
+        posts_html + estudios_html + medios_html,
+        titular=titular,
+        etiqueta_superior="entre interiores · de manera urgente",
+        entradilla=(
+            "Lo último que se ha publicado sobre Robe y Extremoduro en "
+            "Entre Interiores. Tómatelo con calma."
+        ),
+        preheader=preheader,
+        pie=pie,
+        site_url=site_url,
+        capas=False,
+    )
     text = (
         f"{titular} · Entre Interiores · De manera urgente.\n\n"
         + "\n".join(posts_text_parts)
@@ -572,40 +469,23 @@ def render_newsletter_invite_email(confirm_url: str) -> tuple[str, str]:
     A diferencia del confirm normal, este reconoce al destinatario como
     persona que ya está dentro del sitio y pide confirmar la suscripción al
     diario."""
-    html = f"""\
-<!doctype html>
-<html lang="es">
-<body style="margin:0;padding:32px;background:#0d0b0a;color:#ede4d3;font-family:Georgia,serif;">
-  {_email_logo_header()}
-  <div style="max-width:560px;margin:0 auto;padding:32px;border:1px solid rgba(237,228,211,0.08);background:rgba(237,228,211,0.02);">
-    <p style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:#e85050;margin:0 0 12px;">
-      entre interiores · de manera urgente
-    </p>
-    <h1 style="font-family:Georgia,serif;font-size:26px;color:#ede4d3;margin:0 0 16px;line-height:1.2;">
-      Hemos abierto un diario en Entre Interiores
-    </h1>
-    <p style="font-style:italic;line-height:1.7;color:rgba(237,228,211,0.75);font-size:16px;margin:0 0 14px;">
-      Como ya tienes cuenta aquí, te aviso de primera mano: hemos abierto
-      <strong>De manera urgente</strong>, una sección de noticias y memoria
-      sobre Robe y Extremoduro, escrita desde el cariño y a su
-      ritmo.
-    </p>
-    <p style="font-style:italic;line-height:1.7;color:rgba(237,228,211,0.75);font-size:16px;margin:0 0 14px;">
-      Si te apetece que te llegue un aviso cuando se publique algo,
-      confirma con un clic. Sin spam, baja en cualquier momento.
-    </p>
-    <p style="margin:32px 0;text-align:center;">
-      <a href="{confirm_url}" style="display:inline-block;padding:14px 28px;border:1px solid #e85050;color:#e85050;text-decoration:none;font-family:'Courier New',monospace;font-size:11px;letter-spacing:3px;text-transform:uppercase;">
-        sí, apúntame al diario
-      </a>
-    </p>
-    <p style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:1px;color:rgba(237,228,211,0.4);margin:24px 0 0;line-height:1.7;">
-      Si no te apetece, no hagas nada y no recibirás más correos sobre
-      esto. Tu cuenta sigue intacta. Te escribimos hoy y se acabó.
-    </p>
-  </div>
-</body>
-</html>"""
+    html = marco(
+        _parrafos(
+            "Como ya tienes cuenta aquí, te aviso de primera mano: hemos abierto "
+            "<strong>De manera urgente</strong>, una sección de noticias y memoria "
+            "sobre Robe y Extremoduro, escrita desde el cariño y a su ritmo.",
+            "Si te apetece que te llegue un aviso cuando se publique algo, confirma "
+            "con un clic. Sin spam, y te das de baja cuando quieras.",
+        )
+        + boton(confirm_url, "Sí, apúntame al diario →")
+        + _aviso(
+            "Si no te apetece, no hagas nada y no recibirás más correos sobre esto. "
+            "Tu cuenta sigue intacta. Te escribimos hoy y se acabó."
+        ),
+        titular="Hemos abierto un diario en Entre Interiores",
+        etiqueta_superior="entre interiores · de manera urgente",
+        preheader="De manera urgente: noticias y memoria sobre Robe y Extremoduro.",
+    )
     text = (
         "Hemos abierto un diario en Entre Interiores: De manera urgente.\n\n"
         "Como ya tienes cuenta, te lo aviso por si te apetece recibir un\n"
@@ -642,59 +522,41 @@ def render_admin_review_email(
     items_text: list[str] = []
     for p in posts:
         excerpt_html = (
-            f'<p style="font-family:Georgia,serif;font-style:italic;font-size:13px;'
-            f'color:rgba(237,228,211,0.7);margin:8px 0 12px;line-height:1.5;">'
-            f'{p["excerpt"]}</p>'
+            f'<p style="margin:0 0 12px;font-family:Georgia,serif;font-size:16px;'
+            f'line-height:25px;color:{_C_RESUMEN};">{p["excerpt"]}</p>'
             if p.get("excerpt") else ""
         )
         source_html = ""
         if p.get("source_name") and p.get("source_url"):
             source_html = (
-                f'<p style="font-family:\'Courier New\',monospace;font-size:10px;'
-                f'color:rgba(237,228,211,0.5);margin:0 0 12px;">Fuente: '
-                f'<a href="{p["source_url"]}" style="color:#e85050;text-decoration:none;">'
-                f'{p["source_name"]} ↗</a></p>'
+                f'<p style="margin:0 0 4px;font-family:Georgia,serif;font-size:14px;'
+                f'color:{_C_SECUNDARIO};">Fuente: '
+                f'<a href="{p["source_url"]}" style="color:{_C_ACENTO};">'
+                f'{p["source_name"]}&nbsp;↗</a></p>'
             )
         bloqueo = (p.get("blocked_reason") or "").strip()
         bloqueo_html = ""
-        aprobar_html = (
-            f'<a href="{p["approve_url"]}" style="display:inline-block;padding:10px 18px;'
-            f'margin-right:8px;background:#a83a3a;color:#fff;text-decoration:none;'
-            f"font-family:'Courier New',monospace;font-size:10px;letter-spacing:2px;"
-            f'text-transform:uppercase;">aprobar</a>'
-        )
+        principal = boton(p["approve_url"], "Aprobar")
         if bloqueo:
             bloqueo_html = (
-                f'<p style="font-family:\'Courier New\',monospace;font-size:11px;'
-                f'color:#e85050;margin:0 0 12px;line-height:1.5;">'
-                f'RETENIDA · {bloqueo}</p>'
+                f'<p style="margin:0 0 12px;padding:10px 12px;border-left:3px solid {_C_ACENTO};'
+                f'font-family:Georgia,serif;font-size:15px;line-height:23px;color:{_C_PAPEL};">'
+                f'<strong style="color:{_C_ACENTO};">Retenida.</strong> {bloqueo}</p>'
             )
             # Sin botón «aprobar»: no puede funcionar hasta corregir el texto.
-            aprobar_html = (
-                f'<a href="{p["admin_url"]}" style="display:inline-block;padding:10px 18px;'
-                f'margin-right:8px;background:#a83a3a;color:#fff;text-decoration:none;'
-                f"font-family:'Courier New',monospace;font-size:10px;letter-spacing:2px;"
-                f'text-transform:uppercase;">corregir →</a>'
-            )
+            principal = boton(p["admin_url"], "Corregir →")
         items_html += f"""\
-<div style="margin:0 0 24px;padding:18px 18px 16px;background:rgba(237,228,211,0.03);border-left:3px solid #a83a3a;">
-  <p style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:rgba(237,228,211,0.5);margin:0 0 6px;">
-    {p["kind_label"]}
-  </p>
-  <p style="font-family:Georgia,serif;font-size:18px;color:#ede4d3;margin:0 0 6px;line-height:1.3;font-weight:bold;">
+<div style="margin:0 0 22px;padding:20px 22px 22px;border:1px solid {_C_LINEA};border-left:3px solid {_C_GRANATE};">
+  {_etiqueta(p["kind_label"], _C_ACENTO)}
+  <h2 style="margin:0 0 10px;font-family:Georgia,serif;font-size:22px;line-height:28px;font-weight:normal;color:{_C_PAPEL};">
     {p["title"]}
-  </p>
+  </h2>
   {excerpt_html}
   {bloqueo_html}
   {source_html}
-  <p style="margin:14px 0 0;">
-    {aprobar_html}
-    <a href="{p["reject_url"]}" style="display:inline-block;padding:10px 18px;margin-right:8px;border:1px solid rgba(237,228,211,0.3);color:rgba(237,228,211,0.7);text-decoration:none;font-family:'Courier New',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;">
-      rechazar
-    </a>
-    <a href="{p["admin_url"]}" style="display:inline-block;padding:10px 18px;color:rgba(237,228,211,0.5);text-decoration:none;font-family:'Courier New',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;">
-      ver completo →
-    </a>
+  {principal}{boton(p["reject_url"], "Rechazar", secundario=True)}
+  <p style="margin:12px 0 0;font-family:Georgia,serif;font-size:15px;">
+    <a href="{p["admin_url"]}" style="color:{_C_SECUNDARIO};">Ver completo en el panel →</a>
   </p>
 </div>"""
         items_text.append(
@@ -706,9 +568,8 @@ def render_admin_review_email(
         )
 
     nota_html = (
-        f'<p style="font-family:\'Courier New\',monospace;font-size:11px;'
-        f'color:rgba(237,228,211,0.55);margin:24px 0 0;text-align:center;">'
-        f'{nota_final}</p>'
+        f'<p style="margin:8px 0 0;font-family:Georgia,serif;font-size:15px;'
+        f'line-height:23px;color:{_C_SECUNDARIO};">{nota_final}</p>'
         if nota_final else ""
     )
 
@@ -718,32 +579,17 @@ def render_admin_review_email(
         if n == 1
         else f"{n} entradas para revisar"
     )
-    html = f"""\
-<!doctype html>
-<html lang="es">
-<body style="margin:0;padding:32px;background:#0d0b0a;color:#ede4d3;font-family:Georgia,serif;">
-  {_email_logo_header()}
-  <div style="max-width:620px;margin:0 auto;padding:32px;border:1px solid rgba(237,228,211,0.08);background:rgba(237,228,211,0.02);">
-    <p style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:#a83a3a;margin:0 0 12px;">
-      entre interiores · admin
-    </p>
-    <h1 style="font-family:Georgia,serif;font-size:26px;color:#ede4d3;margin:0 0 8px;line-height:1.2;">
-      {headline}
-    </h1>
-    <p style="font-family:Georgia,serif;font-style:italic;color:rgba(237,228,211,0.6);font-size:14px;margin:0 0 28px;line-height:1.6;">
-      Aprueba con un clic desde aquí, o entra al panel para ver y editar
-      antes de publicar. Nada se manda a los suscriptores hasta que apruebes.
-    </p>
-    {items_html}
-    {nota_html}
-    <div style="margin:32px 0 0;padding:18px 0 0;border-top:1px solid rgba(237,228,211,0.08);text-align:center;">
-      <a href="{admin_panel_url}" style="font-family:'Courier New',monospace;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#a83a3a;text-decoration:none;">
-        ver todos los pendientes →
-      </a>
-    </div>
-  </div>
-</body>
-</html>"""
+    html = marco(
+        items_html + nota_html + boton(admin_panel_url, "Ver todos los pendientes →", secundario=True),
+        titular=headline,
+        etiqueta_superior="entre interiores · admin",
+        entradilla=(
+            "Aprueba con un clic desde aquí, o entra al panel para ver y editar antes "
+            "de publicar. Nada se manda a los suscriptores hasta que apruebes."
+        ),
+        preheader=", ".join(p["title"] for p in posts[:3]),
+        ancho=620,
+    )
 
     text = (
         f"{headline} en Entre Interiores:\n\n"

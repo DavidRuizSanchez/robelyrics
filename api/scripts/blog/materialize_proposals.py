@@ -89,9 +89,12 @@ def _notify_admin(subject: str, text: str) -> None:
         logger.info("ADMIN: %s — %s", subject, text)
         return
     try:
+        from app.services.correo_marco import marco_texto
         from app.services.email import send_email
         send_email(to=admin_email, subject=subject,
-                   html=f"<pre style='font-family:monospace'>{text}</pre>", text=text)
+                   html=marco_texto(text, titular=subject,
+                                    etiqueta_superior="entre interiores · blog"),
+                   text=text)
     except Exception as exc:  # noqa: BLE001
         logger.warning("aviso admin falló (%s); %s", exc, text)
 

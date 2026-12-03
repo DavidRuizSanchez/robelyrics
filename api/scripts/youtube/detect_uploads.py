@@ -296,34 +296,26 @@ def _send_email(
             f'<ul style="list-style:none;padding:0;margin:0;">{lis}</ul>'
         )
 
+    from app.services.correo_marco import boton, marco
+
     n = len(new_rows)
-    html = f"""\
-<!doctype html>
-<html lang="es">
-<body style="margin:0;padding:32px;background:#0d0b0a;color:#ede4d3;font-family:Georgia,serif;">
-  <div style="max-width:640px;margin:0 auto;padding:32px;border:1px solid rgba(237,228,211,0.08);background:rgba(237,228,211,0.02);">
-    <p style="font-family:'Courier New',monospace;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:#a83a3a;margin:0 0 12px;">
-      entre interiores · ingesta de YouTube
-    </p>
-    <h1 style="font-family:Georgia,serif;font-size:25px;color:#ede4d3;margin:0 0 8px;line-height:1.2;">
-      {n} vídeo{'s' if n != 1 else ''} nuevo{'s' if n != 1 else ''} para el corpus
-    </h1>
-    <p style="font-family:Georgia,serif;font-style:italic;color:rgba(237,228,211,0.6);font-size:14px;margin:0 0 8px;line-height:1.6;">
-      Cada vídeo se aprueba con su enlace, uno a uno. Tu Mac los descargará,
-      transcribirá y subirá sola (IP residencial). Nada se descarga desde el servidor.
-    </p>
-    {"".join(_section(f"@{ch} (corpus)", rows) for ch, rows in sorted(corpus_by_channel.items()))}
-    {_section("Entrevistas de Robe (voz)", voice)}
-    {"".join(_section(_NOMBRE_NIVEL[n], rows) for n, rows in pendientes_nivel.items())}
-    {_section("Ya entraron solos (para que lo sepas)", entraron_solos)}
-    <div style="margin:32px 0 0;padding:18px 0 0;border-top:1px solid rgba(237,228,211,0.08);text-align:center;">
-      <a href="{panel_url}" style="display:inline-block;padding:14px 28px;border:1px solid #a83a3a;color:#a83a3a;text-decoration:none;font-family:'Courier New',monospace;font-size:11px;letter-spacing:3px;text-transform:uppercase;">
-        abrir la cola en el panel
-      </a>
-    </div>
-  </div>
-</body>
-</html>"""
+    secciones_html = (
+        "".join(_section(f"@{ch} (corpus)", rows) for ch, rows in sorted(corpus_by_channel.items()))
+        + _section("Entrevistas de Robe (voz)", voice)
+        + "".join(_section(_NOMBRE_NIVEL[k], rows) for k, rows in pendientes_nivel.items())
+        + _section("Ya entraron solos (para que lo sepas)", entraron_solos)
+    )
+    html = marco(
+        secciones_html + boton(panel_url, "Abrir la cola en el panel →", secundario=True),
+        titular=f"{n} vídeo{'s' if n != 1 else ''} nuevo{'s' if n != 1 else ''} para el corpus",
+        etiqueta_superior="entre interiores · ingesta de youtube",
+        entradilla=(
+            "Cada vídeo se aprueba con su enlace, uno a uno. Tu Mac los descargará, "
+            "transcribirá y subirá sola (IP residencial). Nada se descarga desde el servidor."
+        ),
+        preheader=", ".join((r.title or r.video_id) for r in new_rows[:3]),
+        ancho=640,
+    )
     text_lines = [f"{n} vídeos nuevos para ingerir.", ""]
     secciones = [(f"@{ch}", rows) for ch, rows in sorted(corpus_by_channel.items())]
     secciones.append(("ENTREVISTAS DE ROBE", voice))

@@ -210,21 +210,20 @@ def _render(pares, site: str, problemas: dict | None = None) -> tuple[str, str]:
     problemas = problemas or {}
     fichas = "".join(_ficha_html(c, i, site, problemas.get(i.id)) for c, i in pares)
     n = len(pares)
-    html = (
-        f'<div style="background:{COL_FONDO};padding:32px 24px;max-width:640px;'
-        f'margin:0 auto;">'
-        f'<p style="font-family:\'Courier New\',monospace;font-size:10px;'
-        f'letter-spacing:3px;text-transform:uppercase;color:rgba(237,228,211,0.5);'
-        f'margin:0 0 4px;">Entre Interiores · Clips</p>'
-        f'<h1 style="font-family:Georgia,serif;font-size:24px;color:{COL_PAPEL};'
-        f'margin:0 0 8px;">{n} clip{"s" if n != 1 else ""} montado'
-        f'{"s" if n != 1 else ""}, esperando tu visto bueno</h1>'
-        f'<p style="font-family:Georgia,serif;font-size:14px;'
-        f'color:rgba(237,228,211,0.75);line-height:1.6;margin:0 0 22px;">'
-        f'Los ha elegido el sistema (vídeo y tramo) y ya están montados en 9:16 '
-        f'con la atribución quemada. Míralos antes de decidir. Al aprobar, entran '
-        f'en la cola y salen cuando les toque, con el resto de publicaciones.</p>'
-        f'{fichas}</div>'
+    from app.services.correo_marco import marco
+
+    html = marco(
+        fichas,
+        titular=(f'{n} clip{"s" if n != 1 else ""} montado{"s" if n != 1 else ""}, '
+                 "esperando tu visto bueno"),
+        etiqueta_superior="entre interiores · clips",
+        entradilla=(
+            "Los ha elegido el sistema (vídeo y tramo) y ya están montados en 9:16 "
+            "con la atribución quemada. Míralos antes de decidir. Al aprobar, entran "
+            "en la cola y salen cuando les toque, con el resto de publicaciones."
+        ),
+        preheader=", ".join(i.title for _c, i in pares[:3]),
+        ancho=640,
     )
     lineas = [f"{n} clips montados esperando tu visto bueno:", ""]
     for c, i in pares:

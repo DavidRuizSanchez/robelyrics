@@ -26,7 +26,6 @@ la estacionalidad) y deshacer a ciegas podría tirar una mejora buena.
 """
 from __future__ import annotations
 
-import html as _html
 import logging
 from datetime import UTC, date, datetime, timedelta
 
@@ -249,7 +248,10 @@ def _avisar(informes: list[dict]) -> None:
         return
     asunto, texto = texto_informe(informes, get_settings().site_url.rstrip("/"))
     try:
-        send_email(to=to, subject=asunto, html=f"<pre>{_html.escape(texto)}</pre>",
+        from app.services.correo_marco import marco_texto
+
+        send_email(to=to, subject=asunto,
+                   html=marco_texto(texto, titular=asunto, etiqueta_superior="entre interiores · seo"),
                    text=texto)
     except EmailError as exc:
         logger.error("[merge-watch] no se pudo avisar: %s", exc)
