@@ -59,12 +59,12 @@ def test_fuera_vida_privada_tienda_letras_y_descargas():
 
 def test_un_tema_que_ya_trata_una_pagina_no_es_un_post():
     t = _tema()
-    it.cobertura(t, vecinos=[{"path": "/blog/videoclips", "score": 0.71}])
-    assert t.cubierto_por == "/blog/videoclips" and "ya lo trata" in t.descarte
+    it.cobertura(t, vecinos=[{"path": "/lugares/plasencia", "score": 0.77}])
+    assert t.cubierto_por == "/lugares/plasencia" and "ya lo trata" in t.descarte
 
     t = _tema()
-    it.cobertura(t, vecinos=[{"path": "/extremoduro", "score": 0.52}])
-    assert t.cubierto_por is None and not t.descarte and t.similitud == 0.52
+    it.cobertura(t, vecinos=[{"path": "/robe/mayeutica", "score": 0.68}])
+    assert t.cubierto_por is None and not t.descarte and t.similitud == 0.68
 
 
 def test_los_hechos_salen_del_mapa_y_de_los_testimonios(tmp_path: Path):

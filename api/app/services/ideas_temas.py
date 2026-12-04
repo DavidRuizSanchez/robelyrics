@@ -42,7 +42,11 @@ TEMAS_POR_SEMANA = 2
 CANDIDATOS_A_MEDIR = 6          # cada medición: ~2 min de LLM y búsquedas web
 DIAS_PARA_REMEDIR = 60
 DIAS_CACHE = 28
-SIM_CUBIERTO = 0.60             # el mismo umbral que «ampliar» (`content_placement`)
+# Calibrado el 04-12-2026 sobre 14 temas reales: todo el sitio habla de Extremoduro y
+# con 0,60 (el umbral de «ampliar») «Las portadas» salía cubierto por la ficha de
+# «Mayéutica» (0,68) y «La separación» por el post de la gira de 2014 (0,65). Los que sí
+# están cubiertos de verdad dan 0,72-0,77 (/lugares/plasencia, /personas).
+SIM_CUBIERTO = 0.72
 SEMILLAS = ("extremoduro", "robe iniesta")
 CABECERAS_SERP = ("extremoduro", "robe iniesta", "historia de extremoduro",
                   "robe iniesta vida", "curiosidades de extremoduro",
@@ -221,8 +225,9 @@ def agrupar(keywords: list[dict], preguntas: list[str], capitulos: list[str]) ->
             terminos=terminos[:3], consultas=[c for c in t.get("consultas") or [] if c][:6],
             web=[w for w in t.get("web") or [] if w][:3], cluster=t.get("cluster") or "",
             origen=t.get("origen") or "",
+            # Una cabecera («extremoduro», 90.500) no dice nada del tema: no cuenta.
             keywords=[{"keyword": k, "volume": vol.get(k)} for k in t.get("keywords") or []
-                      if k in vol]))
+                      if k in vol and len(k.split()) >= 3]))
     return out
 
 
