@@ -9,6 +9,7 @@ export type Destacado =
   | { tipo: "post"; slug: string };
 
 export const DESTACADOS: Destacado[] = [
+  { tipo: "estudio", slug: "mapa-de-robe" },
   { tipo: "estudio", slug: "repertorio-en-directo-extremoduro-robe" },
   { tipo: "post", slug: "flores-amarillas-2027-tributo-a-robe-en-plasencia" },
 ];
@@ -26,6 +27,13 @@ export type Externo = {
 };
 
 export const EXTERNOS: Externo[] = [
+  {
+    url: "https://metalcry.com/tras-las-huellas-de-robe-iniesta-un-mapa-interactivo-recorre-su-vida-y-su-legado-musical/",
+    medio: "Metalcry",
+    formato: "Artículo",
+    titulo: "El mapa de Robe, en Metalcry",
+    nota: "Los 76 momentos y los 243 lugares del homenaje, de Plasencia al otro lado del charco",
+  },
   {
     url: "https://www.laganzua.net/entrevistas/entrevista-david-ruiz-entre-interiores-338",
     medio: "La Ganzúa",
