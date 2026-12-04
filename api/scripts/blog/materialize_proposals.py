@@ -311,11 +311,15 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
     #   (one-shot flaco → "paja"). Se REGENERA antes de los gates. Las noticias
     #   conservan el cuerpo del scraper (no hay entidad que profundizar): solo
     #   se les backfillea el score. El override del admin lo salta.
+    #   Una noticia que ya tiene veredicto no se vuelve a juzgar aquí: el juicio de
+    #   `noticia_prep` la REESCRIBE si la cree del redactor viejo, y así el 03 y el
+    #   04-12-2026 salieron textos distintos de los que David había aprobado.
     if not p.force_publish and p.quality_tier is None:
         logger.info("  ⚠ sin quality_tier (motor viejo) → regeneración con pipeline nuevo")
         if p.kind != "news":
             p.body_md = None  # fuerza cuerpo por el motor profundo
-        if not generate_proposal_draft(db, p):
+        ya_juzgada = p.kind == "news" and p.review_verdict is not None
+        if not generate_proposal_draft(db, p, juzgar=not ya_juzgada):
             _notify_admin(
                 f"⏸ No publicada (regen falló): {p.title}",
                 f"La propuesta #{p.id} no tenía quality_tier (motor viejo) y la "
