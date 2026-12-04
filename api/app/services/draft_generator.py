@@ -91,6 +91,32 @@ def _cancion_por_historias(db, song, dossier, framing: str) -> dict | None:
             "meta_description": meta.get("meta_description") or "", "entities": []}
 
 
+def _tema_por_historias(db, p: ContentProposal) -> dict | None:
+    """Un post de TEMA (`ideas_temas`): el mismo inventario que midió la puerta, y sin
+    historias bastantes no hay post (no se cae a ningún generador clásico)."""
+    from openai import OpenAI
+
+    from app.services import historias_disco, ideas_temas
+    from app.services.news_research import _news_meta
+
+    tema = ideas_temas.Tema.de_ficha(p.title, p.angle or "", p.tema or {})
+    hechos = ideas_temas.hechos_de_tema(tema)
+    client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+    historias = historias_disco.inventario_tema_congelado(db, tema, hechos_duros=hechos)
+    TRAZA.clear()
+    TRAZA.extend({"historia": h.to_dict()} for h in historias)
+    correcciones = _CORRECCIONES.get()
+    cuerpo = historias_disco.escribir_pieza(
+        db, client, historias_disco.pieza_de_tema(tema, hechos), historias,
+        hechos_duros=hechos, encargo=(correcciones or "")[:800])
+    if not cuerpo:
+        return None
+    meta = _news_meta(tema.titulo, cuerpo)
+    return {"title": tema.titulo, "excerpt": meta.get("excerpt") or "", "body_md": cuerpo,
+            "meta_title": meta.get("meta_title") or "",
+            "meta_description": meta.get("meta_description") or "", "entities": []}
+
+
 def _por_historias(db, album, dossier, framing: str) -> dict | None:
     from openai import OpenAI
 
@@ -634,6 +660,8 @@ def tipo_pieza_de(p: ContentProposal) -> str:
     from app.services.catalog_ideas import entidad_de
     if entidad_de(p.source_type) == ("album", "historia"):
         return "album-historia"
+    if getattr(p, "source_type", None) == "tema":
+        return "tema"
     if p.kind == "spotlight" and getattr(p, "source_type", None) == "song":
         return "song-analysis"
     return p.kind
@@ -656,6 +684,9 @@ def generate_body(db, p: ContentProposal) -> dict | None:
             _serp = build_brief(p.target_keyword or p.title or "")
         except Exception as exc:  # noqa: BLE001 — el brief es opcional
             logger.warning("draft: brief SERP falló: %s", exc)
+
+    if p.source_type == "tema" and getattr(p, "tema", None):
+        return _tema_por_historias(db, p)
 
     from app.services.catalog_ideas import entidad_de
     cat = entidad_de(p.source_type)
@@ -1107,6 +1138,10 @@ def hechos_de_propuesta(db, p: ContentProposal) -> str:
     from app.services.catalog_ideas import entidad_de
     from app.services.deep_research import _hard_facts, entity_names
 
+    if p.source_type == "tema" and getattr(p, "tema", None):
+        from app.services import ideas_temas
+        return ideas_temas.hechos_de_tema(ideas_temas.Tema.de_ficha(p.title, p.angle or "",
+                                                                    p.tema))
     tipo, entidad = None, None
     cat = entidad_de(p.source_type)
     if cat and p.source_id:
@@ -1146,6 +1181,8 @@ def material_propio_de_propuesta(db, p: ContentProposal) -> str:
         so = db.get(Song, p.source_id)
         if so:
             return _fichas_propias(db, "song", so) + "\n\n" + (so.lyrics_clean or "")
+    if p.source_type == "tema" and getattr(p, "tema", None):
+        return hechos_de_propuesta(db, p)
     return ""
 
 

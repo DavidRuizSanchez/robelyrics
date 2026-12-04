@@ -88,6 +88,19 @@ LISTAS["song-analysis"] = (
 )
 
 
+# Un post de TEMA (`ideas_temas`, 04-12-2026): ni disco ni canción, un asunto transversal
+# («Robe de joven», «los videoclips de Extremoduro»). Sin listón propio el juez lo medía
+# con la vara genérica, como pasó con los spotlights.
+LISTAS["tema"] = (
+    Punto("hechos", "los hechos concretos del tema, con fechas, lugares y nombres"),
+    Punto("voz", "lo que contaron Robe o su entorno, si consta", (),
+          ("Robe cuenta {t}", "entrevista a Robe sobre {t}")),
+    Punto("obra", "su relación con discos o canciones concretas, nombradas por su TÍTULO"),
+    Punto("contexto", "dónde encaja en la trayectoria de Robe y Extremoduro, en una o dos "
+          "frases"),
+)
+
+
 @dataclass
 class Listón:
     tipo: str

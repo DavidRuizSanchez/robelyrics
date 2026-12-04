@@ -1,0 +1,80 @@
+# Hechos del mapa del homenaje
+
+Generado por scripts/blog/exportar_hechos_mapa.py. No editar a mano.
+
+- 16 may 1962: Nace Roberto Iniesta Ojea (Plasencia).
+- De niño: Coge la guitarra en la orquesta del colegio La Salle (Plasencia).
+- Antes de 1983: Empieza a escribir canciones (Plasencia). En su primer concierto, en 1983, ya tocaba canciones suyas.
+- Años 80: Trabaja de chapista (Plasencia).
+- Años 80: Lleva el bar Simetría (Plasencia).
+- 1987: Funda Extremoduro (Plasencia).
+- Verano 1987: Primer trío: Robe, con William a la batería y Kaíto al bajo (Plasencia).
+- 1988: Primeros conciertos, en Torre Lucía (Torre Lucía · Plasencia).
+- 1988: Entran Salo y von Fanta, que venían de Los Dogos (Plasencia). Carlos «el Sucio» llegaría más tarde, hacia 1990.
+- 1988: Venden unos 250 boletos de 1.000 pesetas para pagar la maqueta (Plasencia).
+- 1989: Graban la maqueta «Rock transgresivo» en los estudios Duplimatic (Madrid).
+- 1989: Primera vez en la tele: «Plàstic», de TVE2, en playback (Tve2).
+- 1990: «Tú en tu casa, nosotros en la hoguera», con Avispa, grabado en los estudios M-20 (Madrid). Se grabó y se depositó a finales de 1989, y salió en 1990.
+- 1990: Tomás Rodríguez y Raúl Guerrero, sus mánagers (Madrid).
+- 1991: «Somos unos animales», en AudioMadrid, con Rosendo de invitado (Boadilla Del Monte).
+- 1992: «Deltoya», ya con DRO, en los estudios Box; Ariel Rot toca en «Volando solo» (Madrid).
+- 1993: Se va a vivir a Rubí, junto a Barcelona (Rubí).
+- Ago 1993: Graban «Pedrá» en Lorentzo Records (Berriz · Bizkaia).
+- 1993: La «era del caos»: se van von Fanta, el Sucio y Salo; entran Uge, Mon y el Moja.
+- 1993: «¿Dónde están mis amigos?», producido por Ventura Rico (Madrid).
+- 26 ago 1994: «Rock transgresivo»: el primer disco, remezclado por Uoho (Reedición).
+- 1994–1995: Entran Milindris a la guitarra y Capi a la batería.
+- Ene 1995: Robe se va a vivir a La Zubia, junto a Granada (La Zubia · Granada).
+- 13 feb 1995: Sale «Pedrá» (Grabada En Berriz).
+- 5 may 1995: Arranca la gira de «Pedrá», con Platero y Tú, en el Pabellón del Real Madrid (Madrid).
+- Nov 1995: Entran a grabar «Agila» en los estudios Box (Madrid).
+- 23 feb 1996: Sale «Agila»: produce Uoho y Albert Pla canta en «¡Qué sonrisa tan rara!» (Dro).
+- 1996: Muere Raúl Guerrero, su mánager.
+- 8 y 9 nov 1996: Dos noches con Platero y Tú en el Palacio de los Deportes: el directo «Iros todos a tomar por culo» (Madrid). Se esperaban 22.000 personas para las dos noches.
+- 21 abr 1997: Sale «Iros todos a tomar por culo». Se presentó a la prensa cuatro días antes, el 17 de abril.
+- 2 may 1997: La gira del directo arranca en Festimad (Móstoles).
+- 28 sep 1998: Sale «Canciones prohibidas», grabado en Lorentzo Records (Berriz · Bizkaia). Cantera ya se había presentado como batería en abril de 1997, y Uoho era miembro oficial desde 1996.
+- 20 mar 1999: Arranca en Pamplona la gira «Moñigos, morid», con Fito & Fitipaldis de teloneros (Pamplona).
+- 9 may 2001: Extrechinato y Tú presentan «Poesía básica» en la FNAC de Callao (Madrid).
+- 2001: Entra Miguel Colino al bajo.
+- Mar 2002: «Yo, minoría absoluta», grabado en La Casa de Iñaki (Muxika).
+- 22 y 23 nov 2002: Dos noches en La Cubierta de Leganés (Leganés).
+- 2004: «Grandes éxitos y fracasos», episodios primero y segundo. El primero sale en mayo y el segundo, el 15 de noviembre.
+- Mar 2007: Robe y Uoho presentan su sello, Muxik (Muxika).
+- 31 may 2008: Concierto en el campo de fútbol de Plasencia (Plasencia).
+- 9 sep 2008: «La ley innata», ya con Warner, grabado en La Casa de Iñaki (Muxika). Ara Malikian toca el violín en el disco.
+- 30 sep 2009: Presenta su novela, «El viaje íntimo de la locura». La editó El hombre del saco, una editorial independiente.
+- 24 may 2011: «Material defectuoso», número 1 (Muxika).
+- 27 abr 2012: Concierto acústico en Oviedo antes de la gira «Robando perchas del hotel» (Oviedo).
+- Dic 2012: Primera gira por América: Santiago de Chile, Buenos Aires, Rosario y Montevideo (América).
+- 8 nov 2013: Sale «Para todos los públicos». Estaba anunciado para el 19 y se adelantó por una filtración.
+- 2013: Sale «Extremoduro. De profundis», su biografía autorizada.
+- Verano 2013: Graba con su nueva banda su primer disco en solitario (Plasencia).
+- 2 oct 2013: Nace El Dromedario Records, el sello de Alén Ayerdi (Barañáin · Navarra). Desde 2024 tiene su sede en Berriozar.
+- 12 mar 2014: Anuncia la gira «Para todos los públicos».
+- 7 sep 2014: Medalla de Extremadura (Teatro Romano · Mérida).
+- 9 jun 2015: «Lo que aletea en nuestras cabezas», número 1.
+- 18 nov 2016: «Destrozares, canciones para el final de los tiempos».
+- 2017: Gira «Bienvenidos al temporal».
+- 30 nov 2018: «Bienvenidos al temporal», el directo grabado, entre otros sitios, en el Teatro Romano de Mérida (Mérida).
+- 9 oct 2019: Robe y Uoho entregan a Marea el disco de oro de «El azogue» (Madrid).
+- 17 dic 2019: Extremoduro anuncia su separación.
+- 19 dic 2019: Extremoduro anuncia una gira de despedida para 2020.
+- 30 abr 2021: «Mayéutica», número 1.
+- 25 ago 2021: Se cancela para siempre la gira de despedida de Extremoduro.
+- 2021 y 2022: Giras «Ahora es el momento» (2021) y «Ahora es cuando» (2022).
+- 27 may 2022: Single «Ininteligible».
+- 15 dic 2023: «Se nos lleva el aire», número 1.
+- 2024: Gira «Ni santos ni inocentes».
+- 15 nov 2024: Cancela los dos conciertos de cierre de la gira, en el WiZink Center (Madrid).
+- 23 dic 2024: Le conceden la Medalla de Oro al Mérito en las Bellas Artes.
+- 28 feb 2025: «Caída libre», con Leiva.
+- 8 ago 2025: Plasencia abre la avenida Roberto Iniesta (Plasencia).
+- 10 dic 2025: Muere Jesucristo García (Barakaldo).
+- 10 dic 2025: La Junta de Extremadura anuncia el Palacio de Congresos Roberto Iniesta.
+- 30 ene 2026: Rebrote, el grupo de Uoho con Cantera y Colino, saca disco con «Cuando no estás tú», dedicada a Robe.
+- 8 abr 2026: Plasencia lo nombra Hijo Predilecto (Plasencia). El expediente se abrió en 2025 y el pleno lo aprobó de forma definitiva en abril de 2026.
+- 16 may 2026: Primer festival «Primeras Flores Amarillas», el día de su cumpleaños (Plasencia).
+- May–ago 2026: El macromural de Jesús Mateos Brea en la plaza Puerto de Béjar (Plasencia).
+- 26 may 2026: «Caída libre» gana el premio a la mejor canción de pop rock de la Academia de la Música.
+- 27 may 2026: La reina entrega la Medalla de Oro a Alén Ayerdi, en Toledo (Toledo).

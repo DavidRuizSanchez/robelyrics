@@ -1138,6 +1138,68 @@ def _seccion_letra(client, db, pieza: Pieza, bloque_letra: str, hechos_duros: st
 # - **Una noticia breve lleva contexto**, del material de casa y con su tramo literal.
 # - **Sin historia del artículo no hay post.** Con un artículo fino hay post breve: una
 #   historia del artículo más el contexto.
+# --------------------------------------------------------------------------- #
+# Un TEMA por historias (04-12-2026): ni disco ni canción («Robe de joven», «los
+# videoclips de Extremoduro»). Lo descubre `ideas_temas` y solo se propone si su
+# inventario llega a `MIN_HISTORIAS_TEMA`. Mismo editor, mismas validaciones.
+# --------------------------------------------------------------------------- #
+MIN_HISTORIAS_TEMA = 3
+
+_SYS_EDITOR_TEMA = (
+    "Eres el editor de un blog de fans de Robe y Extremoduro. Te dan PASAJES (cada uno con "
+    "su id, tipo y autor) y DATOS DUROS sobre un TEMA. Eliges las HISTORIAS que merecen "
+    "contarse en un post sobre ese tema: lo curioso, la anécdota, lo que contó Robe o su "
+    "entorno, hechos con fecha y lugar.\n"
+    "REGLAS:\n"
+    "- Cada historia tiene un ANCLA: declaracion (Robe lo dice), testimonio (alguien de su "
+    "entorno), grabacion, video, listas, directo, portada_titulo, contexto o dato.\n"
+    "- Solo pasajes que hablan de ESTE tema.\n"
+    "- «tramo»: copia LITERAL, sin cambiar una palabra, el trozo del pasaje (o de los datos "
+    "duros) que sostiene la historia; entre 25 y 300 caracteres.\n"
+    "- «quien»: robe, entorno, tercero (crítico, analista, fan, web, locutor) o hechos "
+    "(datos duros). En una entrevista transcrita, una PREGUNTA es del entrevistador: quien "
+    "= tercero.\n"
+    # Sin esta línea el editor ignoraba los datos del mapa del homenaje (verificados) y
+    # elegía lo que contaba un tercero: 0 historias de «Robe de joven» (04-12-2026).
+    "- Los DATOS DUROS también dan historias (fuente «hechos duros», quien = hechos): "
+    "están verificados. Úsalos.\n"
+    "- El «gancho» cuenta lo CURIOSO, no el dato seco.\n"
+    "- Cada dato en UNA sola historia. Entre 1 y 7 historias; si no hay material, devuelve "
+    "la lista vacía: es lo correcto.\n"
+    'Devuelve JSON {"historias": [{"gancho": "...", "ancla": "...", "fuente": "P3", '
+    '"tramo": "...", "quien": "...", "canciones": ["..."]}]}'
+)
+
+
+def inventario_tema(db, tema, *, hechos_duros: str, usar_web: bool = True,
+                    web: list[dict] | None = None) -> list[Historia]:
+    """`tema` es un `ideas_temas.Tema` (titulo, terminos, consultas)."""
+    pasajes = [p for t in tema.terminos[:2] if len(t) >= 6
+               for p in pasajes_de_robe(db, t, max_por_fuente=2, maximo=6)]
+    pasajes += _pasajes(db, list(tema.consultas))
+    return _inventario_obra(db, _SYS_EDITOR_TEMA, f"TEMA: «{tema.titulo}»",
+                            pasajes + (web or []), hechos_duros, usar_web=usar_web)
+
+
+def inventario_tema_congelado(db, tema, *, hechos_duros: str, rondas: int = RONDAS,
+                              refrescar: bool = False, usar_web: bool = True
+                              ) -> list[Historia]:
+    clave_web = tema.terminos[0] if tema.terminos else tema.titulo
+    return _congelar(f"tema-{tema.slug}", hechos_duros, rondas, refrescar,
+                     lambda web: inventario_tema(db, tema, hechos_duros=hechos_duros,
+                                                 usar_web=usar_web, web=web),
+                     list(tema.web) if usar_web else [], clave_web)
+
+
+def pieza_de_tema(tema, hechos_duros: str) -> Pieza:
+    return Pieza(
+        objeto=f"el tema «{tema.titulo}»", titulo=tema.titulo,
+        entradilla_pide="presenta el tema con el dato más concreto que tengas",
+        aviso_seccion="", cierre_pide=("dos frases que lo sitúen en la trayectoria de Robe y "
+                                       "Extremoduro"),
+        cierre_datos=hechos_duros, album_id=None, min_historias=MIN_HISTORIAS_TEMA)
+
+
 ENCABEZADO_RECONOCIMIENTOS = "Otros reconocimientos a Robe"
 PASADAS_INVENTARIO = 2
 MAX_HISTORIAS_NOTICIA = 9
