@@ -58,6 +58,65 @@ POR_HISTORIAS: ContextVar[bool] = ContextVar(
     "POR_HISTORIAS", default=os.environ.get("BLOG_DISCO_HISTORIAS") == "1")
 
 
+# Análisis de canción por historias (04-12-2026). Apagado hasta que David lo valide:
+# `BLOG_CANCION_HISTORIAS=1` o, en las pruebas en seco, `CANCION_POR_HISTORIAS.set(True)`.
+CANCION_POR_HISTORIAS: ContextVar[bool] = ContextVar(
+    "CANCION_POR_HISTORIAS", default=os.environ.get("BLOG_CANCION_HISTORIAS") == "1")
+
+
+def _cancion_por_historias(db, song, dossier, framing: str) -> dict | None:
+    from openai import OpenAI
+
+    from app.services import historias_disco
+    from app.services.news_research import _news_meta
+
+    album = db.get(Album, song.album_id) if song.album_id else None
+    client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+    historias = historias_disco.inventario_cancion_congelado(
+        db, song, album, hechos_duros=dossier.hard_facts)
+    TRAZA.clear()
+    TRAZA.extend({"historia": h.to_dict()} for h in historias)
+    encargo = ""
+    correcciones = _CORRECCIONES.get()
+    if correcciones:
+        encargo = correcciones[:800]
+    cuerpo = historias_disco.escribir_cancion(db, client, song, album, historias,
+                                              hechos_duros=dossier.hard_facts, encargo=encargo)
+    if not cuerpo:
+        return None
+    meta = _news_meta(dossier.subject, cuerpo)
+    return {"title": (meta.get("title") or dossier.subject)[:240],
+            "excerpt": meta.get("excerpt") or "", "body_md": cuerpo,
+            "meta_title": meta.get("meta_title") or "",
+            "meta_description": meta.get("meta_description") or "", "entities": []}
+
+
+def _tema_por_historias(db, p: ContentProposal) -> dict | None:
+    """Un post de TEMA (`ideas_temas`): el mismo inventario que midió la puerta, y sin
+    historias bastantes no hay post (no se cae a ningún generador clásico)."""
+    from openai import OpenAI
+
+    from app.services import historias_disco, ideas_temas
+    from app.services.news_research import _news_meta
+
+    tema = ideas_temas.Tema.de_ficha(p.title, p.angle or "", p.tema or {})
+    hechos = ideas_temas.hechos_de_tema(tema)
+    client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+    historias = historias_disco.inventario_tema_congelado(db, tema, hechos_duros=hechos)
+    TRAZA.clear()
+    TRAZA.extend({"historia": h.to_dict()} for h in historias)
+    correcciones = _CORRECCIONES.get()
+    cuerpo = historias_disco.escribir_pieza(
+        db, client, historias_disco.pieza_de_tema(tema, hechos), historias,
+        hechos_duros=hechos, encargo=(correcciones or "")[:800])
+    if not cuerpo:
+        return None
+    meta = _news_meta(tema.titulo, cuerpo)
+    return {"title": tema.titulo, "excerpt": meta.get("excerpt") or "", "body_md": cuerpo,
+            "meta_title": meta.get("meta_title") or "",
+            "meta_description": meta.get("meta_description") or "", "entities": []}
+
+
 def _por_historias(db, album, dossier, framing: str) -> dict | None:
     from openai import OpenAI
 
@@ -123,6 +182,11 @@ def _deep_body(
             # Sin historias bastantes no hay post de disco: no se cae al motor de fichas,
             # que es justo lo que David rechazó (18-11-2026).
             return None
+        if (entity_type == "song" and tipo_pieza == "song-analysis"
+                and CANCION_POR_HISTORIAS.get()):
+            # Igual que un disco: sin historias bastantes no hay análisis, y no se cae al
+            # motor de fichas, que es el que escribía «la letra no aclara…».
+            return _cancion_por_historias(db, entity, dossier, framing)
         material = dossier.material or ""
         if extra_material.strip():
             material = f"{material}\n\nINVESTIGACIÓN WEB (material real adicional):\n{extra_material}"
@@ -449,12 +513,14 @@ def _material_web(consultas: list[str]) -> list[dict]:
                 continue
             vistos.add(url)
             hits.append(h)
-    pasajes = [{"kind": "web", "title": h["title"], "fragmento": f"{h['title']}: {h['snippet']}"}
+    pasajes = [{"kind": "web", "title": h["title"], "url": h["url"],
+                "fragmento": f"{h['title']}: {h['snippet']}"}
                for h in hits if h.get("snippet")]
     for h in hits[:WEB_PAGINAS_MAX]:
         art = fetch_article(h["url"], max_chars=6000, resolve_google=False)
         if art.ok and art.text:
-            pasajes.append({"kind": "web", "title": h["title"], "fragmento": art.text})
+            pasajes.append({"kind": "web", "title": h["title"], "url": h["url"],
+                            "fragmento": art.text})
     logger.info("[draft] web: %d resultado(s), %d pasaje(s) para %s", len(hits), len(pasajes),
                 consultas[:1])
     return pasajes
@@ -594,6 +660,8 @@ def tipo_pieza_de(p: ContentProposal) -> str:
     from app.services.catalog_ideas import entidad_de
     if entidad_de(p.source_type) == ("album", "historia"):
         return "album-historia"
+    if getattr(p, "source_type", None) == "tema":
+        return "tema"
     if p.kind == "spotlight" and getattr(p, "source_type", None) == "song":
         return "song-analysis"
     return p.kind
@@ -616,6 +684,9 @@ def generate_body(db, p: ContentProposal) -> dict | None:
             _serp = build_brief(p.target_keyword or p.title or "")
         except Exception as exc:  # noqa: BLE001 — el brief es opcional
             logger.warning("draft: brief SERP falló: %s", exc)
+
+    if p.source_type == "tema" and getattr(p, "tema", None):
+        return _tema_por_historias(db, p)
 
     from app.services.catalog_ideas import entidad_de
     cat = entidad_de(p.source_type)
@@ -650,7 +721,9 @@ def generate_body(db, p: ContentProposal) -> dict | None:
             ),
             tier=_tier, serp_guidance=_serp, tipo_pieza="song-analysis",
         )
-        if deep:
+        if deep or CANCION_POR_HISTORIAS.get():
+            # Por historias, sin material no hay análisis: el generador clásico de abajo
+            # es justo el que escribía «la letra no aclara…».
             return deep
         try:
             ctx = song_context(db, song.id)
@@ -1065,6 +1138,10 @@ def hechos_de_propuesta(db, p: ContentProposal) -> str:
     from app.services.catalog_ideas import entidad_de
     from app.services.deep_research import _hard_facts, entity_names
 
+    if p.source_type == "tema" and getattr(p, "tema", None):
+        from app.services import ideas_temas
+        return ideas_temas.hechos_de_tema(ideas_temas.Tema.de_ficha(p.title, p.angle or "",
+                                                                    p.tema))
     tipo, entidad = None, None
     cat = entidad_de(p.source_type)
     if cat and p.source_id:
@@ -1104,6 +1181,8 @@ def material_propio_de_propuesta(db, p: ContentProposal) -> str:
         so = db.get(Song, p.source_id)
         if so:
             return _fichas_propias(db, "song", so) + "\n\n" + (so.lyrics_clean or "")
+    if p.source_type == "tema" and getattr(p, "tema", None):
+        return hechos_de_propuesta(db, p)
     return ""
 
 
@@ -1135,8 +1214,9 @@ def _juzgar(db, p: ContentProposal, hard: str):
 def escrita_por_historias(p: ContentProposal) -> bool:
     """¿Esta propuesta la escribe el redactor por historias? (mismo criterio que
     `_deep_body`: disco + aniversario o historia de disco + interruptor encendido)."""
-    return bool(POR_HISTORIAS.get() and tipo_pieza_de(p) in ("album-anniversary",
-                                                             "album-historia"))
+    tipo = tipo_pieza_de(p)
+    return bool((POR_HISTORIAS.get() and tipo in ("album-anniversary", "album-historia"))
+                or (CANCION_POR_HISTORIAS.get() and tipo == "song-analysis"))
 
 
 def _corta(p: ContentProposal) -> bool:

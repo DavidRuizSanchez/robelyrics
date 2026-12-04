@@ -145,6 +145,8 @@ def main() -> None:
         help="salta DataForSEO + LLM, solo genera efemérides",
     )
     parser.add_argument("--anniversary-window", type=int, default=90)
+    parser.add_argument("--sin-temas", action="store_true",
+                        help="no descubre ni mide temas nuevos (ideas_temas)")
     args = parser.parse_args()
 
     today = date.today()
@@ -236,6 +238,22 @@ def main() -> None:
         except Exception:  # noqa: BLE001 — sin catálogo, el banco sigue con lo demás
             db.rollback()   # un error de BD aquí no puede tumbar el resto del lunes
             logger.exception("ideas de catálogo fallaron")
+
+        # --- TEMAS que el blog no cuenta (04-12-2026): descubiertos con DataForSEO y el
+        #     corpus, sin suelo de volumen, y solo si su material da para un post.
+        #     Se guardan solos (lo que no pasa, descartado con la fuente que falta).
+        if not args.no_research and not args.sin_temas:
+            try:
+                from app.services import ideas_temas
+                res = ideas_temas.proponer(db, dry_run=args.dry_run)
+                for t in res["informe"]:
+                    print(f"  tema: {t.titulo} · {t.descarte or f'{t.historias} historias'}"
+                          + (f" · {t.falta}" if t.falta else ""))
+                if not args.dry_run:
+                    db.commit()
+            except Exception:  # noqa: BLE001 — sin temas, el banco sigue con lo demás
+                db.rollback()
+                logger.exception("ideas de temas fallaron")
 
         # --- Propuestas SEO-driven (keyword research long-tail del corpus) ---
         if not args.no_research and client is not None:

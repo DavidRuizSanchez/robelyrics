@@ -113,7 +113,9 @@ def _placement_html(p: ContentProposal, admin_url: str = "") -> str:
     return "".join(bloques) + f'<p style="margin:8px 0 0;">{"".join(pie)}</p>'
 
 
-def _render(actualidad: list, repositorio: list, admin_url: str) -> tuple[str, str]:
+def _render(actualidad: list, repositorio: list, admin_url: str,
+            temas: list | None = None) -> tuple[str, str]:
+    temas = temas or []
     def _item_html(p: ContentProposal) -> str:
         angle = (
             f'<p style="font-family:Georgia,serif;font-style:italic;font-size:15px;'
@@ -160,7 +162,7 @@ def _render(actualidad: list, repositorio: list, admin_url: str) -> tuple[str, s
             f'<ul style="list-style:none;padding:0;margin:0;">{lis}</ul>'
         )
 
-    n = len(actualidad) + len(repositorio)
+    n = len(actualidad) + len(repositorio) + len(temas)
     html = f"""\
 <!doctype html>
 <html lang="es">
@@ -177,6 +179,7 @@ def _render(actualidad: list, repositorio: list, admin_url: str) -> tuple[str, s
       Lo que no programes se queda en el banco para más adelante.
     </p>
     {_section("Actualidad", actualidad)}
+    {_section("Temas nuevos con material", temas)}
     {_section("Repositorio de fondo", repositorio)}
     <div style="margin:32px 0 0;padding:18px 0 0;border-top:1px solid #3b342e;text-align:center;">
       <a href="{admin_url}" style="display:inline-block;padding:14px 28px;border:1px solid #e85050;background:#e85050;color:#0d0b0a;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-size:14px;letter-spacing:1px;text-transform:uppercase;font-weight:bold;">
@@ -188,7 +191,8 @@ def _render(actualidad: list, repositorio: list, admin_url: str) -> tuple[str, s
 </html>"""
 
     text_lines = [f"{n} propuestas en el banco editorial.", ""]
-    for label, items in (("ACTUALIDAD", actualidad), ("REPOSITORIO", repositorio)):
+    for label, items in (("ACTUALIDAD", actualidad), ("TEMAS NUEVOS", temas),
+                         ("REPOSITORIO", repositorio)):
         if not items:
             continue
         text_lines.append(f"== {label} ({len(items)}) ==")
@@ -218,7 +222,11 @@ def main() -> None:
             .all()
         )
         actualidad = [p for p in proposed if p.kind in ACTUALIDAD_KINDS]
-        repositorio = [p for p in proposed if p.kind not in ACTUALIDAD_KINDS]
+        # Los temas nuevos (`ideas_temas`) van aparte: son posts que llenan un día, no
+        # ampliaciones, y pasaron la puerta de material (04-12-2026).
+        temas = [p for p in proposed if p.source_type == "tema"]
+        repositorio = [p for p in proposed
+                       if p.kind not in ACTUALIDAD_KINDS and p.source_type != "tema"]
         logger.info(
             "Propuestas en banco: %d actualidad, %d repositorio",
             len(actualidad), len(repositorio),
@@ -230,7 +238,7 @@ def main() -> None:
 
         site = os.environ.get("SITE_URL", "https://entreinteriores.com").rstrip("/")
         admin_url = f"{site}/biblioteca/admin/blog"
-        html, text = _render(actualidad, repositorio, admin_url)
+        html, text = _render(actualidad, repositorio, admin_url, temas)
 
         if args.dry_run:
             print(text)
