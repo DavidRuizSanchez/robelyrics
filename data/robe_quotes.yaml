@@ -102,3 +102,82 @@ quotes:
     date: null
     tags: [ambicion, humildad, composicion]
     verified: true
+
+  # --- Frases literales de sus entrevistas ESCRITAS del corpus (robe_interview), elegidas
+  #     el 04-12-2026 y aprobadas por David el 05-12. Comprobadas literal en su fuente. ---
+  - text: "Es más importante tener ganas de algo que tener ese algo."
+    source: "Entrevista a Robe (RockSesión, 2015)"
+    url: "https://rocksesion.com/2015/06/12/entrevista-a-robe-me-veo-con-70-anos-en-el-escenario-pero-solo-si-tengo-cosas-nuevas-que-cantar/"
+    date: null
+    tags: [ganas, deseo]
+    verified: true
+
+  - text: "No creo que cuando giras sin parar puedas mantener las ganas. Tienes que criarlas."
+    source: "Entrevista a Robe (RockSesión, 2015)"
+    url: "https://rocksesion.com/2015/06/12/entrevista-a-robe-me-veo-con-70-anos-en-el-escenario-pero-solo-si-tengo-cosas-nuevas-que-cantar/"
+    date: null
+    tags: [ganas, giras, directo]
+    verified: true
+
+  - text: "Todos los estilos son nuestros, nos pertenecen a nosotros."
+    source: "Entrevista a Robe (RockSesión, 2015)"
+    url: "https://rocksesion.com/2015/06/12/entrevista-a-robe-me-veo-con-70-anos-en-el-escenario-pero-solo-si-tengo-cosas-nuevas-que-cantar/"
+    date: null
+    tags: [estilos, libertad, musica]
+    verified: true
+
+  - text: "Crear es crear. No puede ser premeditado."
+    source: "Entrevista a Robe (Diario de Noticias de Navarra, 2016)"
+    url: "https://www.manerasdevivir.com/entrevistas/2017/robe-extremoduro"
+    date: null
+    tags: [creacion, composicion]
+    verified: true
+
+  - text: "Me parece mejor vivir más vidas y hacer más cosas diferentes."
+    source: "Entrevista a Robe (Diario de Noticias de Navarra, 2016)"
+    url: "https://www.manerasdevivir.com/entrevistas/2017/robe-extremoduro"
+    date: null
+    tags: [vida, cambio]
+    verified: true
+
+  - text: "Lo que más me gusta de la música es cuando escribo las letras; ese momento de creación es la razón de todo lo demás"
+    source: "Entrevista a Robe (Diario de Noticias de Navarra, 2016)"
+    url: "https://www.manerasdevivir.com/entrevistas/2017/robe-extremoduro"
+    date: null
+    tags: [letras, creacion, composicion]
+    verified: true
+
+  - text: "Para mí las canciones tienen que emocionar y si luego te hacen pensar, pues objetivo cumplido."
+    source: "Robe Iniesta, última entrevista a LA GACETA"
+    url: "https://www.lagacetadesalamanca.es/salamanca/robe-iniesta-ultima-entrevista-gaceta-salamanca-siempre-20251210084210-nt.html"
+    date: null
+    tags: [canciones, emocion]
+    verified: true
+
+  - text: "La duración en una obra de arte no tiene ningún sentido porque un libro de 300 páginas se te puede hacer corto y uno de 25 largo."
+    source: "Robe Iniesta, última entrevista a LA GACETA"
+    url: "https://www.lagacetadesalamanca.es/salamanca/robe-iniesta-ultima-entrevista-gaceta-salamanca-siempre-20251210084210-nt.html"
+    date: null
+    tags: [arte, duracion, obra]
+    verified: true
+
+  - text: "Parece que a veces todo es pasado, presente o futuro y no es así. Todo es presente."
+    source: "Robe Iniesta, última entrevista a LA GACETA"
+    url: "https://www.lagacetadesalamanca.es/salamanca/robe-iniesta-ultima-entrevista-gaceta-salamanca-siempre-20251210084210-nt.html"
+    date: null
+    tags: [presente, tiempo]
+    verified: true
+
+  - text: "Uno de los más grandes logros es poder hacer las cosas tal como queremos."
+    source: "Entrevista a Robe (Rock'n'Vivo)"
+    url: "https://rocknvivo.com/entrevista-a-robe-iniesta-lider-de-extremoduro"
+    date: null
+    tags: [libertad, independencia]
+    verified: true
+
+  - text: "El Rock en España es una música para minorías."
+    source: "Entrevista a Robe Iniesta (RockSesión, 2024)"
+    url: "https://rocksesion.com/2024/05/21/entrevista-a-robe-me-hace-mas-ilusion-lo-que-hizo-el-museo-del-prado-con-el-poder-del-arte-que-llegar-a-ser-disco-de-oro/"
+    date: null
+    tags: [rock, espana]
+    verified: true
