@@ -89,3 +89,38 @@ def test_una_noticia_fiel_a_su_articulo_se_publica(db, gates, material, monkeypa
     p = _prop(db, "Flores Amarillas reunirá 20 grupos", dias=0, kind="news",
               created_at=NUEVO, body_md=FIXTURE["prop_539"]["body_md"])
     assert mp._materialize_one(db, p, mp.date.today()) == "published"
+
+
+def test_una_noticia_aprobada_no_se_reescribe_el_dia_d(db, gates, material, monkeypatch):  # noqa: F811
+    """Caso real: #564 y #589 (03 y 04-12-2026) las aprobó David con un texto exacto,
+    llegaron sin `quality_tier` y el día D el juicio de `noticia_prep` las reescribió.
+    Se rellena el score, pero sin volver a juzgar lo ya juzgado."""
+    llamadas = []
+
+    def _borrador(_db, prop, **kw):
+        llamadas.append(kw)
+        prop.quality_tier = "standard"
+        return True
+
+    monkeypatch.setattr(mp, "generate_proposal_draft", _borrador)
+    p = _prop(db, "Flores Amarillas reunirá 20 grupos", dias=0, kind="news",
+              created_at=NUEVO, body_md=FIXTURE["prop_539"]["body_md"], quality_tier=None,
+              review_verdict="pasa", review_score=72)
+    mp._materialize_one(db, p, mp.date.today())
+    assert llamadas == [{"juzgar": False}]
+
+
+def test_una_noticia_sin_juzgar_si_se_juzga_al_rellenar(db, gates, material, monkeypatch):  # noqa: F811
+    llamadas = []
+
+    def _borrador(_db, prop, **kw):
+        llamadas.append(kw)
+        prop.quality_tier = "standard"
+        return True
+
+    monkeypatch.setattr(mp, "generate_proposal_draft", _borrador)
+    monkeypatch.setattr("app.services.noticia_prep.preparar_noticia", lambda *a, **kw: None)
+    p = _prop(db, "Flores Amarillas reunirá 20 grupos", dias=0, kind="news",
+              created_at=NUEVO, body_md=FIXTURE["prop_539"]["body_md"], quality_tier=None)
+    mp._materialize_one(db, p, mp.date.today())
+    assert llamadas == [{"juzgar": True}]
