@@ -77,6 +77,16 @@ def test_un_tributo_no_son_ellos(titulo):
     assert cm.es_tributo(titulo) is not None
 
 
+@pytest.mark.parametrize("titulo", [
+    "Extremoduro - Directo en la Plaza Mayor de Caceres 1992",
+    "ROBE | Mayéutica | En Directo | Concierto Completo | Alicante 23/09/2022",
+    "Robe - Vigo 2024.11.09 (concierto completo)",
+    "CONCIERTO de EXTREMODURO en el FESTIMAD DE 1997 ¡¡AUDIO REPARADO!! (Grabación de RADIO 3)",
+])
+def test_un_concierto_de_verdad_sigue_siendo_concierto(titulo):
+    assert cm.no_es_concierto(titulo) is None
+
+
 def test_un_concierto_de_verdad_no_se_confunde_con_un_tributo():
     assert cm.es_tributo("Extremoduro - Directo en la Plaza Mayor de Caceres 1992") is None
 
@@ -85,6 +95,9 @@ def test_un_concierto_de_verdad_no_se_confunde_con_un_tributo():
     "RUEDA DE PRENSA DE ROBE - Presentación Gira de Mayéutica",
     "AMERICANO REACCIONA A EXTREMODURO | DIRECTO 2002",
     "LA VENTA DE ENTRADAS DE ROBE EN MÉRIDA",
+    # 04-12-2026: catalogada como concierto en Madrid, dio 7 clips «desde el escenario».
+    "Robe: El fundador de Extremoduro en 'Fuego y Chinchetas' de la Cadena SER | EL PAÍS",
+    "Robe en Radio 3: entrevista completa",
 ])
 def test_lo_que_no_es_un_bolo_se_queda_fuera(titulo):
     assert cm.no_es_concierto(titulo) is not None

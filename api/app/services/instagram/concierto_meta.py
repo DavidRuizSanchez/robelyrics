@@ -40,6 +40,14 @@ _NO_ES_CONCIERTO = re.compile(
     r"entrevista|documental|trailer|tr[aá]iler|making of|así se hizo|"
     r"unboxing|review|rese[nñ]a|noticias|programa completo)\b", re.I
 )
+# Radio: «Robe: El fundador de Extremoduro en 'Fuego y Chinchetas' de la Cadena SER»
+# entró como concierto en Madrid y dio 7 clips de «Robe, desde el escenario» que eran
+# una entrevista (22-11 a 04-12-2026). Pero una emisora también graba bolos («Concierto
+# de Extremoduro en el Festimad de 1997 (grabación de Radio 3)»): la radio solo delata
+# si el título no dice que es un directo.
+_RADIO = re.compile(r"\b(cadena ser|radio ?3|rne|rockfm|rock fm|podcast|programa de radio)\b",
+                    re.I)
+_ES_DIRECTO = re.compile(r"\b(concierto|directo|en vivo|festival|gira|live)\b", re.I)
 
 
 # Salas que el proyecto ya documenta (data/reference/deprofundis_facts.md, línea
@@ -131,7 +139,10 @@ def es_tributo(titulo: str, descripcion: str = "") -> str | None:
 def no_es_concierto(titulo: str, descripcion: str = "") -> str | None:
     """Si esto no es un bolo aunque lo parezca, devuelve qué lo delata."""
     m = _NO_ES_CONCIERTO.search(f"{titulo}\n{descripcion}")
-    return m.group(0) if m else None
+    if m:
+        return m.group(0)
+    r = _RADIO.search(titulo or "")
+    return r.group(0) if r and not _ES_DIRECTO.search(titulo or "") else None
 
 
 def _fecha_en(texto: str) -> date | None:
