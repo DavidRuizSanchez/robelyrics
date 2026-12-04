@@ -807,3 +807,12 @@ def test_el_cuerpo_no_lleva_un_anio_que_no_se_sabe():
 def test_la_nota_de_fechas_lleva_cada_dia_con_su_anio():
     assert hd.nota_de_fechas({}) == ""
     assert "15 de mayo de 2027" in hd.nota_de_fechas({(15, "mayo"): 2027})
+
+
+def test_una_cita_con_barra_de_verso_esta_literal():
+    """04-12-2026: « / » es un salto de verso; la letra lo trae en dos líneas."""
+    letra = "Te llevaré a mi hogar\nPara que veas el mar"
+    assert hd.citas_que_fallan("Robe canta: «Te llevaré a mi hogar / Para que veas el mar».",
+                               letra, []) == []
+    assert hd.citas_que_fallan("Robe canta: «Te llevaré a tu hogar / Para que veas el mar».",
+                               letra, [])
