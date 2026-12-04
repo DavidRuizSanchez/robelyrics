@@ -816,3 +816,109 @@ def test_una_cita_con_barra_de_verso_esta_literal():
                                letra, []) == []
     assert hd.citas_que_fallan("Robe canta: «Te llevaré a tu hogar / Para que veas el mar».",
                                letra, [])
+
+
+# --------------------------------------------------------------------------- #
+# Web y canciones por historias (04-12-2026)
+# --------------------------------------------------------------------------- #
+def test_la_web_no_corrobora_con_el_mismo_texto(monkeypatch):
+    """Una página web no se corrobora a sí misma: si la «evidencia» es su propio texto,
+    sigue siendo un tercero sin corroborar."""
+    tramo = "La canción se grabó en los estudios Box de Madrid con dos guitarras dobladas"
+    por_id = {"P1": {"kind": "web", "title": "Una web", "url": "https://x.example/a",
+                     "fragmento": f"Cuentan que {tramo} y mucho más."}}
+    monkeypatch.setattr(hd, "corroborado_en_otra_fuente", lambda *a, **k: None)
+    monkeypatch.setattr("app.services.web_verify.classify_fact",
+                        lambda t, **k: {"verdict": "supported", "evidence": tramo})
+    h = hd._validar(None, {"ancla": "grabacion", "tramo": tramo, "fuente": "P1",
+                           "quien": "tercero"}, por_id, "", usar_web=True)
+    assert h is not None and not h.afirmable
+
+    monkeypatch.setattr("app.services.web_verify.classify_fact",
+                        lambda t, **k: {"verdict": "supported",
+                                        "evidence": "En otra web: grabada en Box (Madrid)"})
+    h = hd._validar(None, {"ancla": "grabacion", "tramo": tramo, "fuente": "P1",
+                           "quien": "tercero"}, por_id, "", usar_web=True)
+    assert h is not None and h.afirmable and h.motivo == "corroborado en la web"
+
+
+def test_de_la_web_solo_entra_lo_que_nombra_la_obra():
+    largo = ("relleno " * 300) + "Menamoro es la canción que abre el disco" + (" relleno" * 300)
+    pasajes = [{"kind": "web", "fragmento": "Otra cosa que no la nombra"},
+               {"kind": "web", "fragmento": "Menamoro: snippet corto"},
+               {"kind": "web", "fragmento": largo}]
+    trozos = hd.trozos_web(pasajes, "Menamoro")
+    assert len(trozos) == 2
+    assert all("Menamoro" in t["fragmento"] for t in trozos)
+    assert all(len(t["fragmento"]) <= 1500 + len("Menamoro") for t in trozos)
+
+
+class _Album:
+    id, title, year, artist_id, release_date = 7, "Agila", 1996, None, None
+
+
+class _Song:
+    id, title, album_id = 61, "Correcaminos", 7
+    lyrics_clean = "Correcaminos, estate al loro\nQue viene el coyote montado en un vespino"
+
+
+def test_una_cancion_necesita_la_letra_y_una_historia(monkeypatch):
+    """La lectura de la letra cuenta como sección: con UNA historia afirmable hay post;
+    sin ninguna, no."""
+    monkeypatch.setattr(hd, "trayectoria", lambda db, a: "")
+    pieza = hd.pieza_de_cancion(None, _Song(), _Album())
+    assert pieza.letra and pieza.min_historias == hd.MIN_HISTORIAS_CANCION
+    assert "«Agila» (1996)" in pieza.entradilla_pide
+
+    llamadas = []
+    monkeypatch.setattr(hd, "_seccion_letra", lambda *a, **k: (
+        llamadas.append("letra") or ("## Qué cuenta\n" + "texto " * 80, ["v"])))
+    monkeypatch.setattr(hd, "_seccion", lambda c, prompt, *a, **k: (
+        llamadas.append("sec") or ("Entradilla " + "x " * 60 if "ENTRADILLA" in prompt
+                                   else "## Algo\n" + "texto " * 80, [])))
+    monkeypatch.setattr(hd, "limpiar_seccion", lambda db, t: (t, []))
+
+    class _Db:
+        def execute(self, *a, **k):
+            class _R:
+                def all(self):
+                    return []
+            return _R()
+    monkeypatch.setattr("app.services.robe_facts.discography", lambda db: [])
+    una = [hd.Historia("Cómo nació", "declaracion", "P1", "x" * 40, "robe", True)]
+    cuerpo = hd.escribir_pieza(_Db(), None, pieza, una, hechos_duros="")
+    assert cuerpo and llamadas[0] == "letra"
+    assert hd.escribir_pieza(_Db(), None, pieza, [], hechos_duros="") is None
+
+
+def test_sin_letra_no_hay_analisis():
+    class _SinLetra(_Song):
+        lyrics_clean = ""
+    assert hd.escribir_cancion(None, None, _SinLetra(), _Album(), [], hechos_duros="") is None
+
+
+def test_el_analisis_de_cancion_por_historias_solo_con_su_interruptor():
+    from types import SimpleNamespace
+
+    from app.services import draft_generator as dg
+
+    p = SimpleNamespace(kind="spotlight", source_type="song", source_id=61)
+    tok = dg.CANCION_POR_HISTORIAS.set(False)
+    try:
+        assert not dg.escrita_por_historias(p)
+        dg.CANCION_POR_HISTORIAS.set(True)
+        assert dg.escrita_por_historias(p)
+    finally:
+        dg.CANCION_POR_HISTORIAS.reset(tok)
+
+
+def test_un_verso_literal_de_la_cancion_no_pide_quien_lo_dice():
+    letra = "Te llevaré a mi hogar\nPara que veas el mar\nCon mis mejores intenciones"
+    texto = "La canción promete: «Te llevaré a mi hogar / Para que veas el mar»."
+    assert hd.citas_que_fallan(texto, letra, [], versos=letra) == []
+    # Sin la letra de la canción, la regla de siempre: hay que decir quién lo dice.
+    assert hd.citas_que_fallan("Y entonces: «Te llevaré a mi hogar / Para que veas el mar».",
+                               letra, [])
+    # Un verso inventado no se salva por ir en una sección de letra.
+    assert hd.citas_que_fallan("Y entonces: «Te llevaré a tu casa para ver el río».",
+                               letra, [], versos=letra)

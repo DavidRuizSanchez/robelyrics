@@ -206,12 +206,12 @@ def corroborado_en_otra_fuente(db, tramo: str, *, autor: str | None) -> str | No
     return None
 
 
-def inventario(db, album, *, hechos_duros: str, usar_web: bool = True) -> list[Historia]:
+def inventario(db, album, *, hechos_duros: str, usar_web: bool = True,
+               web: list[dict] | None = None) -> list[Historia]:
     """Las historias afirmables (y las que no, con su motivo) de un disco."""
     from sqlalchemy import select
 
     from app.db.models import Song
-    from app.services.news_research import _json
 
     canciones = [t for (t,) in db.execute(
         select(Song.title).where(Song.album_id == album.id)
@@ -222,14 +222,30 @@ def inventario(db, album, *, hechos_duros: str, usar_web: bool = True) -> list[H
                     for x in pasajes_de_robe(db, c, max_por_fuente=1, maximo=2)][:8]
     pasajes = pasajes_de_robe(db, album.title) + de_canciones + _pasajes(
         db, consultas_del_disco(album.title, canciones))
+    grabacion = historia_de_grabacion(hechos_duros)
+    out = _inventario_obra(db, _SYS_EDITOR, f"DISCO: «{album.title}»", pasajes + (web or []),
+                           hechos_duros, usar_web=usar_web)
+    if grabacion and not any(h.ancla == "grabacion" and h.afirmable for h in out):
+        # Es lo primero que pide el juez a un aniversario, y el editor a veces no la
+        # elegía teniendo los datos (#425, 19-11-2026: rechazada por eso con 38).
+        out.append(grabacion)
+    return out
+
+
+def _inventario_obra(db, sistema: str, cabecera: str, pasajes: list[dict], hechos_duros: str,
+                     *, usar_web: bool) -> list[Historia]:
+    """El editor elige historias entre los pasajes y cada una se valida (tramo literal,
+    quién habla, corroboración)."""
+    from app.services.news_research import _json
+
     bloques, por_id = [], {}
     for i, p in enumerate(pasajes, 1):
         pid = f"P{i}"
         por_id[pid] = p
         bloques.append(f"[{pid} · {p.get('kind')} · {p.get('author') or '?'} · "
                        f"{(p.get('title') or '')[:80]}]\n{(p.get('fragmento') or '')[:1500]}")
-    data = _json(_SYS_EDITOR,
-                 f"DISCO: «{album.title}»\n\nDATOS DUROS:\n{hechos_duros}\n\nPASAJES:\n\n"
+    data = _json(sistema,
+                 f"{cabecera}\n\nDATOS DUROS:\n{hechos_duros}\n\nPASAJES:\n\n"
                  + "\n\n----\n\n".join(bloques),
                  max_tokens=2500, temperature=0.2)
     out: list[Historia] = []
@@ -237,13 +253,71 @@ def inventario(db, album, *, hechos_duros: str, usar_web: bool = True) -> list[H
         historia = _validar(db, h, por_id, hechos_duros, usar_web=usar_web)
         if historia:
             out.append(historia)
-    out = out[:MAX_HISTORIAS]
-    grabacion = historia_de_grabacion(hechos_duros)
-    if grabacion and not any(h.ancla == "grabacion" and h.afirmable for h in out):
-        # Es lo primero que pide el juez a un aniversario, y el editor a veces no la
-        # elegía teniendo los datos (#425, 19-11-2026: rechazada por eso con 38).
-        out.append(grabacion)
+    return out[:MAX_HISTORIAS]
+
+
+# --------------------------------------------------------------------------- #
+# Material de la web (David, 04-12-2026: «el material se busca online»)
+# --------------------------------------------------------------------------- #
+# La web entra como un pasaje más, de un TERCERO: solo es historia si se corrobora en
+# el corpus (otro autor) o en otra página (`_misma_evidencia`). Nunca se nombra.
+WEB_VENTANA = 700
+WEB_TROZOS_POR_PAGINA = 2
+
+
+def consultas_web_del_disco(titulo: str, artista: str) -> list[str]:
+    return [f"{artista} {titulo} grabación del disco",
+            f"{artista} {titulo} historia del disco anécdotas",
+            f"{artista} {titulo} disco entrevista Robe"]
+
+
+def consultas_web_de_cancion(titulo: str, artista: str) -> list[str]:
+    return [f"{artista} «{titulo}» canción historia",
+            f"{artista} «{titulo}» significado de la canción",
+            f"{artista} «{titulo}» grabación guitarra directo"]
+
+
+def trozos_web(pasajes: list[dict], titulo: str) -> list[dict]:
+    """Los trozos de la web que NOMBRAN la obra. Una página entera no cabe en el editor
+    (cada pasaje se corta a 1.500 caracteres) y lo que no la nombra no habla de ella."""
+    clave = _plano(titulo.split(",")[0])
+    out = []
+    for p in pasajes:
+        texto = p.get("fragmento") or ""
+        plano = _plano(texto)
+        if not clave or clave not in plano:
+            continue
+        if len(texto) <= 1500:
+            out.append(p)
+            continue
+        low, ultimo_fin, n = texto.lower(), -1, 0
+        for m in re.finditer(re.escape(titulo.split(",")[0].strip().lower()), low):
+            ini = max(0, m.start() - WEB_VENTANA)
+            if ini < ultimo_fin:
+                continue
+            fin = m.end() + WEB_VENTANA
+            out.append({**p, "fragmento": texto[ini:fin]})
+            ultimo_fin, n = fin, n + 1
+            if n >= WEB_TROZOS_POR_PAGINA:
+                break
     return out
+
+
+def material_web(consultas: list[str], titulo: str) -> list[dict]:
+    """Pasajes de la web para la obra, o [] si la búsqueda falla (sin red no hay web,
+    pero sí post con lo de casa)."""
+    try:
+        from app.services.draft_generator import _material_web
+        return trozos_web(_material_web(consultas), titulo)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[historias] la búsqueda web falló: %s", exc)
+        return []
+
+
+def _misma_evidencia(res: dict, p: dict) -> bool:
+    """¿La web «corrobora» con el mismo texto que lo afirmaba? Eso no es corroborar."""
+    ev = _plano(res.get("evidence") or "")[:80]
+    return bool(ev) and ev in _plano(p.get("fragmento") or "")
 
 
 _CIFRA = re.compile(r"\bn[uú]mero (?:uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|"
@@ -309,7 +383,7 @@ def gancho_fiel(h: Historia) -> Historia:
 _PRIORIDAD_ANCLA = {"declaracion": 0, "grabacion": 1, "testimonio": 2, "portada_titulo": 3,
                     "video": 4, "directo": 5, "listas": 6, "contexto": 7, "dato": 8}
 RONDAS = 3
-VERSION_INVENTARIO = 1
+VERSION_INVENTARIO = 2   # 2: con material de la web (04-12-2026)
 
 
 def _dir_inventario():
@@ -319,16 +393,31 @@ def _dir_inventario():
     return Path(os.environ.get("HISTORIAS_DIR") or Path(tempfile.gettempdir()) / "historias")
 
 
+def _artista_de_album(db, album) -> str:
+    from app.db.models import Artist
+    art = db.get(Artist, album.artist_id) if getattr(album, "artist_id", None) else None
+    return art.name if art else ""
+
+
 def inventario_congelado(db, album, *, hechos_duros: str, rondas: int = RONDAS,
-                         refrescar: bool = False) -> list[Historia]:
+                         refrescar: bool = False, usar_web: bool = True) -> list[Historia]:
     """El inventario del disco, UNO y estable: la unión de varias pasadas del editor,
     validada y guardada. Sortear inventario y redacción a la vez impedía ver si el
     redactor mejoraba (asesor, 19-11-2026). Se rehace con `refrescar` o si cambian los
     datos duros."""
+    consultas = (consultas_web_del_disco(album.title, _artista_de_album(db, album))
+                 if usar_web else [])
+    return _congelar(str(getattr(album, "slug", album.id)), hechos_duros, rondas, refrescar,
+                     lambda web: inventario(db, album, hechos_duros=hechos_duros, web=web),
+                     consultas, album.title)
+
+
+def _congelar(clave: str, hechos_duros: str, rondas: int, refrescar: bool, construir,
+              consultas_web: list[str], titulo: str) -> list[Historia]:
     import hashlib
     import json
 
-    ruta = _dir_inventario() / f"{getattr(album, 'slug', album.id)}.json"
+    ruta = _dir_inventario() / f"{clave}.json"
     firma = hashlib.sha1((hechos_duros or "").encode()).hexdigest()[:12]
     if ruta.exists() and not refrescar:
         try:
@@ -337,9 +426,11 @@ def inventario_congelado(db, album, *, hechos_duros: str, rondas: int = RONDAS,
                 return [Historia(**d) for d in guardado["historias"]]
         except Exception:  # noqa: BLE001 — caché rota: se rehace
             pass
+    # La web se busca UNA vez y la comparten las pasadas: cada búsqueda cuesta.
+    web = material_web(consultas_web, titulo) if consultas_web else []
     union: list[Historia] = []
     for _ in range(max(1, rondas)):
-        for h in inventario(db, album, hechos_duros=hechos_duros):
+        for h in construir(web):
             t = _plano(h.tramo)
             if any(t in _plano(x.tramo) or _plano(x.tramo) in t for x in union):
                 continue
@@ -358,10 +449,10 @@ def inventario_congelado(db, album, *, hechos_duros: str, rondas: int = RONDAS,
     # Una historia por ancla de dato duro (listas, grabación): repetirlas es repetir datos.
     vistas, elegidas = set(), []
     for h in buenas:
-        clave = h.ancla if h.quien == "hechos" else id(h)
-        if clave in vistas:
+        k = h.ancla if h.quien == "hechos" else id(h)
+        if k in vistas:
             continue
-        vistas.add(clave)
+        vistas.add(k)
         elegidas.append(h)
     elegidas = elegidas[:MAX_HISTORIAS]
     fuera = [h for h in union if not h.afirmable]
@@ -433,7 +524,7 @@ def _validar(db, h: dict, por_id: dict, hechos_duros: str, *, usar_web: bool
     if usar_web:
         from app.services.web_verify import classify_fact
         res = classify_fact(tramo)
-        if res.get("verdict") == "supported":
+        if res.get("verdict") == "supported" and not _misma_evidencia(res, p):
             historia.afirmable = True
             historia.motivo = "corroborado en la web"
         else:
@@ -559,7 +650,7 @@ def _es_nombre_propio(c: str) -> bool:
 
 
 def citas_que_fallan(texto: str, fuente: str, titulos: list[str], *,
-                     no_citable: str = "") -> list[str]:
+                     no_citable: str = "", versos: str = "") -> list[str]:
     """Lo que la sección pone entre comillas sin estar LITERAL en su fuente, y los
     párrafos con las comillas descuadradas. Medido el 19-11-2026: el verificador recortó
     el arranque de una cita de Robe y su final («…que yo tenía guardadas de antes.»)
@@ -574,6 +665,10 @@ def citas_que_fallan(texto: str, fuente: str, titulos: list[str], *,
         inicio = (texto or "").rfind("\n", 0, m.start()) + 1
         if _es_nombre_propio(c):
             continue   # «Primeras Flores Amarillas» es el nombre de un festival, no una cita
+        if versos and _plano_cita(c) in _plano(versos):
+            # Un verso LITERAL de la canción de la que va el post: está claro de quién es
+            # (04-12-2026: la lectura de la letra caía entera por no decir «canta»).
+            continue
         if not _QUIEN_LO_DICE.search(texto[inicio:m.start()]):
             fallos.append(f"«{c[:60]}» va sin decir antes quién lo dice")
             continue
@@ -664,7 +759,7 @@ def limpiar_seccion(db, texto: str) -> tuple[str, list[str]]:
 
 def _seccion(client, prompt: str, fuente: str, titulos: list[str], *, max_tokens: int,
              intentos: int = 2, db=None, no_citable: str = "",
-             extra_check=None) -> tuple[str, list[str]]:
+             extra_check=None, versos: str = "") -> tuple[str, list[str]]:
     """Escribe, verifica, limpia y revisa (citas literales, proceso, versos y fidelidad);
     con los fallos delante se reescribe una vez, pidiendo QUITAR lo que falla. Si no queda
     limpia, no entra: mejor una sección menos."""
@@ -696,7 +791,8 @@ def _seccion(client, prompt: str, fuente: str, titulos: list[str], *, max_tokens
             continue
         sec, quitadas = limpiar_seccion(db, sec)
         fallos = ([f"nombra una fuente o habla del proceso: «{q}»" for q in quitadas]
-                  + citas_que_fallan(sec, fuente, titulos, no_citable=no_citable)
+                  + citas_que_fallan(sec, fuente, titulos, no_citable=no_citable,
+                                     versos=versos)
                   + [f"habla del proceso: «{m.group(0)}»" for m in _PROCESO.finditer(sec)]
                   + fallos_de_letra(db, sec)
                   + (extra_check(sec) if extra_check else []))
@@ -727,6 +823,7 @@ class Pieza:
     palabras_dato: str = "40-120"          # largo de una sección de dato duro
     entradilla_fija: str = ""              # primera frase ya verificada (la efeméride)
     min_historias: int = 3                 # sin estas, no hay post
+    letra: str = ""                        # canción: su letra, con sección de lectura propia
 
 
 def pieza_de_disco(db, album) -> Pieza:
@@ -759,7 +856,9 @@ def escribir_pieza(db, client, pieza: Pieza, historias: list[Historia], *,
     from app.db.models import Song
 
     buenas = [h for h in historias if h.afirmable]
-    if len(buenas) < pieza.min_historias:
+    # En una canción la lectura de la letra es una sección más (y la que más pesa).
+    necesarias = pieza.min_historias - (1 if pieza.letra else 0)
+    if len(buenas) < necesarias:
         logger.info("[historias] «%s»: %d historia(s) afirmable(s), no da para un post",
                     pieza.titulo, len(buenas))
         return None
@@ -772,8 +871,17 @@ def escribir_pieza(db, client, pieza: Pieza, historias: list[Historia], *,
     usados: list[str] = []
     partes: list[str] = []
     hechas = 0
+    bloque_letra = (f"[LETRA · «{pieza.titulo}»] (verso citable LITERAL, nombrando la "
+                    f"canción)\n{pieza.letra.strip()[:3000]}") if pieza.letra else ""
+    if pieza.letra:
+        sec, datos = _seccion_letra(client, db, pieza, bloque_letra, hechos_duros, titulos,
+                                    otras="; ".join(h.gancho for h in buenas))
+        if sec:
+            partes.append(sec)
+            usados += datos
+            hechas += 1
     for h in buenas:
-        letras = _letras(db, h.canciones, pieza.album_id)
+        letras = _letras(db, h.canciones, pieza.album_id) or bloque_letra
         otras = "; ".join(x.gancho for x in buenas if x is not h)
         fuente = f"{hechos_duros}\n\n{h.contexto}\n\n{letras}"
         sec, datos = _seccion(client, (
@@ -809,7 +917,8 @@ def escribir_pieza(db, client, pieza: Pieza, historias: list[Historia], *,
             'Devuelve JSON {"body_md": "...", "datos": ["cada dato concreto que has usado"]}'),
             fuente, titulos, max_tokens=1500, db=db,
             no_citable="" if h.citable or h.quien == "hechos" else h.contexto,
-            extra_check=lambda t, h=h: cifras_ajenas(t, h.contexto, pieza))
+            extra_check=lambda t, h=h: cifras_ajenas(t, h.contexto, pieza),
+            versos=pieza.letra)
         if sec:
             partes.append(sec)
             usados += datos
@@ -881,6 +990,129 @@ def escribir_pieza(db, client, pieza: Pieza, historias: list[Historia], *,
     cuerpo = "\n".join(p for p in cuerpo.split("\n") if p.count("«") == p.count("»"))
     cuerpo = re.sub(r"\n{3,}", "\n\n", cuerpo).strip()
     return cuerpo if len(cuerpo) >= 300 else None
+
+
+# --------------------------------------------------------------------------- #
+# Canciones por historias (04-12-2026)
+# --------------------------------------------------------------------------- #
+# Los análisis de canción estaban en pausa desde el 01-12: el juez pedía versos, música y
+# origen, y el redactor de fichas respondía «la letra no aclara…» (So payaso, 38 en
+# seco). Aquí se escribe como un disco: primero las historias de la canción (lo que
+# contó Robe, cómo nació, la grabación, el directo, la música si la web la corrobora),
+# y una sección de LECTURA de la letra con sus versos literales.
+_SYS_EDITOR_CANCION = (
+    "Eres el editor de un blog de fans de Robe y Extremoduro. Te dan PASAJES (cada uno "
+    "con su id, tipo y autor) y los DATOS DUROS de una CANCIÓN. Eliges las HISTORIAS que "
+    "merecen contarse en un análisis de esa canción: cómo nació, lo que contó Robe de "
+    "ella, quién la tocó y cómo se grabó, cómo suena (instrumentos, ritmo, arreglos), el "
+    "videoclip, los directos, de dónde sale el título.\n"
+    "REGLAS:\n"
+    "- Cada historia tiene un ANCLA que NO es la letra (la letra tiene su propia "
+    "sección): declaracion (Robe lo dice), testimonio (alguien de su entorno), grabacion, "
+    "video, listas, directo, portada_titulo, contexto o dato. Lo que cuenta cómo SUENA "
+    "la canción es «grabacion».\n"
+    "- Solo pasajes que hablan de ESTA canción. Un pasaje sobre el disco entero solo vale "
+    "si dice algo de ella.\n"
+    "- «tramo»: copia LITERAL, sin cambiar una palabra, el trozo del pasaje (o de los "
+    "datos duros) que sostiene la historia; entre 25 y 300 caracteres.\n"
+    "- «quien»: robe, entorno, tercero (crítico, analista, fan, web, locutor) o hechos "
+    "(datos duros). En una entrevista transcrita, una PREGUNTA es del entrevistador: "
+    "quien = tercero.\n"
+    "- Una interpretación de la letra hecha por un tercero NO es una historia.\n"
+    "- El «gancho» cuenta lo CURIOSO, no el dato seco.\n"
+    "- Cada dato en UNA sola historia. Entre 1 y 5 historias; si no hay material, "
+    "devuelve la lista vacía: es lo correcto.\n"
+    'Devuelve JSON {"historias": [{"gancho": "...", "ancla": "...", "fuente": "P3", '
+    '"tramo": "...", "quien": "...", "canciones": ["..."]}]}'
+)
+
+
+def consultas_de_cancion(titulo: str, disco: str) -> list[str]:
+    return [f"Robe cuenta cómo nació la canción {titulo}",
+            f"Robe habla de la canción {titulo} en una entrevista",
+            f"cómo se grabó {titulo} en el disco {disco}",
+            f"{titulo} en directo en los conciertos",
+            f"videoclip de {titulo}",
+            f"cómo suena {titulo}: guitarras, ritmo y arreglos"]
+
+
+def inventario_cancion(db, song, album, *, hechos_duros: str, usar_web: bool = True,
+                       web: list[dict] | None = None) -> list[Historia]:
+    pasajes = (pasajes_de_robe(db, song.title, max_por_fuente=2, maximo=8)
+               if len(song.title) >= 8 else [])
+    pasajes += _pasajes(db, consultas_de_cancion(song.title, album.title if album else ""))
+    cabecera = (f"CANCIÓN: «{song.title}»"
+                + (f", del disco «{album.title}» ({album.year})" if album else ""))
+    return _inventario_obra(db, _SYS_EDITOR_CANCION, cabecera, pasajes + (web or []),
+                            hechos_duros, usar_web=usar_web)
+
+
+def inventario_cancion_congelado(db, song, album, *, hechos_duros: str, rondas: int = RONDAS,
+                                 refrescar: bool = False, usar_web: bool = True
+                                 ) -> list[Historia]:
+    artista = _artista_de_album(db, album) if album else ""
+    consultas = consultas_web_de_cancion(song.title, artista) if usar_web else []
+    return _congelar(f"cancion-{song.id}", hechos_duros, rondas, refrescar,
+                     lambda web: inventario_cancion(db, song, album, hechos_duros=hechos_duros,
+                                                    usar_web=usar_web, web=web),
+                     consultas, song.title)
+
+
+MIN_HISTORIAS_CANCION = 2   # la lectura de la letra + una historia, como mínimo
+
+
+def pieza_de_cancion(db, song, album) -> Pieza:
+    artista = _artista_de_album(db, album) if album else ""
+    tray = trayectoria(db, album) if album else ""
+    return Pieza(
+        objeto=f"la canción «{song.title}» de {artista}".strip(), titulo=song.title,
+        entradilla_pide=(f"di que está en el disco «{album.title}» ({album.year})"
+                         if album else "di de qué disco es"),
+        aviso_seccion=("El disco y su año van en la entradilla y la lectura de la letra "
+                       "tiene su propia sección: NO repitas ni lo uno ni lo otro."),
+        cierre_pide=("dos o tres frases que sitúen la canción en su disco y el disco en la "
+                     "obra de Robe (el de antes y el de después) y, si encaja, que Robe "
+                     "murió: solo el dato, sin comentarlo"),
+        cierre_datos=tray, album_id=album.id if album else None,
+        release_date=getattr(album, "release_date", None),
+        es_ultimo=("ÚLTIMO" in tray) if album else None,
+        fechas_propias=_fechas_de(getattr(album, "release_date", None)),
+        otros_titulos=((album.title,) if album else ()),
+        min_historias=MIN_HISTORIAS_CANCION, letra=song.lyrics_clean or "")
+
+
+def escribir_cancion(db, client, song, album, historias: list[Historia], *,
+                     hechos_duros: str, encargo: str = "") -> str | None:
+    """El cuerpo del análisis de una canción, o None si no da para un post."""
+    if not (song.lyrics_clean or "").strip():
+        return None
+    return escribir_pieza(db, client, pieza_de_cancion(db, song, album), historias,
+                          hechos_duros=hechos_duros, encargo=encargo)
+
+
+def _seccion_letra(client, db, pieza: Pieza, bloque_letra: str, hechos_duros: str,
+                   titulos: list[str], *, otras: str) -> tuple[str, list[str]]:
+    """La lectura de la letra: lo que cuenta y lo que quiere decir, con sus versos."""
+    return _seccion(client, (
+        f"Escribe UNA sección de un post sobre {pieza.objeto}: la LECTURA DE SU LETRA, qué "
+        "cuenta y qué quiere decir.\n"
+        + (f"Las otras secciones cuentan (no las invadas): {otras}\n" if otras else "")
+        + "INSTRUCCIONES:\n- Empieza con «## » y un encabezado natural, como lo escribiría "
+        "una persona (sin dos puntos ni «Sujeto: tema»).\n"
+        "- 150-300 palabras.\n"
+        "- Cita entre dos y cuatro versos LITERALES de la [LETRA], cada uno entre «» y "
+        "presentado como verso («canta», «el verso», «el estribillo»), y di qué hace cada "
+        "uno: la imagen, a quién habla, el giro, cómo cambia de principio a fin.\n"
+        "- Es la lectura de un fan que se la sabe: di con claridad lo que la letra cuenta y "
+        "lo que significa. NUNCA digas lo que la letra no dice, no aclara o no explica, ni "
+        "que admite varias lecturas: elige la tuya y sostenla con los versos.\n"
+        "- No afirmes nada de fuera de la letra (fechas, personas, cómo se compuso): eso va "
+        "en otras secciones.\n"
+        f"- {_REGLAS_VOZ}\n"
+        f"{bloque_letra}\n\nDATOS DUROS:\n{hechos_duros}\n"
+        'Devuelve JSON {"body_md": "...", "datos": ["cada verso o idea que has usado"]}'),
+        f"{hechos_duros}\n\n{bloque_letra}", titulos, max_tokens=1500, db=db,
+        versos=pieza.letra)
 
 
 # --------------------------------------------------------------------------- #
