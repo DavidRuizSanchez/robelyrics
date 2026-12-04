@@ -82,7 +82,12 @@ _ALIAS_ROBE = ("robe", "robe iniesta", "roberto iniesta")
 # búsquedas…», «El fragmento disponible no identifica el título…», «El material no
 # confirma por qué…».
 _METATEXTO = re.compile(
-    r"\bb[uú]squedas?\b|\bpalabras? clave\b|\bkeywords?\b|\bSEO\b"
+    # «Búsqueda» solo en su sentido SEO: «responden a las búsquedas «…»», «la búsqueda
+    # «…»». Suelta es una palabra normal: «una búsqueda de felicidad» (análisis de
+    # «Viajando por el interior», 04-12-2026) tumbaba la lectura de la letra.
+    r"\b(?:las|estas|esas|dichas|tales) b[uú]squedas\b|\bb[uú]squedas?\s*[«\"]"
+    r"|\bb[uú]squedas? (?:de|en) google\b"
+    r"|\bpalabras? clave\b|\bkeywords?\b|\bSEO\b"
     r"|\bregistro de (?:miembros|integrantes)\b|\bformaci[oó]n registrada\b"
     r"|\bperiodos? (?:confirmados|registrados)\b|\ben el registro\b"
     r"|\bel fragmento\b|\bel material (?:disponible|no|consultado)\b"

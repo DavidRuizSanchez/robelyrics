@@ -76,6 +76,12 @@ def _plano(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip().lower()
 
 
+def _plano_cita(s: str) -> str:
+    """Como `_plano`, y « / » es un salto de verso: «Te llevaré a mi hogar / Para que veas
+    el mar» está literal en una letra que lo trae en dos líneas."""
+    return _plano(re.sub(r"\s*/\s*", " ", s or ""))
+
+
 def tramo_literal(tramo: str, fuente: str) -> bool:
     """¿El tramo está, palabra por palabra, en su fuente? (sin contar comillas ni
     espacios). Mínimo 25 caracteres: un tramo corto casa con cualquier cosa."""
@@ -575,7 +581,7 @@ def citas_que_fallan(texto: str, fuente: str, titulos: list[str], *,
             fallos.append(f"«{c[:60]}» no se puede entrecomillar (entrevista hablada "
                           "transcrita o palabras de un tercero): cuenta lo que dijo SIN "
                           "comillas")
-        elif _plano(c) not in _plano(fuente):
+        elif _plano_cita(c) not in _plano(fuente):
             fallos.append(f"la cita «{c[:80]}» no está literal en el pasaje")
     for parrafo in (texto or "").split("\n"):
         if parrafo.count("«") != parrafo.count("»"):
