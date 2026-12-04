@@ -80,7 +80,12 @@ TIPOS_DE_ACTUALIDAD = ("news", "blog")
 # que limita el ritmo. Y no basta con mirar STEADY: si la cola supera el umbral,
 # el que manda es BACKLOG. Para saber a qué ritmo se publica DE VERDAD hay que
 # contar los publicados por semana, no leer esta constante.
-BACKLOG_THRESHOLD = int(os.getenv("IG_BACKLOG_THRESHOLD", "15"))
+#
+# 04-12-2026: el ritmo ya no lo pone este umbral sino las franjas fijas (`IG_SLOTS`,
+# 2 al día). Aquí solo decide cuánto evergreen se repone: con 15 la cola cubría una
+# semana y, con los pozos de anécdotas y frases agotados, iba «al día» sin colchón.
+# 28 = dos semanas de goteo.
+BACKLOG_THRESHOLD = int(os.getenv("IG_BACKLOG_THRESHOLD", "28"))
 BACKLOG_INTERVAL_H = int(os.getenv("IG_BACKLOG_INTERVAL_H", "10"))
 STEADY_INTERVAL_H = int(os.getenv("IG_STEADY_INTERVAL_H", "12"))
 

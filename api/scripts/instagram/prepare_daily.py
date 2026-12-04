@@ -68,6 +68,11 @@ def _enqueue_news(db, today: date, prepare: bool) -> int:
         select(InstagramQueueItem.id).where(
             InstagramQueueItem.day == today,
             InstagramQueueItem.slot >= 1,
+            # Solo cuentan las NOTICIAS. Un clip de `propose_clips` (07:50, slot 2) o el
+            # evergreen del lunes también llevan `day=hoy` y `slot>=1`, y daban el día por
+            # cubierto: del 22-11 al 04-12-2026 se saltaron las noticias 9 de 13 días.
+            InstagramQueueItem.content_type == "news",
+            InstagramQueueItem.blog_post_id.is_(None),
             # Los descartados/fallidos no "ocupan" el día: si se reseteó la cola
             # hoy, queremos poder volver a seleccionar temas.
             InstagramQueueItem.status.notin_(("discarded", "failed")),
