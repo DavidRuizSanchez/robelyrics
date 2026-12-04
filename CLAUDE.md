@@ -409,6 +409,48 @@ Encendido ese mismo día con `BLOG_NOTICIAS_HISTORIAS=1` en el `.env` de prod. L
 no llegaba al contenedor hasta añadir su línea en `docker-compose.yml` (mismo caso que
 `CORPUS_AUTO_ENTRY`). Para apagarlo: vaciarla en el `.env` y recrear el api.
 
+### Una noticia se juzga antes de su día (02-12-2026)
+
+Ese día el blog no publicó, y en 45 días el juez había dejado pasar 4 de 26 piezas.
+Las noticias no pasaban por `juzgar_borrador`: llegaban sin veredicto al día D y allí
+las juzgaba UNA tirada, sin su artículo y sin reescritura. Lo retenido no volvía a
+intentarse nunca. «El rey de la baraja» (#564) sacaba reject 58 tres de tres veces:
+el criterio general de «desarrollo» mandaba sobre la vara de noticia breve.
+
+- **El juez no mide la extensión de una noticia** (`editorial_review._criterio_desarrollo`,
+  criterio de David): la pone el código (`MIN_WORDS_POR_TIPO["news"]`, 120). Tumba lo vago,
+  lo que se deja datos que el ARTÍCULO trae, las fechas relativas («este viernes») y contar
+  lo que la noticia no dice. El resto de piezas conserva su listón.
+- **`noticia_prep.preparar_noticia`** la prepara con días de margen (cron de 5 min,
+  `--noticias`). Lo creado antes del 24-11 se reescribe con el redactor por historias. Después
+  pasa la cascada con el artículo, y su nota de fechas, delante. Si frena por estilo, se
+  reescribe con los motivos del juez (`CORRECCIONES_NOTICIA`) hasta dos veces. El día D se
+  fía del «pasa»; las guardas de verdad corren igual.
+- **Un «pasa» sin juicio no se guarda nunca** (`blog_gates.JuezCaido`): sin clave o con el
+  LLM caído, `review` deja pasar, y guardarlo haría que el día D no juzgara jamás.
+- **Un fallo pasajero no descarta.** `google_news_url` recuerda lo ya resuelto: la #574 se
+  descartó porque el mismo enlace se resolvió a las 08:01:05 y falló a las 08:01:06. Sin
+  artículo por algo pasajero, la noticia se aplaza un día (`MAX_DIAS_SIN_ARTICULO`, 3).
+- **Lo retenido se reescribe y, si no, llega con su botón**
+  (`calendario_blog._retenidas_del_banco`). Se reescribe una vez con sus motivos, tres al
+  día. Si sigue retenida por juez o foco, llega UNA vez con su texto y «Publicar tal cual»:
+  la acción `force` del enlace de propuestas, que la programa en el primer día libre con
+  `force_publish`. Con otro bloqueo no hay botón, porque no lo saltaría. Los spotlights
+  siguen en pausa.
+
+Medido en prod en seco antes de desplegar: la #564 pasó a 68 y 72. La del Pleno Infantil
+(#567) no daba para el redactor y se arregló a mano con su artículo (92). Una noticia de
+loas sin datos sigue cayendo (0-4).
+
+## Apoyo: solo Ko-fi, en /apoyar
+
+Desde el 02-12-2026 el único apoyo es Ko-fi (David: no hay recompensas que ofrecer;
+Patreon fuera). Hasta ese día todos los «Apoyar» llevaban a `/biblioteca/donar`, que
+exige sesión: quien no la tenía acababa en `/login`. Ahora `/apoyar` es pública (noindex)
+y la URL vieja redirige desde `next.config.mjs`, porque el middleware corta antes. La URL
+vive en `web/lib/apoyo.ts`. Cada clic se cuenta en GA4 (`apoyo_click`), y el texto es el
+mismo que el panel de Ko-fi: «Invítame a algo pa podé fumar».
+
 ## Canales de YouTube: no todos son monotemáticos
 
 Los canales que se barren viven en `data/sources.yaml` con `ingest: true`, y
