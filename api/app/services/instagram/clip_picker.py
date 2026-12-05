@@ -504,7 +504,7 @@ def candidatos_directo(
         return []
 
     catalogo = catalogo or mom.cargar_catalogo(db)
-    clasificados = mom.clasificar(segmentos, catalogo)
+    clasificados = mom.clasificar(segmentos, catalogo, source_id=asset.source_id)
     if not clasificados:
         return []
 
