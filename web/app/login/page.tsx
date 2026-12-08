@@ -1,6 +1,12 @@
 import LogoBomba from "@/components/LogoBomba";
 import LoginForm from "./LoginForm";
 
+// Google la rastrea (llega aquí desde cada URL de /biblioteca/*), pero no se indexa
+// ninguna de sus variantes `?from=…`.
+export const metadata = {
+  robots: { index: false, follow: false },
+};
+
 export default async function LoginPage({
   searchParams,
 }: {
