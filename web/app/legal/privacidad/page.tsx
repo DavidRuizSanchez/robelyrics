@@ -7,7 +7,7 @@ export default function PoliticaPrivacidad() {
     <>
       <LegalSchema path="/legal/privacidad" name="Política de privacidad" />
       <h1>Política de privacidad</h1>
-      <p>Última actualización: 2 de diciembre de 2026.</p>
+      <p>Última actualización: 8 de diciembre de 2026.</p>
 
       <h2>Responsable del tratamiento</h2>
       <p>
@@ -82,10 +82,21 @@ export default function PoliticaPrivacidad() {
         se usa.
       </p>
 
+      <h3 id="erratas">6. Avisos de erratas</h3>
+      <p>
+        Si nos avisas de un error con el formulario «¿Ves algo mal?», guardamos tu{" "}
+        <strong>email</strong> y, si lo escribes, tu <strong>nombre</strong>, junto
+        con el aviso y la página desde la que lo mandas. Finalidad: contestarte sobre
+        ese aviso (preguntarte la fuente, contarte si se ha corregido o darte las
+        gracias). No te suscribimos a nada ni lo usamos para otra cosa. Base jurídica:
+        consentimiento, que das al enviar el aviso.
+      </p>
+
       <h2>Plazos de conservación</h2>
       <ul>
         <li>Cuenta y email: hasta que solicites su borrado.</li>
         <li>Tokens de verificación / reseteo: hasta su consumo o caducidad.</li>
+        <li>Email y nombre de un aviso de errata: se borran a los 6 meses de cerrarse el aviso.</li>
         <li>Registros del servidor: 30 días con la IP completa; después, solo estadísticas agregadas y una copia con la IP recortada.</li>
         <li>Datos analíticos GA4: según la retención por defecto de Google (2 meses para datos de usuario).</li>
       </ul>

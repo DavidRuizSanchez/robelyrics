@@ -3,7 +3,7 @@ import { apiFetch, ApiError } from "@/lib/api";
 
 // Proxy de reporte de erratas para TODO el site (público incluido). apiFetch
 // añade la cookie server-side si la hay: si el usuario está logueado, la API
-// anota quién; si no, la errata queda igualmente como anónima/pending.
+// anota quién. Sin sesión, la API exige un email para poder contestar.
 
 type ErrataBody = {
   target_type?: string;
@@ -13,6 +13,8 @@ type ErrataBody = {
   reported_wrong?: string | null;
   suggested_right?: string | null;
   note?: string | null;
+  email?: string | null;
+  name?: string | null;
 };
 
 export async function POST(request: Request) {
@@ -31,6 +33,9 @@ export async function POST(request: Request) {
     return NextResponse.json(data);
   } catch (e) {
     const status = e instanceof ApiError ? e.status : 500;
-    return NextResponse.json({ error: "No se pudo enviar el aviso." }, { status });
+    // Un 422 trae un motivo escrito para quien rellena el formulario («deja un email…»).
+    const detail = e instanceof ApiError && status === 422 ? (e.detail as { detail?: unknown })?.detail : null;
+    const error = typeof detail === "string" ? detail : "No se pudo enviar el aviso.";
+    return NextResponse.json({ error }, { status });
   }
 }

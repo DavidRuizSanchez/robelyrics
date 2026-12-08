@@ -8,6 +8,7 @@ auditoría (VerificationRecord) que el admin puede revisar y revertir.
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -26,6 +27,9 @@ router = APIRouter(prefix="/errata", tags=["errata"])
 # sepa dónde y se guarda en `field`.
 _TARGETS = {"song_lyrics", "authorship", "catalog", "interpretation", "content", "image"}
 
+# Mismo criterio que el alta de la newsletter (`public._EMAIL_RE`).
+_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
 
 class ErrataIn(BaseModel):
     target_type: str = Field(..., description="song_lyrics|authorship|catalog|interpretation|content")
@@ -35,6 +39,10 @@ class ErrataIn(BaseModel):
     reported_wrong: str | None = None
     suggested_right: str | None = None
     note: str | None = None
+    # A quién contestar. El email es obligatorio para quien no tiene sesión (con
+    # sesión se toma el de la cuenta si no escribe otro); el nombre, opcional.
+    email: str | None = None
+    name: str | None = None
 
 
 class ErrataOut(BaseModel):
@@ -55,6 +63,10 @@ def report_errata(
         raise HTTPException(status_code=422, detail="target_type no válido")
     if not (payload.reported_wrong or payload.suggested_right or payload.note):
         raise HTTPException(status_code=422, detail="di qué está mal o qué debería decir")
+    email = (payload.email or "").strip().lower() or (user.email if user else "")
+    if not email or len(email) > 254 or not _EMAIL_RE.match(email):
+        raise HTTPException(status_code=422, detail="deja un email para poder contestarte")
+    name = (payload.name or "").strip()[:120] or None
     rep = ErrataReport(
         target_type=payload.target_type,
         target_id=payload.target_id,
@@ -62,6 +74,8 @@ def report_errata(
         reported_wrong=(payload.reported_wrong or None),
         suggested_right=(payload.suggested_right or None),
         reporter=(user.email if user else "anónimo"),
+        contact_email=email,
+        contact_name=name,
         note=(payload.note or None),
         status="pending",
     )
@@ -85,6 +99,8 @@ class ErrataAdminItem(BaseModel):
     reported_wrong: str | None
     suggested_right: str | None
     reporter: str | None
+    contact_email: str | None = None
+    contact_name: str | None = None
     note: str | None
     status: str
     resolution_note: str | None

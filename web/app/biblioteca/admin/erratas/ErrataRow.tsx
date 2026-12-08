@@ -13,6 +13,8 @@ export type ErrataItem = {
   reported_wrong: string | null;
   suggested_right: string | null;
   reporter: string | null;
+  contact_email?: string | null;
+  contact_name?: string | null;
   note: string | null;
   status: string;
   created_at: string;
@@ -105,12 +107,24 @@ export default function ErrataRow({ item }: { item: ErrataItem }) {
           <span className="text-ink-faint">
             {" "}
             · elemento #{item.target_id ?? "?"} · avisó{" "}
-            {item.reporter ? ERRATA_REPORTER[item.reporter] ?? item.reporter : "alguien anónimo"} el{" "}
+            {item.contact_name || (item.reporter ? ERRATA_REPORTER[item.reporter] ?? item.reporter : "alguien anónimo")} el{" "}
             {new Date(item.created_at).toLocaleDateString("es-ES", { timeZone: "Europe/Madrid" })}
           </span>
         </p>
         <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
       </div>
+
+      {item.contact_email && (
+        <p className="mt-1 text-sm text-ink-dim">
+          Contestar a{" "}
+          <a
+            href={`mailto:${item.contact_email}?subject=${encodeURIComponent("Tu aviso en Entre Interiores")}`}
+            className="text-accent underline"
+          >
+            {item.contact_email}
+          </a>
+        </p>
+      )}
 
       <div className="mt-3 grid gap-2 md:grid-cols-2">
         {item.reported_wrong && (
