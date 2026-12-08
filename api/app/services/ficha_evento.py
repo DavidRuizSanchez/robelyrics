@@ -162,6 +162,34 @@ def eventos_jsonld(html: str) -> list[dict]:
     return unicos
 
 
+# La calle y el número no entran desde la ficha (08-12-2026): la de Kulturklik decía
+# «Bertendona, 5» y la web del Teatro Campos Elíseos, «C/ Bertendona 3 bis». Con dos
+# fuentes que no coinciden no se afirma; recinto y ciudad bastan para la noticia. Si la
+# dirección importa, entra por `noticia_ampliada`, que exige la web oficial o dos fuentes.
+_CALLE = re.compile(r"^(?:c/|c\.|calle|avda\.?|avenida|av\.|paseo|pº|ronda|carretera|ctra\.?|"
+                    r"camino|travesía|plazuela|kalea|rúa|rua)\b", re.I)
+
+
+def sin_calle(lugar: str) -> str:
+    """«Teatro Campos Elíseos, Bertendona, 5, Bilbao» → «Teatro Campos Elíseos, Bilbao».
+
+    Quita las partes con cifras (número, código postal), la que va justo antes de un
+    número (el nombre de la calle) y las que empiezan como una calle. El recinto, que va
+    primero, se queda siempre."""
+    partes = [re.sub(r"^\d{5}\s+(?=\D)", "", x.strip()) for x in (lugar or "").split(",")
+              if x.strip()]
+    fuera = set()
+    for i, parte in enumerate(partes):
+        if re.search(r"\d", parte):
+            fuera.add(i)
+            if i > 1 and not re.search(r"\d", partes[i - 1]):
+                fuera.add(i - 1)
+        elif _CALLE.match(parte):
+            fuera.add(i)
+    fuera.discard(0)
+    return ", ".join(x for i, x in enumerate(partes) if i not in fuera)
+
+
 def _lineas_de_evento(ev: dict) -> list[str]:
     lineas = []
     if ev["nombre"]:
@@ -170,7 +198,7 @@ def _lineas_de_evento(ev: dict) -> list[str]:
     if inicio:
         lineas.append(f"Fecha: {inicio}" + (f" (hasta el {fin})" if fin and
                                             fin.split(',')[0] != inicio.split(',')[0] else ""))
-    lugar = ", ".join(x for x in (ev["recinto"], ev["direccion"], ev["localidad"]) if x)
+    lugar = ", ".join(x for x in (ev["recinto"], ev["localidad"]) if x)
     if lugar:
         lineas.append(f"Lugar: {lugar}")
     if ev["precio"] and ev["precio"] not in ("0", "0.0", "0.00"):
@@ -286,15 +314,21 @@ def ficha(html: str, *, cuerpo: str = "", titular: str = "") -> str:
         if dias_ld and dias_etq and not (dias_ld & dias_etq):
             logger.info("[ficha] las etiquetas dan otra fecha que el JSON-LD: fuera")
             campos = []
-    # Lo que el JSON-LD ya dice no se repite; las etiquetas suman hora, dirección, precio.
-    # Si una etiqueta dice lo mismo con más detalle («Teatro Campos Elíseos, Bertendona,
-    # 5, Bilbao» frente a «Teatro Campos Elíseos, Bilbao»), sustituye a la suya. Con
+    # Lo que el JSON-LD ya dice no se repite; las etiquetas suman hora y precio. Si una
+    # etiqueta dice lo mismo con más detalle, sustituye a la suya (la calle nunca:
+    # `sin_calle`). Con
     # varios eventos en el JSON-LD, las etiquetas van aparte: no se sabe de cuál son.
     if campos:
         if len(grupos) != 1:
             grupos.append([])
         lineas = grupos[-1]
         for etiqueta, valor in campos:
+            if etiqueta == "Dirección":
+                continue
+            if etiqueta == "Lugar":
+                valor = sin_calle(valor)
+                if not valor:
+                    continue
             palabras = _palabras(valor)
             previa = next((i for i, x in enumerate(lineas)
                            if x.startswith(f"{etiqueta}: ")), None)

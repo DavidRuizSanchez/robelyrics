@@ -256,6 +256,14 @@ def _en_fuente(nombre: str, fuente_norm: str) -> bool:
         palabras = palabras[1:]
         if _aparece(" ".join(palabras), fuente_norm):
             return True
+    # «Teatro Campos Elíseos de Bilbao» cuando la fuente dice «Teatro Campos Elíseos,
+    # Bilbao» (#618, 08-12-2026: la frase con la fecha, el lugar y la hora se retiraba
+    # entera). Vale si el recinto, de dos palabras o más, y el sitio, de una o dos, están
+    # los dos. Con una sola palabra delante no: «Ana de Armas» no consta por tener «Ana» y
+    # «Armas» sueltos.
+    m = re.match(r"^(.+?)\s+(?:de|del)\s+(\S+(?:\s\S+)?)$", nombre.strip())
+    if m and len(m.group(1).split()) >= 2:
+        return _en_fuente(m.group(1), fuente_norm) and _aparece(m.group(2), fuente_norm)
     return False
 
 

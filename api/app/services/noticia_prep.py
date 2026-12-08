@@ -223,7 +223,12 @@ def ampliar_noticia(p, texto: str, *, url: str = "", enlaces: tuple = (),
 
     previa = p.ampliacion if isinstance(getattr(p, "ampliacion", None), dict) else None
     if previa is not None and not previa.get("fallo"):
-        return texto, False
+        if previa.get("aplicada"):
+            return texto, False
+        # Ya se buscó, pero la reescritura con esos datos no salió (#618, 08-12-2026: el
+        # cron la amplió, el redactor tiró el cuerpo y se quedó el de antes, sin la fecha
+        # ni el lugar). `texto` ya los trae delante (`articulo_de_propuesta`): otra vez.
+        return texto, bool(bloque(previa)) or CAB_FICHA in texto
     try:
         a = ampliar(p.title or "", texto, hoy=hoy or date.today(), enlaces=list(enlaces),
                     url_noticia=url or ("" if is_google_news(p.source_url or "")
@@ -276,6 +281,8 @@ def preparar_noticia(db, p, *, reescribir: bool = True, hoy: date | None = None,
         previo = {k: getattr(p, k) for k in _CAMPOS}
         if _reescribir(db, p, art.texto, hoy=hoy):
             reescrituras += 1
+            if isinstance(getattr(p, "ampliacion", None), dict):
+                p.ampliacion = {**p.ampliacion, "aplicada": True}
         elif viejo:
             from app.services.blog_gates import Juicio
             juicio = Juicio(False, "material", [

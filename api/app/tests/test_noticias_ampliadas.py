@@ -32,7 +32,7 @@ def test_la_ficha_de_kulturklik_da_cuando_donde_y_cuanto():
     [linea] = f.split("\n")[1:]
     assert linea == ('- Evento: Rock en familia: "Descubriendo a extremoduro"; '
                      "Fecha: 13 de febrero de 2027; "
-                     "Lugar: Teatro Campos Elíseos, Bertendona, 5, Bilbao; Hora: 12:30; "
+                     "Lugar: Teatro Campos Elíseos, Bilbao; Hora: 12:30; "
                      "Precio: 14 / 20 €")
     # Los otros eventos de la barra lateral («8 de Diciembre», Ballet de Kiev) no entran.
     assert "Kiev" not in f and "Diciembre" not in f
@@ -55,7 +55,7 @@ def test_jsonld_compacto_con_hora_precio_y_varios_eventos():
         {"@type": "Event", "name": "Mercadillo navideño", "startDate": "2026-12-20"}]}
     f = ficha_evento.ficha(_html(ld), cuerpo="El Sinfónico Extremo vuelve a Cáceres")
     assert "Fecha: 26 de diciembre de 2026, 20:30" in f
-    assert "Lugar: Gran Teatro, C/ San Antón, 1, Cáceres" in f
+    assert "Lugar: Gran Teatro, Cáceres" in f and "San Antón" not in f
     assert "Precio: 25 EUR" in f
     assert "Actúan: Orquesta X" in f
     assert "Mercadillo" not in f
@@ -294,9 +294,13 @@ def test_la_primera_vez_se_amplia_y_pide_reescribir(monkeypatch):
     texto, ampliada = noticia_prep.ampliar_noticia(p, CUERPO_618, hoy=HOY)
     assert ampliada and texto.startswith(noticia_ampliada.CABECERA)
     assert p.ampliacion["hechos"][0]["dominio"] == "rockenfamilia.es"
-    # La segunda vez no se vuelve a buscar ni a reescribir.
+    # La segunda vez no se vuelve a buscar. Si la reescritura no salió (no está `aplicada`),
+    # se pide otra vez; si salió, ya no.
     monkeypatch.setattr(noticia_ampliada, "ampliar", lambda *a, **k: pytest.fail("otra vez"))
+    assert noticia_prep.ampliar_noticia(p, texto, hoy=HOY) == (texto, True)
+    p.ampliacion = {**p.ampliacion, "aplicada": True}
     assert noticia_prep.ampliar_noticia(p, texto, hoy=HOY) == (texto, False)
+    assert noticia_ampliada.Ampliacion.from_dict(p.ampliacion).hechos
 
 
 def test_solo_con_la_ficha_tambien_se_reescribe(monkeypatch):
@@ -344,3 +348,44 @@ def test_si_la_reescritura_por_datos_nuevos_falla_se_juzga_el_cuerpo_de_antes(mo
                         lambda db, p, t: juzgado.append(p.body_md) or Juicio(True, None, [], 80))
     noticia_prep.preparar_noticia(None, p, articulo=ARTICULO, hoy=HOY)
     assert juzgado == ["cuerpo bueno"] and p.review_verdict == "pasa"
+
+
+@pytest.mark.parametrize("sale", [True, False])
+def test_la_ampliacion_queda_aplicada_solo_si_la_reescritura_sale(monkeypatch, sale):
+    from app.services import noticia_prep
+    from app.services.blog_gates import Juicio
+
+    class P:
+        id, title, source_url, created_at = 618, "Descubriendo a Extremoduro", "", None
+        body_md, excerpt, meta_title, meta_description = "cuerpo", None, None, None
+        review_reasons, review_attempts, status = {"redactor": "historias"}, 0, "approved"
+        ampliacion = {"consultado": "t", "hechos": []}
+
+    p = P()
+    monkeypatch.setattr(noticia_prep, "ampliar_noticia", lambda p, t, **k: (t, True))
+    monkeypatch.setattr(noticia_prep, "_reescribir", lambda db, p, *a, **k: sale)
+    monkeypatch.setattr(noticia_prep, "_juzgar", lambda db, p, t: Juicio(True, None, [], 80))
+    noticia_prep.preparar_noticia(None, p, articulo=ARTICULO, hoy=HOY)
+    assert bool(p.ampliacion.get("aplicada")) is sale
+
+
+@pytest.mark.parametrize("lugar, esperado", [
+    ("Teatro Campos Elíseos, Bertendona, 5, Bilbao", "Teatro Campos Elíseos, Bilbao"),
+    ("Gran Teatro, C/ San Antón, 1, Cáceres", "Gran Teatro, Cáceres"),
+    ("Sala Copérnico, Calle Fernández de los Ríos, 67, 28015 Madrid",
+     "Sala Copérnico, Madrid"),
+    ("Plaza Mayor, Cáceres", "Plaza Mayor, Cáceres"),
+    ("WiZink Center, Avenida Felipe II, Madrid", "WiZink Center, Madrid"),
+    ("Sala 0", "Sala 0"),
+    ("", ""),
+])
+def test_sin_calle(lugar, esperado):
+    assert ficha_evento.sin_calle(lugar) == esperado
+
+
+def test_la_etiqueta_direccion_no_entra():
+    html = ("<html><body><div>Fecha</div><div>13 de febrero de 2027</div>"
+            "<div>Dirección</div><div>C/ Bertendona 3 bis, Bilbao</div>"
+            "<p>Descubriendo a Extremoduro llega a Bilbao.</p></body></html>")
+    f = ficha_evento.ficha(html, cuerpo="Descubriendo a Extremoduro llega a Bilbao.")
+    assert "Bertendona" not in f

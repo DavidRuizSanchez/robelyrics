@@ -153,3 +153,25 @@ def test_un_nombre_de_pila_no_se_toma_por_verbo():
     v = sg.revisar("Kutxi Romero recordó a Robe.", "El alcalde Romero abrió el acto.",
                    juez=False)
     assert "Kutxi Romero" in _nombres(v)
+
+
+def test_recinto_de_ciudad_consta_si_estan_los_dos():
+    """#618 (08-12-2026): la ficha dice «Teatro Campos Elíseos, Bilbao» y el redactor
+    escribe «Teatro Campos Elíseos de Bilbao»; la frase llevaba la fecha y la hora."""
+    fuente = sg._norm("Lugar: Teatro Campos Elíseos, Bilbao; Hora: 12:30")
+    assert sg._en_fuente("Teatro Campos Elíseos de Bilbao", fuente)
+    assert not sg._en_fuente("Teatro Campos Elíseos de Vitoria", fuente)
+    assert not sg._en_fuente("Teatro Arriaga de Bilbao", fuente)
+
+
+def test_una_sola_palabra_delante_no_se_parte():
+    fuente = sg._norm("Ana llegó tarde. Las armas del Armas FC.")
+    assert not sg._en_fuente("Ana de Armas", fuente)
+
+
+def test_revisar_no_retira_la_frase_del_lugar():
+    cuerpo = ("Rock en familia llevará el espectáculo al Teatro Campos Elíseos de Bilbao el "
+              "13 de febrero de 2027, a las 12:30.")
+    fuente = ("DATOS DEL EVENTO: Lugar: Teatro Campos Elíseos, Bilbao; Hora: 12:30. "
+              "Rock en familia presenta su espectáculo.")
+    assert sg.revisar(cuerpo, fuente, juez=False).ok
