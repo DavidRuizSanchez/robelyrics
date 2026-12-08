@@ -74,7 +74,13 @@ const nextConfig = {
   // (query param ?_rsc= y cabecera RSC: 1) porque Googlebot/otros bots pueden
   // disparar la request por cualquiera de las dos formas.
   async headers() {
+    // La biblioteca y el login no se indexan nunca. Ya no están en robots.txt (para
+    // que Google pueda leer esto): ver web/app/robots.ts.
+    const noindex = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
     return [
+      { source: "/biblioteca", headers: noindex },
+      { source: "/biblioteca/:path*", headers: noindex },
+      { source: "/login", headers: noindex },
       {
         source: "/:path*",
         has: [{ type: "query", key: "_rsc" }],

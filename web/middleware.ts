@@ -23,7 +23,12 @@ export function middleware(req: NextRequest) {
       const url = req.nextUrl.clone();
       url.pathname = "/login";
       url.searchParams.set("from", pathname);
-      return NextResponse.redirect(url);
+      const res = NextResponse.redirect(url);
+      // Google rastrea /biblioteca/* (ya no está en robots.txt) y aquí recibe la
+      // redirección a /login, que también es noindex. La cabecera en el 307 es por
+      // si acaso: Google procesa el destino de una redirección, no el origen.
+      res.headers.set("X-Robots-Tag", "noindex, nofollow");
+      return res;
     }
   }
 

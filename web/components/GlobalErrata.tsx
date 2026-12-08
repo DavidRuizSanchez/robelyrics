@@ -48,7 +48,8 @@ export default function GlobalErrata() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "error");
+      // En prod /api/* va directo a FastAPI (Caddy), que responde `detail`.
+      if (!res.ok) throw new Error(data.error || data.detail || "No se pudo enviar.");
       setState("done");
       setMsg(data.message || "Gracias por el aviso.");
     } catch (err) {
