@@ -29,7 +29,7 @@ export default function TaxonomyPills({
     <section className="mt-12 mb-4 space-y-5">
       {groups.map((g) => (
         <div key={g.label}>
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-ink-faint mb-2">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint mb-2">
             {g.label}
           </p>
           <ul className="flex flex-wrap gap-2">
@@ -38,7 +38,7 @@ export default function TaxonomyPills({
                 <Link
                   href={`${HUB_PATH[it.kind]}/${it.slug}`}
                   data-cursor="hover"
-                  className="inline-block border border-divider hover:border-accent hover:text-accent text-ink-dim px-3 py-1.5 font-mono text-[11px] tracking-[1.5px] uppercase transition-colors"
+                  className="inline-block border border-divider hover:border-accent hover:text-accent text-ink-dim px-3 py-1.5 font-mono text-[13px] tracking-[1.5px] uppercase transition-colors"
                 >
                   {it.name}
                 </Link>

@@ -20,7 +20,7 @@ export default async function ListasPage() {
   return (
     <main className="px-5 md:px-14 py-10 md:py-16 max-w-[920px] mx-auto">
       <header className="mb-10">
-        <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+        <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
           la música, contigo
         </p>
         <h1 className="font-serif text-4xl md:text-[64px] text-ink leading-[0.95] tracking-[-1.5px]">
@@ -63,7 +63,7 @@ export default async function ListasPage() {
                   <span className="font-serif text-xl text-ink group-hover:text-accent transition-colors block leading-tight">
                     {pl.name}
                   </span>
-                  <span className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mt-1 block">
+                  <span className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mt-1 block">
                     {pl.track_count} {pl.track_count === 1 ? "canción" : "canciones"}
                   </span>
                 </Link>

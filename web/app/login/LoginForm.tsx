@@ -63,7 +63,7 @@ export default function LoginForm({
       action={onSubmit}
       className="w-full max-w-sm space-y-6 border border-divider bg-paper/30 p-8"
     >
-      <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent text-center">
+      <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent text-center">
         acceso privado
       </p>
 
@@ -71,7 +71,7 @@ export default function LoginForm({
 
       <div>
         <label
-          className="block font-mono text-[10px] tracking-[2px] uppercase text-ink-dim mb-1.5"
+          className="block font-mono text-[12px] tracking-[1px] uppercase text-ink-dim mb-1.5"
           htmlFor="email"
         >
           Email
@@ -88,7 +88,7 @@ export default function LoginForm({
 
       <div>
         <label
-          className="block font-mono text-[10px] tracking-[2px] uppercase text-ink-dim mb-1.5"
+          className="block font-mono text-[12px] tracking-[1px] uppercase text-ink-dim mb-1.5"
           htmlFor="password"
         >
           Contraseña
@@ -111,13 +111,13 @@ export default function LoginForm({
         type="submit"
         disabled={pending}
         data-cursor="hover"
-        className="w-full border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-50 disabled:cursor-wait font-mono text-[11px] tracking-[3px] uppercase py-3 transition-colors"
+        className="w-full border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-50 disabled:cursor-wait font-mono text-[13px] tracking-[1.5px] uppercase py-3 transition-colors"
       >
         {pending ? "entrando…" : "entrar"}
       </button>
 
       <div className="space-y-1.5 text-center">
-        <p className="font-mono text-[10px] tracking-[1.5px] uppercase text-ink-faint">
+        <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint">
           <Link
             href="/olvide-password"
             data-cursor="hover"
@@ -126,7 +126,7 @@ export default function LoginForm({
             ¿olvidaste tu contraseña?
           </Link>
         </p>
-        <p className="font-mono text-[10px] tracking-[1.5px] uppercase text-ink-faint">
+        <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint">
           ¿aún no tienes cuenta?{" "}
           <Link href="/registro" data-cursor="hover" className="text-accent hover:underline">
             crear cuenta

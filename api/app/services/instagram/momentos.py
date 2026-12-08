@@ -24,8 +24,12 @@ BD, del catálogo y de los datos del concierto — nunca de este texto.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
+import os
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from sqlalchemy import text as sqltext
 from sqlalchemy.orm import Session
@@ -133,6 +137,67 @@ class Catalogo:
 
     def __bool__(self) -> bool:
         return bool(self.canciones)
+
+    def firma(self) -> str:
+        """Huella de la letra de casa y de los listones con que se casa.
+
+        Si cambia una letra, un título o un umbral, lo que se identificó con la
+        letra de antes ya no vale y la caché se tira entera.
+        """
+        cached = getattr(self, "_firma", None)
+        if cached:
+            return cached
+        h = hashlib.sha1(f"v{IDENT_VERSION}|{RATIO_CORTO}|{RATIO_LARGO}|{CORTO_CHARS}".encode())
+        for c in self.canciones:
+            h.update(b"\x02" + (c.get("title") or "").encode())
+            for original, norm in c.get("lines", ()):
+                h.update(b"\x00" + original.encode() + b"\x01" + norm.encode())
+        self._firma = h.hexdigest()
+        return self._firma
+
+
+# --------------------------------------------------------------------------- #
+# Caché de identificaciones (05-12-2026)
+# --------------------------------------------------------------------------- #
+# Casar cada tramo contra las ~6.000 líneas del catálogo es lo caro: con 12
+# conciertos transcritos `propose_clips` ya tardaba 30 minutos cada mañana en
+# prod, y con 43 pasaba de la hora al 100 % de CPU. Y era trabajo repetido: la
+# transcripción de un concierto no cambia y la letra casi nunca. Así que lo que
+# devuelve `identificar` se guarda por concierto, con la huella del catálogo.
+# El resultado es el mismo con caché o sin ella; solo cambia lo que tarda.
+#
+# Vive en el volumen de IG (`ig-images`), que sobrevive a los rebuilds. Si no
+# se puede leer o escribir, se calcula como siempre: es una caché, no un dato.
+IDENT_VERSION = 1   # súbela si cambia `identificar`
+CACHE_DIR = Path(os.getenv("IG_MOMENTOS_CACHE", "/tmp/robelyrics_instagram/momentos"))
+
+
+def _ruta_cache(source_id: int) -> Path:
+    return CACHE_DIR / f"{int(source_id)}.json"
+
+
+def _leer_cache(source_id: int, firma: str) -> dict[str, list]:
+    try:
+        datos = json.loads(_ruta_cache(source_id).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(datos, dict) or datos.get("firma") != firma:
+        return {}
+    items = datos.get("items")
+    return items if isinstance(items, dict) else {}
+
+
+def _guardar_cache(source_id: int, firma: str, items: dict[str, list]) -> None:
+    ruta = _ruta_cache(source_id)
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        tmp = ruta.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"firma": firma, "items": items}, ensure_ascii=False),
+                       encoding="utf-8")
+        os.replace(tmp, ruta)
+    except OSError as e:
+        logger.warning("[momentos] no se pudo guardar la caché de la fuente %s: %s",
+                       source_id, e)
 
 
 @dataclass
@@ -303,7 +368,8 @@ def _consenso(crudo: list[tuple]) -> list[str | None]:
     return aceptada
 
 
-def clasificar(segmentos: list, catalogo: Catalogo) -> list[Momento]:
+def clasificar(segmentos: list, catalogo: Catalogo, *,
+               source_id: int | None = None) -> list[Momento]:
     """Qué es cada segmento. Los instrumentales seguidos se funden en un tramo.
 
     `segmentos` son filas de `SourceSegment` (o cualquier objeto con `start_s`,
@@ -312,7 +378,13 @@ def clasificar(segmentos: list, catalogo: Catalogo) -> list[Momento]:
     Tres pasadas: cada segmento por su cuenta, el consenso por bloques (ver
     `CONSENSO`) y después los momentos. Lo que no alcanza consenso no nombra
     ninguna canción: se queda fuera, que es mejor que un título equivocado.
+
+    Con `source_id`, lo que casa cada texto se guarda y se reutiliza (ver
+    `CACHE_DIR`): el resultado es idéntico y la segunda vez no cuesta nada.
     """
+    firma = catalogo.firma() if source_id is not None else ""
+    cache = _leer_cache(source_id, firma) if source_id is not None else None
+    nuevos = 0
     crudo: list[tuple] = []
     for seg in segmentos:
         sin_voz = (getattr(seg, "no_speech_prob", None) or 0.0) > SIN_VOZ
@@ -322,8 +394,16 @@ def clasificar(segmentos: list, catalogo: Catalogo) -> list[Momento]:
             # escribió «No me queda» dos veces sobre la guitarra. No identifica.
             crudo.append(("sin_voz", seg, None, None, 0.0))
             continue
-        cancion, verso, ratio = identificar(texto, catalogo)
+        if cache is not None and texto in cache:
+            cancion, verso, ratio = cache[texto]
+        else:
+            cancion, verso, ratio = identificar(texto, catalogo)
+            if cache is not None:
+                cache[texto] = [cancion, verso, ratio]
+                nuevos += 1
         crudo.append(("voz", seg, cancion, verso, ratio))
+    if cache is not None and nuevos:
+        _guardar_cache(source_id, firma, cache)
 
     aceptada = _consenso(crudo)
 

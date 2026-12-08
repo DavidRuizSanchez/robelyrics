@@ -6,7 +6,7 @@ import HeaderImageBackdrop from "@/components/HeaderImageBackdrop";
 import Hero from "@/components/Hero";
 import LoadingResults from "@/components/LoadingResults";
 import MainMenu from "@/components/MainMenu";
-import PatreonCTA from "@/components/PatreonCTA";
+import ApoyoCTA from "@/components/ApoyoCTA";
 import SearchBox from "@/components/SearchBox";
 import SearchResults from "@/components/SearchResults";
 
@@ -41,7 +41,7 @@ export default async function Home({
       <div className="relative z-10">
         <Hero />
         <MainMenu />
-        <PatreonCTA />
+        <ApoyoCTA ubicacion="biblioteca" />
         <DiscographySection variant="summary" />
         <Footer />
       </div>
@@ -59,14 +59,14 @@ function Experience({ mode, query }: { mode: Mode; query: string }) {
       <Link
         href="/biblioteca"
         data-cursor="hover"
-        className="font-mono text-[11px] tracking-[2px] uppercase text-ink-dim hover:text-ink transition-colors mb-7 inline-block"
+        className="font-mono text-[13px] tracking-[1px] uppercase text-ink-dim hover:text-ink transition-colors mb-7 inline-block"
       >
         ← volver
       </Link>
 
       <div className="flex items-center gap-3 mb-3.5">
         <span className="block w-6 h-px bg-accent" />
-        <span className="font-mono text-[11px] tracking-[4px] uppercase text-accent">
+        <span className="font-mono text-[13px] tracking-[2px] uppercase text-accent">
           {meta.n}
         </span>
       </div>
@@ -88,7 +88,7 @@ function Experience({ mode, query }: { mode: Mode; query: string }) {
       )}
 
       {!query && (
-        <p className="mt-6 font-mono text-[10px] tracking-[1px] text-ink-faint">
+        <p className="mt-6 font-mono text-[12px] tracking-[1px] text-ink-faint">
           {mode === "semantic"
             ? 'p.ej. «se acabó lo bonito»'
             : 'p.ej. «abre la puerta»'}

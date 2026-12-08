@@ -15,14 +15,14 @@ export default function SemanticResultCard({
   return (
     <article className="pb-8 border-b border-divider last:border-0">
       <div className="grid grid-cols-[auto_1fr] md:grid-cols-[60px_1fr] gap-3 md:gap-6 items-start">
-        <span className="font-mono text-[11px] text-accent tracking-[2px] pt-3">
+        <span className="font-mono text-[13px] text-accent tracking-[1px] pt-3">
           0{index + 1}
         </span>
         <div className="font-serif">
           {hit.context_before.map((line, i) => (
             <p
               key={`b${i}`}
-              className="font-serif italic text-ink-faint text-[15px] md:text-[17px] m-0"
+              className="font-serif italic text-ink-dim text-[16px] md:text-[18px] leading-[1.5] m-0"
             >
               {line}
             </p>
@@ -39,7 +39,7 @@ export default function SemanticResultCard({
           {hit.context_after.map((line, i) => (
             <p
               key={`a${i}`}
-              className="font-serif italic text-ink-faint text-[15px] md:text-[17px] m-0"
+              className="font-serif italic text-ink-dim text-[16px] md:text-[18px] leading-[1.5] m-0"
             >
               {line}
             </p>
@@ -49,7 +49,7 @@ export default function SemanticResultCard({
 
           {hit.why && (
             <p className="mt-4 font-serif italic text-ink-dim text-[15px] leading-[1.6] max-w-[600px]">
-              <span className="font-mono not-italic text-[9px] tracking-[2px] uppercase text-accent mr-2">
+              <span className="font-mono not-italic text-[12px] tracking-[1px] uppercase text-accent mr-2">
                 encaja ·
               </span>
               {hit.why}
@@ -60,7 +60,7 @@ export default function SemanticResultCard({
             <details className="mt-4 group">
               <summary
                 data-cursor="hover"
-                className="cursor-pointer font-mono text-[10px] tracking-[2px] uppercase text-accent/80 hover:text-accent select-none"
+                className="cursor-pointer font-mono text-[12px] tracking-[1px] uppercase text-accent/80 hover:text-accent select-none"
               >
                 Contexto del universo Robe
               </summary>
@@ -77,7 +77,7 @@ export default function SemanticResultCard({
 
 function Meta({ hit }: { hit: SemanticHit }) {
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-2.5 font-mono text-[10px] tracking-[1.5px] uppercase text-ink-dim">
+    <div className="mt-4 flex flex-wrap items-center gap-2 font-serif text-[16px] text-ink-dim">
       <Link
         href={`/biblioteca/${hit.artist.slug}/${hit.album.slug}/${hit.song.slug}`}
         data-cursor="hover"

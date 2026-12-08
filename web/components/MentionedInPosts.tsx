@@ -28,7 +28,7 @@ export default async function MentionedInPosts({
 
   return (
     <section data-monitor="ignore" className="mt-16 border-t border-divider pt-10">
-      <h2 className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-6">
+      <h2 className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-6">
         {heading}
       </h2>
       <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-8">
@@ -39,7 +39,7 @@ export default async function MentionedInPosts({
               data-cursor="hover"
               className="group block"
             >
-              <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mb-2">
+              <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mb-2">
                 {kindLabel(p.kind)}
               </p>
               <h3 className="font-serif text-lg md:text-xl text-ink leading-snug group-hover:text-accent transition-colors">

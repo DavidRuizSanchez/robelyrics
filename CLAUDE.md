@@ -341,6 +341,53 @@ noticia desde un inventario de historias con su tramo LITERAL del artículo. Med
 
 Sin historia del artículo no hay post.
 
+### Lo que el juez ya tumbó no ocupa el calendario (01-12-2026)
+
+En noviembre el blog no publicó 20 de 30 días, y el 01-12 llegó "Hoy no se publica" con
+la efeméride de *Bienvenidos al temporal* dentro. No era mala suerte: de 17 programadas,
+**11 estaban `retenida` desde que se prepararon**. Cada una se caía en 0,02 s el día que
+le tocaba, la repesca gastaba sus tres intentos en otras retenidas (y en una noticia sin
+artículo, que además se descartaba) y el auto-programador del panel las volvía a meter
+en el calendario horas después.
+
+- `publishing.sale_sola` / `fecha_atada` son la única regla. No sale sola lo `retenida`
+  o `para_tu_lectura` sin `force_publish`.
+- **La repesca** (`backfill_candidates`) no coge lo que no sale solo y prueba primero lo
+  que ya `pasa`. Una noticia sin artículo se salta **sin gastar intento ni descartarse**.
+  El correo dice qué le pasó a cada pieza (retenida y por qué, o descartada).
+- **El auto-programador** no programa lo retenido. `juzgar_borrador` saca del calendario
+  la atemporal que queda retenida al prepararla; una efeméride conserva su día.
+- **`calendario_blog`** (`scripts/blog/revisar_calendario.py`, cron 07:00 UTC) mira los
+  próximos 7 días: desprograma lo retenido y tapa su día con lo siguiente que `pasa`,
+  manda a reescribir UNA vez la efeméride retenida (marca `reescrita_auto`, que
+  `con_nota` conserva) y avisa con 3 días de margen de lo que necesita mano. Un correo
+  por novedad (`notification_digests`, kind `blog_calendario`).
+
+**Análisis de canción con su listón** (01-12-2026). Los cinco spotlights retenidos (34-58)
+no tenían listón, ni búsqueda, ni la letra de su canción: el juez pedía versos y música y
+el redactor respondía «la letra no aclara…». Criterio de David: **el listón no se toca; el
+material musical se busca online**. `piece_checklist.LISTAS["song-analysis"]` (versos,
+significado, música, origen, disco); los puntos con `web=` se buscan además con
+`draft_generator._material_web` (Google + las 3 primeras páginas, sin webs de letras ni
+vídeo) y entran como FONDO: solo se afirma lo que `corroborar` confirma. La letra de la
+canción llega como `[LETRA]`, y «la letra no aclara/explica/identifica/dice» es una
+confesión que `source_guard` quita. **Un «Cómo se hizo» se mide antes de proponerse**
+(`catalog_ideas.historias_del_disco`, el mismo inventario del redactor): sin historias
+afirmables bastantes no entra al banco.
+
+**La canción de la semana mide su material musical** (`draft_generator.material_musical`,
+mínimo 2 datos que NOMBREN la canción: de Robe o su entorno, o de la web corroborados).
+Medido en prod: pasan 3 de 9 (So payaso, Jesucristo García, Standby). **Y aun así los
+análisis están EN PAUSA** (`generate_proposals.SPOTLIGHTS_EN_PAUSA`, David, 01-12-2026):
+«So payaso», con su material, sacó 38 en seco. El texto no llevaba ni un dato musical y
+estaba lleno de cautelas. El fallo es del redactor, no del material: vuelven cuando se
+rehaga «por historias», como los discos y las noticias.
+
+**Un patrón SQL no lleva «¿¡»** (`corpus_for_queries.patron_palabra`). Postgres aplica
+`unaccent` también al patrón y convierte «¿» en «?»: con «¿Dónde están mis amigos?» salía
+`\m?Donde…`, la consulta fallaba («quantifier operand invalid»), la transacción quedaba
+abortada y el motor profundo caía entero sin decir por qué.
+
 Medido el 23-11-2026 por el camino completo (`research_and_write` más los gates del día
 D, en seco sobre 9 noticias reales). Lo que destapó:
 
@@ -361,6 +408,48 @@ D, en seco sobre 9 noticias reales). Lo que destapó:
 Encendido ese mismo día con `BLOG_NOTICIAS_HISTORIAS=1` en el `.env` de prod. La variable
 no llegaba al contenedor hasta añadir su línea en `docker-compose.yml` (mismo caso que
 `CORPUS_AUTO_ENTRY`). Para apagarlo: vaciarla en el `.env` y recrear el api.
+
+### Una noticia se juzga antes de su día (02-12-2026)
+
+Ese día el blog no publicó, y en 45 días el juez había dejado pasar 4 de 26 piezas.
+Las noticias no pasaban por `juzgar_borrador`: llegaban sin veredicto al día D y allí
+las juzgaba UNA tirada, sin su artículo y sin reescritura. Lo retenido no volvía a
+intentarse nunca. «El rey de la baraja» (#564) sacaba reject 58 tres de tres veces:
+el criterio general de «desarrollo» mandaba sobre la vara de noticia breve.
+
+- **El juez no mide la extensión de una noticia** (`editorial_review._criterio_desarrollo`,
+  criterio de David): la pone el código (`MIN_WORDS_POR_TIPO["news"]`, 120). Tumba lo vago,
+  lo que se deja datos que el ARTÍCULO trae, las fechas relativas («este viernes») y contar
+  lo que la noticia no dice. El resto de piezas conserva su listón.
+- **`noticia_prep.preparar_noticia`** la prepara con días de margen (cron de 5 min,
+  `--noticias`). Lo creado antes del 24-11 se reescribe con el redactor por historias. Después
+  pasa la cascada con el artículo, y su nota de fechas, delante. Si frena por estilo, se
+  reescribe con los motivos del juez (`CORRECCIONES_NOTICIA`) hasta dos veces. El día D se
+  fía del «pasa»; las guardas de verdad corren igual.
+- **Un «pasa» sin juicio no se guarda nunca** (`blog_gates.JuezCaido`): sin clave o con el
+  LLM caído, `review` deja pasar, y guardarlo haría que el día D no juzgara jamás.
+- **Un fallo pasajero no descarta.** `google_news_url` recuerda lo ya resuelto: la #574 se
+  descartó porque el mismo enlace se resolvió a las 08:01:05 y falló a las 08:01:06. Sin
+  artículo por algo pasajero, la noticia se aplaza un día (`MAX_DIAS_SIN_ARTICULO`, 3).
+- **Lo retenido se reescribe y, si no, llega con su botón**
+  (`calendario_blog._retenidas_del_banco`). Se reescribe una vez con sus motivos, tres al
+  día. Si sigue retenida por juez o foco, llega UNA vez con su texto y «Publicar tal cual»:
+  la acción `force` del enlace de propuestas, que la programa en el primer día libre con
+  `force_publish`. Con otro bloqueo no hay botón, porque no lo saltaría. Los spotlights
+  siguen en pausa.
+
+Medido en prod en seco antes de desplegar: la #564 pasó a 68 y 72. La del Pleno Infantil
+(#567) no daba para el redactor y se arregló a mano con su artículo (92). Una noticia de
+loas sin datos sigue cayendo (0-4).
+
+## Apoyo: solo Ko-fi, en /apoyar
+
+Desde el 02-12-2026 el único apoyo es Ko-fi (David: no hay recompensas que ofrecer;
+Patreon fuera). Hasta ese día todos los «Apoyar» llevaban a `/biblioteca/donar`, que
+exige sesión: quien no la tenía acababa en `/login`. Ahora `/apoyar` es pública (noindex)
+y la URL vieja redirige desde `next.config.mjs`, porque el middleware corta antes. La URL
+vive en `web/lib/apoyo.ts`. Cada clic se cuenta en GA4 (`apoyo_click`), y el texto es el
+mismo que el panel de Ko-fi: «Invítame a algo pa podé fumar».
 
 ## Canales de YouTube: no todos son monotemáticos
 

@@ -19,6 +19,10 @@ from types import SimpleNamespace
 logger = logging.getLogger(__name__)
 
 
+class JuezCaido(RuntimeError):
+    """El juez no ha juzgado (sin clave o con el LLM caído): no hay veredicto que guardar."""
+
+
 @dataclass
 class Juicio:
     pasa: bool
@@ -100,8 +104,8 @@ def nombres_dudosos(db, cuerpo: str) -> list[tuple[str, str]]:
 def cascada_en_seco(db, *, kind: str, subject: str, title: str, body_md: str,
                     hard_facts: str = "", tipo_pieza: str | None = None,
                     usar_web: bool = True, material_propio: str = "",
-                    tensar: bool = True) -> Juicio:
-    from app.services.editorial_review import review
+                    tensar: bool = True, foco: bool = True) -> Juicio:
+    from app.services.editorial_review import review, sin_juicio
     from app.services.focus_check import check_focus
     from app.services.piece_checklist import liston
 
@@ -109,8 +113,10 @@ def cascada_en_seco(db, *, kind: str, subject: str, title: str, body_md: str,
     cuerpo = body_md or ""
 
     # 1. Foco: recorta lo desviado, pero lo que pide el encargo no es desviación.
-    f = check_focus(cuerpo, subject, focus=lst.enfoque() if lst else "")
-    if not f.ok:
+    # `foco=False` en una noticia por historias: su cuerpo es el hecho y, debajo, el
+    # contexto de casa, y el foco tomaba ese contexto por desvío (igual que el día D).
+    f = check_focus(cuerpo, subject, focus=lst.enfoque() if lst else "") if foco else None
+    if f is not None and not f.ok:
         if f.trimmed_body_md:
             cuerpo = f.trimmed_body_md
         else:
@@ -122,8 +128,13 @@ def cascada_en_seco(db, *, kind: str, subject: str, title: str, body_md: str,
     # de tres tiradas (dos si coinciden). Una sola tirada dio «pasa» a un texto que
     # después se rechazó tres de tres veces (asesor, 18-11-2026).
     def _tirada():
-        return review(cuerpo, kind=kind, subject=subject, material=hard_facts or None,
-                      no_consta=lst.para_el_juez() if lst else "")
+        t = review(cuerpo, kind=kind, subject=subject, material=hard_facts or None,
+                   no_consta=lst.para_el_juez() if lst else "")
+        if sin_juicio(t):
+            # Sin clave o con el LLM caído, `review` deja pasar. Al preparar eso no es un
+            # juicio, y guardarlo como «pasa» haría que el día D no juzgara nunca.
+            raise JuezCaido(t.reasons[0] if t.reasons else "sin juicio")
+        return t
 
     tiradas = [_tirada(), _tirada()]
     if (tiradas[0].verdict == "reject") != (tiradas[1].verdict == "reject"):

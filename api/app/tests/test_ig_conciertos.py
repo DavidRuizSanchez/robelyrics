@@ -77,6 +77,16 @@ def test_un_tributo_no_son_ellos(titulo):
     assert cm.es_tributo(titulo) is not None
 
 
+@pytest.mark.parametrize("titulo", [
+    "Extremoduro - Directo en la Plaza Mayor de Caceres 1992",
+    "ROBE | Mayéutica | En Directo | Concierto Completo | Alicante 23/09/2022",
+    "Robe - Vigo 2024.11.09 (concierto completo)",
+    "CONCIERTO de EXTREMODURO en el FESTIMAD DE 1997 ¡¡AUDIO REPARADO!! (Grabación de RADIO 3)",
+])
+def test_un_concierto_de_verdad_sigue_siendo_concierto(titulo):
+    assert cm.no_es_concierto(titulo) is None
+
+
 def test_un_concierto_de_verdad_no_se_confunde_con_un_tributo():
     assert cm.es_tributo("Extremoduro - Directo en la Plaza Mayor de Caceres 1992") is None
 
@@ -85,6 +95,9 @@ def test_un_concierto_de_verdad_no_se_confunde_con_un_tributo():
     "RUEDA DE PRENSA DE ROBE - Presentación Gira de Mayéutica",
     "AMERICANO REACCIONA A EXTREMODURO | DIRECTO 2002",
     "LA VENTA DE ENTRADAS DE ROBE EN MÉRIDA",
+    # 04-12-2026: catalogada como concierto en Madrid, dio 7 clips «desde el escenario».
+    "Robe: El fundador de Extremoduro en 'Fuego y Chinchetas' de la Cadena SER | EL PAÍS",
+    "Robe en Radio 3: entrevista completa",
 ])
 def test_lo_que_no_es_un_bolo_se_queda_fuera(titulo):
     assert cm.no_es_concierto(titulo) is not None
@@ -594,3 +607,56 @@ def test_el_juez_que_dice_canto_tumba_el_clip(monkeypatch):
     ok, _ = habla_al_publico(
         "Yo soy un guerrero pacífico que llama a librar las batallas de puertas adentro")
     assert not ok
+
+
+# --------------------------------------------------------------------------- #
+# Caché de identificaciones: lo mismo, sin repetir el trabajo (05-12-2026)
+# --------------------------------------------------------------------------- #
+def _resumen(ms):
+    return [(m.tipo, m.cancion, m.verso, round(m.confianza, 6)) for m in ms]
+
+
+def test_la_cache_da_lo_mismo_y_no_repite_el_trabajo(tmp_path, monkeypatch):
+    """Con 43 conciertos, `propose_clips` pasaba de la hora al 100 % de CPU en
+    prod casando cada mañana lo mismo contra la misma letra."""
+    monkeypatch.setattr(momentos, "CACHE_DIR", tmp_path)
+    segs = _bloque("ama ama ama y ensancha el alma", "dejo las ventanas sin cerrar",
+                   "y me voy a dar un garbeo", "¡Gracias, Vigo, sois la hostia!")
+    sin_cache = _resumen(momentos.clasificar(segs, _catalogo()))
+    primera = _resumen(momentos.clasificar(segs, _catalogo(), source_id=7))
+    assert primera == sin_cache
+    assert (tmp_path / "7.json").exists()
+
+    llamadas = []
+    real = momentos.identificar
+    monkeypatch.setattr(momentos, "identificar",
+                        lambda t, c: llamadas.append(t) or real(t, c))
+    segunda = _resumen(momentos.clasificar(segs, _catalogo(), source_id=7))
+    assert segunda == sin_cache
+    assert llamadas == []
+
+
+def test_si_cambia_la_letra_la_cache_no_vale(tmp_path, monkeypatch):
+    monkeypatch.setattr(momentos, "CACHE_DIR", tmp_path)
+    segs = _bloque("ama ama ama y ensancha el alma", "dejo las ventanas sin cerrar",
+                   "y me voy a dar un garbeo")
+    momentos.clasificar(segs, _catalogo(), source_id=8)
+    otro = _catalogo()
+    otro.canciones[0]["lines"] = otro.canciones[0]["lines"] + [("Línea nueva", "linea nueva")]
+    assert otro.firma() != _catalogo().firma()
+
+    llamadas = []
+    real = momentos.identificar
+    monkeypatch.setattr(momentos, "identificar",
+                        lambda t, c: llamadas.append(t) or real(t, c))
+    momentos.clasificar(segs, otro, source_id=8)
+    assert len(llamadas) == 3
+
+
+def test_una_cache_rota_no_tumba_nada(tmp_path, monkeypatch):
+    monkeypatch.setattr(momentos, "CACHE_DIR", tmp_path)
+    (tmp_path / "9.json").write_text("{esto no es json", encoding="utf-8")
+    segs = _bloque("ama ama ama y ensancha el alma", "dejo las ventanas sin cerrar",
+                   "y me voy a dar un garbeo")
+    assert _resumen(momentos.clasificar(segs, _catalogo(), source_id=9)) == \
+        _resumen(momentos.clasificar(segs, _catalogo()))

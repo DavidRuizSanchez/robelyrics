@@ -2089,10 +2089,19 @@ def admin_proposals_auto_schedule(
         q = q.filter(_Proposal.status == "approved")
     candidates = q.all()
 
+    from app.services.publishing import sale_sola
+
     result = BulkScheduleResult()
     valid = [p for p in candidates if p.status in ("proposed", "approved")]
+    # Lo que el juez retuvo se caería el día D: programarlo es programar un día sin
+    # post (#576 y #595 volvieron al calendario horas después de retenerse, 01-12-2026).
+    # Sale de aquí cuando pase el juicio o David la fuerce.
+    retenidas = [p for p in valid if not sale_sola(p)]
+    valid = [p for p in valid if sale_sola(p)]
+    for p in retenidas:
+        result.skipped.append({"id": p.id, "reason": "retenida por el juez"})
     if payload.ids:
-        valid_ids = {p.id for p in valid}
+        valid_ids = {p.id for p in valid} | {p.id for p in retenidas}
         for p in candidates:
             if p.id not in valid_ids:
                 result.skipped.append({"id": p.id, "reason": p.status})

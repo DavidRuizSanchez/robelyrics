@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Archivo diario de los logs de acceso de Caddy en la Mac (02-12-2026). Cada día a
+  las 11:15. Si la Mac duerme a esa hora, launchd lo lanza al despertar. Prod
+  guarda 30 días, así que basta con que corra una vez cada pocas semanas.
+
+  Instalar:
+    cp infra/local/archivar_logs.sh infra/local/anonimizar_logs.py "$HOME/Library/Application Support/robelyrics/"
+    chmod +x "$HOME/Library/Application Support/robelyrics/archivar_logs.sh"
+    cp infra/local/com.robelyrics.archivar-logs.plist ~/Library/LaunchAgents/
+    launchctl load ~/Library/LaunchAgents/com.robelyrics.archivar-logs.plist
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.robelyrics.archivar-logs</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/Users/david.ruiz/Library/Application Support/robelyrics/archivar_logs.sh</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key><integer>11</integer>
+        <key>Minute</key><integer>15</integer>
+    </dict>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/tmp/robelyrics-archivar-logs.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/robelyrics-archivar-logs.log</string>
+</dict>
+</plist>

@@ -234,7 +234,8 @@ def discos_citados(cuerpo: str, titulos_catalogo: list[str],
 # canciones, no es recorrer una trayectoria: «Bienvenidos al temporal» citaba cinco
 # discos así y quedó retenido por no mencionar la muerte. El redactor la tiene en los
 # hechos duros y puede usarla si viene a cuento; aquí solo no se exige.
-PIEZAS_DE_UNA_OBRA = frozenset({"album-anniversary", "album-historia", "spotlight", "song"})
+PIEZAS_DE_UNA_OBRA = frozenset({"album-anniversary", "album-historia", "spotlight", "song",
+                                "song-analysis"})
 
 
 def es_trayectoria(*, kind: str | None, subject: str, body_md: str,

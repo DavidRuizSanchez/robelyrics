@@ -4,6 +4,9 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import PublicFooter from "@/components/PublicFooter";
 import PublicHeader from "@/components/PublicHeader";
 import RepertorioEnDirecto from "@/components/estudio/RepertorioEnDirecto";
+import MapaRobe from "@/components/estudio/mapa-robe/MapaRobe";
+import type { Datos } from "@/components/estudio/mapa-robe/montar";
+import datosMapaRobe from "@/components/estudio/mapa-robe/datos-mapa-robe.json";
 import { ESTUDIOS, LICENCIA_CC_BY, estudioPorSlug } from "@/lib/estudios";
 import { AUTHOR_ID } from "@/lib/site";
 import { safeJsonLd } from "@/lib/safe-json-ld";
@@ -74,6 +77,9 @@ export default async function EstudioPage({ params }: Props) {
         {estudio.slug === "repertorio-en-directo-extremoduro-robe" ? (
           <RepertorioEnDirecto />
         ) : null}
+        {estudio.slug === "mapa-de-robe" ? (
+          <MapaRobe datos={datosMapaRobe as unknown as Datos} />
+        ) : null}
 
         <script
           type="application/ld+json"
@@ -123,7 +129,17 @@ export default async function EstudioPage({ params }: Props) {
                           license: LICENCIA_CC_BY,
                         })),
                       }
-                    : {}),
+                    : {
+                        // Sin descargas propias el estudio mezcla datos de
+                        // terceros (setlist.fm, fotos de prensa) y no admite una
+                        // licencia CC: se declaran las condiciones propias, que
+                        // Google acepta como CreativeWork (02-12-2026).
+                        license: {
+                          "@type": "CreativeWork",
+                          name: "Condiciones de uso de los datos de los estudios de Entre Interiores",
+                          url: urls.page("/legal/terminos#datos-estudios"),
+                        },
+                      }),
                 },
                 breadcrumbListNode(path, [
                   { name: "Entre Interiores", item: "/" },

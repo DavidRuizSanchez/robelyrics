@@ -154,7 +154,7 @@ export default async function AlbumPublicPage({
             className="!w-full !h-auto aspect-square"
           />
           <div>
-            <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent">
+            <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent">
               {detail.year} · {detail.kind}
             </p>
             <h1 className="font-serif text-4xl md:text-[64px] text-ink leading-[0.95] tracking-[-1px] mt-2 mb-4">
@@ -184,7 +184,7 @@ export default async function AlbumPublicPage({
         <AlbumDataTable detail={detail} />
 
         <section className="mt-12">
-          <h2 className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-5">
+          <h2 className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-5">
             Canciones
           </h2>
           <ol className="space-y-1">
@@ -194,7 +194,7 @@ export default async function AlbumPublicPage({
               // aquí `/${artistSlug}/${albumSlug}/${t.slug}` daría un 404.
               const href = t.path ?? `/${artistSlug}/${albumSlug}/${t.slug}`;
               const numero = (
-                <span className="font-mono text-[11px] text-ink-faint tabular-nums w-8 text-right shrink-0">
+                <span className="font-mono text-[13px] text-ink-faint tabular-nums w-8 text-right shrink-0">
                   {t.track_number ?? i + 1}
                 </span>
               );
@@ -204,7 +204,7 @@ export default async function AlbumPublicPage({
                 </span>
               );
               const origen = t.from_album ? (
-                <span className="font-mono text-[10px] tracking-[1.5px] uppercase text-ink-faint">
+                <span className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint">
                   {t.is_rerecording ? "regrabación · " : ""}
                   {t.from_album}
                   {t.from_year ? ` (${t.from_year})` : ""}

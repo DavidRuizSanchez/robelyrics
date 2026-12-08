@@ -59,7 +59,7 @@ export default async function SellosPage() {
         />
 
         <header className="mb-14">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-2">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
             la trastienda
           </p>
           <h1 className="font-serif text-5xl md:text-[80px] text-ink leading-[0.95] tracking-[-2px] m-0">
@@ -111,14 +111,14 @@ export default async function SellosPage() {
                         </span>
                       )}
                     </div>
-                    <p className="font-mono text-[9px] tracking-[2px] uppercase text-accent mb-1">
+                    <p className="font-mono text-[12px] tracking-[1px] uppercase text-accent mb-1">
                       sello
                     </p>
                     <h2 className="font-serif text-2xl text-ink group-hover:text-accent transition-colors leading-tight">
                       {b.name}
                     </h2>
                     {years && (
-                      <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mt-2">
+                      <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mt-2">
                         {years}
                       </p>
                     )}

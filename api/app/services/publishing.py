@@ -33,7 +33,7 @@ from datetime import UTC, datetime, timedelta
 from typing import NotRequired, TypedDict
 
 import httpx
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, case, or_
 from sqlalchemy.orm import Session
 
 from app.db.models import Post
@@ -51,6 +51,25 @@ PUBLISH_SLOT_DAYS = [1, 3, 5, 0]
 # Kinds que ignoran el cap porque tienen fecha calendario obligatoria.
 CAP_EXEMPT_KINDS = {"anniversary", "album-anniversary"}
 
+# Veredictos del juicio al preparar con los que una pieza NO sale sola el día D
+# (`materialize_proposals` la retiene en 0,02 s). Tenerlas en el calendario o en la
+# repesca es programar un día sin post: el 01-12-2026 la repesca gastó sus tres
+# intentos en dos retenidas y una noticia sin artículo.
+VEREDICTOS_QUE_NO_SALEN = ("retenida", "para_tu_lectura")
+
+
+def sale_sola(p) -> bool:
+    """¿Puede publicarse esta propuesta el día D sin que nadie la toque?
+
+    No, si el juicio al preparar la retuvo o la dejó para que la lea David, salvo que
+    él la haya forzado («publicar tal cual»)."""
+    return bool(p.force_publish) or (p.review_verdict not in VEREDICTOS_QUE_NO_SALEN)
+
+
+def fecha_atada(p) -> bool:
+    """Efeméride, evento o fecha sugerida propia: su día es su día y no se mueve."""
+    return bool(p.kind in CAP_EXEMPT_KINDS or p.event_date or p.recommended_date)
+
 # A partir de cuántos días esperando en `pending_review` una entrada se considera
 # que «se está pudriendo». Vive aquí, y no en el script del digest ni en el
 # frontend, porque lo consumen los tres: el correo diario lo usa para el aviso y
@@ -65,6 +84,28 @@ MAX_REVIEW_EMAIL_ITEMS = 15
 # Antelación mínima (días) para publicar una noticia de un evento ANTES de que
 # ocurra. Una pieza "a futuro" debe salir con margen, no el mismo día.
 EVENT_LEAD_DAYS = 3
+
+
+def primer_dia_libre(db: Session, *, desde=None, horizonte_dias: int = 60):
+    """El primer día, desde mañana, sin ninguna propuesta programada.
+
+    Lo usa «Publicar tal cual» del correo de retenidas: la pieza que David da por buena
+    sale cuanto antes sin quitarle el día a otra."""
+    from app.db.models import ContentProposal
+
+    hoy = desde or _now().date()
+    ocupados = {
+        d for (d,) in db.query(ContentProposal.scheduled_for)
+        .filter(ContentProposal.status == "scheduled")
+        .filter(ContentProposal.scheduled_for.isnot(None))
+        .filter(ContentProposal.scheduled_for > hoy)
+        .all()
+    }
+    for i in range(1, horizonte_dias + 1):
+        dia = hoy + timedelta(days=i)
+        if dia not in ocupados:
+            return dia
+    return hoy + timedelta(days=horizonte_dias + 1)
 
 
 def recommended_from_event(event_date, today, *, lead_days: int = EVENT_LEAD_DAYS):
@@ -116,6 +157,10 @@ def backfill_candidates(db: Session, today, *, exclude_ids=(), limit: int = 3) -
                                      ContentProposal.review_verdict == "pasa"))
     q = (
         db.query(ContentProposal).filter(cond)
+        # Lo que el juez ya tumbó no tapa ningún hueco: se retendría otra vez.
+        .filter(or_(ContentProposal.force_publish.is_(True),
+                    ContentProposal.review_verdict.is_(None),
+                    ContentProposal.review_verdict.notin_(VEREDICTOS_QUE_NO_SALEN)))
         .filter(ContentProposal.kind.notin_(CAP_EXEMPT_KINDS))
         .filter(ContentProposal.event_date.is_(None))
         .filter(ContentProposal.body_md.isnot(None))
@@ -126,7 +171,9 @@ def backfill_candidates(db: Session, today, *, exclude_ids=(), limit: int = 3) -
     )
     if exclude_ids:
         q = q.filter(ContentProposal.id.notin_(list(exclude_ids)))
-    return q.order_by(ContentProposal.scheduled_for.nulls_last(),
+    # Primero lo que YA pasó el juicio: sale sin volver a tirar los dados del juez.
+    ya_juzgada = case((ContentProposal.review_verdict == "pasa", 0), else_=1)
+    return q.order_by(ya_juzgada, ContentProposal.scheduled_for.nulls_last(),
                       ContentProposal.review_score.desc().nulls_last(),
                       ContentProposal.id).limit(limit).all()
 

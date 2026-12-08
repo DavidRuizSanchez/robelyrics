@@ -198,6 +198,14 @@ def _should_send(db, data: dict, signature: str) -> tuple[bool, str]:
     return False, "lo mismo que el último aviso"
 
 
+def _quien(e: ErrataReport) -> str:
+    """Quién avisó, con su email si lo dejó: es lo que hace falta para contestarle."""
+    nombre = e.contact_name or e.reporter or "anónimo"
+    if e.contact_email:
+        return f"{html.escape(nombre)} · {html.escape(e.contact_email)}"
+    return html.escape(nombre)
+
+
 def _build_html(data: dict) -> str:
     er = data["erratas"]
     parts: list[str] = []
@@ -216,7 +224,7 @@ def _build_html(data: dict) -> str:
                 + (f"<br>mal: <i>{wrong}</i>" if wrong else "")
                 + (f"<br>debería: <i>{right}</i>" if right else "")
                 + (f"<br><span style='color:#888'>{why}</span>" if why else "")
-                + f" <span style='color:#888'>({e.reporter or 'anónimo'})</span></li>"
+                + f" <span style='color:#888'>({_quien(e)})</span></li>"
             )
         parts.append("</ul>")
         parts.append(f"<p><a href='{_SITE}/biblioteca/admin/erratas'>→ Gestionar erratas</a></p>")

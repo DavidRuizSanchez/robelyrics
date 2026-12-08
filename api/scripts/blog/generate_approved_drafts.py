@@ -56,6 +56,8 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=20)
     parser.add_argument("--juzgar", type=int, default=1,
                         help="borradores sin juzgar que se juzgan por pasada (cuesta LLM)")
+    parser.add_argument("--noticias", type=int, default=2,
+                        help="noticias sin veredicto que se preparan por pasada (cuesta LLM)")
     args = parser.parse_args()
 
     with SessionLocal() as db:
@@ -119,6 +121,36 @@ def main() -> None:
                 logger.exception("falló el juicio de la propuesta %s", p.id)
         if sin_juzgar:
             logger.info("Juzgadas: %d", len(sin_juzgar))
+
+        # Noticias sin veredicto: se juzgan con su artículo delante y se reescriben si
+        # hace falta (`noticia_prep`, 02-12-2026). Antes llegaban sin juzgar al día D y
+        # una sola tirada del juez las tumbaba para siempre. De dos en dos: cada una puede
+        # tardar minutos (reescritura + tres tiradas + comprobación de hechos).
+        from app.services.blog_gates import JuezCaido
+
+        noticias = (
+            db.query(ContentProposal)
+            .filter(ContentProposal.status.in_(("approved", "scheduled")))
+            .filter(ContentProposal.kind == "news")
+            .filter(ContentProposal.body_md.isnot(None))
+            .filter(ContentProposal.review_verdict.is_(None))
+            .filter(ContentProposal.force_publish.is_(False))
+            .order_by(ContentProposal.scheduled_for.nulls_last(), ContentProposal.created_at)
+            .limit(args.noticias)
+            .all()
+        )
+        for p in noticias:
+            try:
+                juicio = juzgar_borrador(db, p)
+                db.commit()
+                if juicio is None:
+                    logger.info("Noticia #%s: sin artículo, la decide su día", p.id)
+            except JuezCaido as exc:
+                db.rollback()
+                logger.warning("Noticia #%s sin juzgar (juez caído: %s): otra pasada", p.id, exc)
+            except Exception:  # noqa: BLE001
+                db.rollback()
+                logger.exception("falló la preparación de la noticia %s", p.id)
 
 
 if __name__ == "__main__":

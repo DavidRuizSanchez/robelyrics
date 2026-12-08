@@ -58,6 +58,65 @@ POR_HISTORIAS: ContextVar[bool] = ContextVar(
     "POR_HISTORIAS", default=os.environ.get("BLOG_DISCO_HISTORIAS") == "1")
 
 
+# Análisis de canción por historias (04-12-2026). Apagado hasta que David lo valide:
+# `BLOG_CANCION_HISTORIAS=1` o, en las pruebas en seco, `CANCION_POR_HISTORIAS.set(True)`.
+CANCION_POR_HISTORIAS: ContextVar[bool] = ContextVar(
+    "CANCION_POR_HISTORIAS", default=os.environ.get("BLOG_CANCION_HISTORIAS") == "1")
+
+
+def _cancion_por_historias(db, song, dossier, framing: str) -> dict | None:
+    from openai import OpenAI
+
+    from app.services import historias_disco
+    from app.services.news_research import _news_meta
+
+    album = db.get(Album, song.album_id) if song.album_id else None
+    client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+    historias = historias_disco.inventario_cancion_congelado(
+        db, song, album, hechos_duros=dossier.hard_facts)
+    TRAZA.clear()
+    TRAZA.extend({"historia": h.to_dict()} for h in historias)
+    encargo = ""
+    correcciones = _CORRECCIONES.get()
+    if correcciones:
+        encargo = correcciones[:800]
+    cuerpo = historias_disco.escribir_cancion(db, client, song, album, historias,
+                                              hechos_duros=dossier.hard_facts, encargo=encargo)
+    if not cuerpo:
+        return None
+    meta = _news_meta(dossier.subject, cuerpo)
+    return {"title": (meta.get("title") or dossier.subject)[:240],
+            "excerpt": meta.get("excerpt") or "", "body_md": cuerpo,
+            "meta_title": meta.get("meta_title") or "",
+            "meta_description": meta.get("meta_description") or "", "entities": []}
+
+
+def _tema_por_historias(db, p: ContentProposal) -> dict | None:
+    """Un post de TEMA (`ideas_temas`): el mismo inventario que midió la puerta, y sin
+    historias bastantes no hay post (no se cae a ningún generador clásico)."""
+    from openai import OpenAI
+
+    from app.services import historias_disco, ideas_temas
+    from app.services.news_research import _news_meta
+
+    tema = ideas_temas.Tema.de_ficha(p.title, p.angle or "", p.tema or {})
+    hechos = ideas_temas.hechos_de_tema(tema)
+    client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+    historias = historias_disco.inventario_tema_congelado(db, tema, hechos_duros=hechos)
+    TRAZA.clear()
+    TRAZA.extend({"historia": h.to_dict()} for h in historias)
+    correcciones = _CORRECCIONES.get()
+    cuerpo = historias_disco.escribir_pieza(
+        db, client, historias_disco.pieza_de_tema(tema, hechos), historias,
+        hechos_duros=hechos, encargo=(correcciones or "")[:800])
+    if not cuerpo:
+        return None
+    meta = _news_meta(tema.titulo, cuerpo)
+    return {"title": tema.titulo, "excerpt": meta.get("excerpt") or "", "body_md": cuerpo,
+            "meta_title": meta.get("meta_title") or "",
+            "meta_description": meta.get("meta_description") or "", "entities": []}
+
+
 def _por_historias(db, album, dossier, framing: str) -> dict | None:
     from openai import OpenAI
 
@@ -123,6 +182,11 @@ def _deep_body(
             # Sin historias bastantes no hay post de disco: no se cae al motor de fichas,
             # que es justo lo que David rechazó (18-11-2026).
             return None
+        if (entity_type == "song" and tipo_pieza == "song-analysis"
+                and CANCION_POR_HISTORIAS.get()):
+            # Igual que un disco: sin historias bastantes no hay análisis, y no se cae al
+            # motor de fichas, que es el que escribía «la letra no aclara…».
+            return _cancion_por_historias(db, entity, dossier, framing)
         material = dossier.material or ""
         if extra_material.strip():
             material = f"{material}\n\nINVESTIGACIÓN WEB (material real adicional):\n{extra_material}"
@@ -265,6 +329,14 @@ CONSULTAS_AMPLIAS = (
     "grabación y conciertos de {t}", "canciones de {t} y su significado",
     "músicos y formación de {t}", "{t} en directo y gira",
 )
+CONSULTAS_AMPLIAS_CANCION = (
+    "historia de la canción {t}", "Robe habla de {t}", "significado de la letra de {t}",
+    "{t} en directo", "quién compuso y quién toca en {t}",
+)
+# Un análisis de canción es más corto que un post de disco: las retenidas del
+# 01-12-2026 rondaban 2.250-3.500 caracteres y el juez les pedía unas 250 palabras de
+# sustancia, no el largo de un disco.
+MIN_CUERPO_POR_TIPO = {"song-analysis": 1800}
 # Lo que es central para la web (un disco, la efeméride de Robe) y no se tira por una
 # tirada del juez en la frontera: va a la lectura de David.
 PIEZAS_CENTRALES = frozenset({"album-anniversary", "anniversary"})
@@ -311,6 +383,7 @@ def _fichas_propias(db, entity_type: str, entity) -> str:
 
 
 LETRA_MAX_CHARS = 1400
+LETRA_CANCION_MAX_CHARS = 5000
 
 
 def _letras_del_disco(db, entity_type: str, entity) -> str:
@@ -318,6 +391,14 @@ def _letras_del_disco(db, entity_type: str, entity) -> str:
     un disco solo traía un resumen corto por canción, sin versos: el juez pedía «versos
     que sostengan la lectura» y el redactor no tenía ninguno (18-11-2026). Cada verso que
     se cite lo sigue comprobando `lyric_guard` contra la letra."""
+    if entity_type == "song":
+        # El análisis de UNA canción: su letra entera. Sin ella, «Posado en un nenúfar»
+        # salió sin un solo verso citado (01-12-2026) y el juez lo tumbó por eso.
+        letra = (getattr(entity, "lyrics_clean", None) or "").strip()
+        if not letra:
+            return ""
+        return (f"[LETRA · «{entity.title}»] (verso citable LITERAL, nombrando la canción)\n"
+                + letra[:LETRA_CANCION_MAX_CHARS])
     if entity_type != "album":
         return ""
     bloques = []
@@ -350,20 +431,29 @@ def _buscar_lo_que_falta(db, client, tipo_pieza: str, dossier, subject: str
     from app.services.piece_checklist import Punto
 
     base = (subject or "").split(",")[0].strip()
+    artista = _artista_de(dossier.hard_facts)
     bloques, afirmable = [], {}
     puntos = list(pendientes(tipo_pieza, dossier.hard_facts))
     amplia = _BUSQUEDA_AMPLIA.get()
     if amplia:
         # Un punto «contexto» que no exige nada: su material solo engorda lo afirmable.
-        puntos.append(Punto("contexto", "contexto del disco", (), CONSULTAS_AMPLIAS))
+        amplias = CONSULTAS_AMPLIAS_CANCION if tipo_pieza == "song-analysis" else CONSULTAS_AMPLIAS
+        puntos.append(Punto("contexto", "contexto", (), amplias))
     for punto in puntos:
-        consultas = [c.format(t=base) for c in punto.consultas]
+        consultas = [c.format(t=base, a=artista) for c in punto.consultas]
         try:
             pasajes = material_para_consultas(db, consultas, k=8 if amplia else 4,
                                               max_pasajes=10 if amplia else 5)
         except Exception as exc:  # noqa: BLE001
             logger.warning("[draft] búsqueda de «%s» falló: %s", punto.clave, exc)
-            continue
+            pasajes = []
+        if punto.web:
+            # Lo que el corpus no trae se busca online (David, 01-12-2026: el análisis
+            # musical de una canción). Entra como FONDO, nunca se nombra, y solo se
+            # afirma lo que `corroborar` confirma, como cualquier dato de terceros.
+            web = _material_web([c.format(t=base, a=artista) for c in punto.web])
+            if web:
+                pasajes = pasajes + web
         if not pasajes:
             continue
         propios = [x for x in pasajes if x.get("kind") in ("robe_interview", "entorno_interview")]
@@ -387,6 +477,103 @@ def _buscar_lo_que_falta(db, client, tipo_pieza: str, dossier, subject: str
         logger.info("[draft] «%s»: %d pasaje(s), %d propio(s), %d dato(s) corroborado(s)",
                     punto.clave, len(pasajes), len(propios), len(verificados))
     return "\n\n".join(bloques), afirmable
+
+
+def _artista_de(hechos_duros: str) -> str:
+    """El artista de la primera línea de los hechos duros de una canción («… es una
+    canción de Extremoduro, del disco …»). Vacío si no consta."""
+    import re
+
+    m = re.search(r"es una canción de ([^,.\n]+)", hechos_duros or "")
+    return m.group(1).strip() if m else ""
+
+
+# Sitios que no aportan material sobre la música: letras (el verso lo tenemos nosotros
+# y `lyric_guard` lo comprueba), vídeo y tiendas.
+_WEB_SIN_MATERIAL = ("letras.", "lyrics", "genius.com", "musixmatch", "youtube.", "youtu.be",
+                     "spotify.", "apple.com", "amazon.", "deezer.", "tiktok.", "instagram.",
+                     "facebook.", "entreinteriores.com")
+WEB_PAGINAS_MAX = 3
+
+
+def _material_web(consultas: list[str]) -> list[dict]:
+    """Pasajes de la web para `consultas`, con la forma de `material_para_consultas`
+    (`kind="web"`): los fragmentos de Google y el cuerpo de las primeras páginas.
+
+    No se nombra la fuente en ningún sitio (la voz es nuestra), y como `kind` no es
+    propio, todo va al fondo: lo afirmable sale de `corroborar`."""
+    from app.services.article_extract import fetch_article
+    from app.services.news_research import web_research
+
+    vistos, hits = set(), []
+    for q in consultas:
+        for h in web_research(q, n=6):
+            url = h.get("url") or ""
+            if not url or url in vistos or any(x in url for x in _WEB_SIN_MATERIAL):
+                continue
+            vistos.add(url)
+            hits.append(h)
+    pasajes = [{"kind": "web", "title": h["title"], "url": h["url"],
+                "fragmento": f"{h['title']}: {h['snippet']}"}
+               for h in hits if h.get("snippet")]
+    for h in hits[:WEB_PAGINAS_MAX]:
+        art = fetch_article(h["url"], max_chars=6000, resolve_google=False)
+        if art.ok and art.text:
+            pasajes.append({"kind": "web", "title": h["title"], "url": h["url"],
+                            "fragmento": art.text})
+    logger.info("[draft] web: %d resultado(s), %d pasaje(s) para %s", len(hits), len(pasajes),
+                consultas[:1])
+    return pasajes
+
+
+MIN_MATERIAL_MUSICAL = 2
+
+
+def material_musical(db, song) -> tuple[int, str]:
+    """Cuánto material AFIRMABLE hay sobre la música de una canción: (n, detalle).
+
+    Medido el 01-12-2026 con tres análisis retenidos: la web trae 5-24 pasajes por
+    canción, pero `corroborar` confirma 0-1 dato musical, y el juez (cuyo listón no se
+    toca) no aprueba un análisis sin música. Cuentan solo dos cosas, y que NOMBREN la
+    canción: lo que dijo Robe o su entorno, y los datos de la web corroborados. Un
+    vecino semántico de una entrevista no responde a «cómo suena esto»."""
+    from openai import OpenAI
+
+    from app.services.catalog_ideas import PROPIOS, nombra
+    from app.services.corpus_for_queries import (
+        corroborar,
+        es_entrevista_transcrita,
+        material_para_consultas,
+    )
+    from app.services.piece_checklist import LISTAS
+
+    album = db.get(Album, song.album_id) if getattr(song, "album_id", None) else None
+    artista = ""
+    if album is not None:
+        art = db.get(Artist, album.artist_id)
+        artista = art.name if art else ""
+    musica = next(p for p in LISTAS["song-analysis"] if p.clave == "musica")
+    consultas = [c.format(t=song.title, a=artista) for c in musica.consultas]
+    try:
+        pasajes = material_para_consultas(db, consultas, k=4, max_pasajes=8)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[draft] material musical de «%s»: corpus falló: %s", song.title, exc)
+        pasajes = []
+    propios = [x for x in pasajes
+               if (x.get("kind") in PROPIOS or es_entrevista_transcrita(x.get("kind"), x.get("title")))
+               and nombra(x.get("fragmento") or "", song.title)]
+    web = _material_web([c.format(t=song.title, a=artista) for c in musica.web])
+    hechos = (f"«{song.title}» es una canción de {artista}"
+              + (f", del disco «{album.title}» ({album.year})." if album else "."))
+    verificados: list[str] = []
+    fondo = "\n\n".join(x["fragmento"] for x in web if nombra(x["fragmento"], song.title))
+    if fondo:
+        client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+        verificados, _ = corroborar(client, fondo, hechos, consultas, db=db)
+    detalle = (f"{len(propios)} de Robe o su entorno, {len(verificados)} corroborado(s) de "
+               f"{len(web)} pasaje(s) web")
+    logger.info("[draft] material musical de «%s»: %s", song.title, detalle)
+    return len(propios) + len(verificados), detalle
 
 
 def _primary_keyword(p: ContentProposal) -> str:
@@ -473,6 +660,10 @@ def tipo_pieza_de(p: ContentProposal) -> str:
     from app.services.catalog_ideas import entidad_de
     if entidad_de(p.source_type) == ("album", "historia"):
         return "album-historia"
+    if getattr(p, "source_type", None) == "tema":
+        return "tema"
+    if p.kind == "spotlight" and getattr(p, "source_type", None) == "song":
+        return "song-analysis"
     return p.kind
 
 
@@ -493,6 +684,9 @@ def generate_body(db, p: ContentProposal) -> dict | None:
             _serp = build_brief(p.target_keyword or p.title or "")
         except Exception as exc:  # noqa: BLE001 — el brief es opcional
             logger.warning("draft: brief SERP falló: %s", exc)
+
+    if p.source_type == "tema" and getattr(p, "tema", None):
+        return _tema_por_historias(db, p)
 
     from app.services.catalog_ideas import entidad_de
     cat = entidad_de(p.source_type)
@@ -521,11 +715,15 @@ def generate_body(db, p: ContentProposal) -> dict | None:
                 + (f" del disco «{album.title}»" if album else "")
                 + ". CITA versos textuales concretos entre comillas (copiados LITERAL "
                 "de la letra real que tienes en el material [LETRA]; nunca inventes un "
-                "verso), explica su significado, la música y su contexto. Nada genérico."
+                "verso), explica su significado, la música y su contexto. Nada genérico. "
+                "Nunca enumeres lo que la letra NO dice, NO aclara o NO explica: di lo que "
+                "sí dice y lo que significa."
             ),
-            tier=_tier, serp_guidance=_serp,
+            tier=_tier, serp_guidance=_serp, tipo_pieza="song-analysis",
         )
-        if deep:
+        if deep or CANCION_POR_HISTORIAS.get():
+            # Por historias, sin material no hay análisis: el generador clásico de abajo
+            # es justo el que escribía «la letra no aclara…».
             return deep
         try:
             ctx = song_context(db, song.id)
@@ -940,6 +1138,10 @@ def hechos_de_propuesta(db, p: ContentProposal) -> str:
     from app.services.catalog_ideas import entidad_de
     from app.services.deep_research import _hard_facts, entity_names
 
+    if p.source_type == "tema" and getattr(p, "tema", None):
+        from app.services import ideas_temas
+        return ideas_temas.hechos_de_tema(ideas_temas.Tema.de_ficha(p.title, p.angle or "",
+                                                                    p.tema))
     tipo, entidad = None, None
     cat = entidad_de(p.source_type)
     if cat and p.source_id:
@@ -979,6 +1181,8 @@ def material_propio_de_propuesta(db, p: ContentProposal) -> str:
         so = db.get(Song, p.source_id)
         if so:
             return _fichas_propias(db, "song", so) + "\n\n" + (so.lyrics_clean or "")
+    if p.source_type == "tema" and getattr(p, "tema", None):
+        return hechos_de_propuesta(db, p)
     return ""
 
 
@@ -986,8 +1190,15 @@ def con_nota(veredicto: dict, previas) -> dict:
     """El veredicto nuevo, sin perder la nota del editor. La nota vive en
     `review_reasons["nota"]` y el primer juicio la pisaba: la #417 se reescribió el
     19-11-2026 sin su enfoque («el primer aniversario de la muerte de Robe»)."""
-    nota = previas.get("nota") if isinstance(previas, dict) else None
-    return {**veredicto, "nota": nota} if nota else veredicto
+    previas = previas if isinstance(previas, dict) else {}
+    # También la marca de la reescritura automática de `calendario_blog`: sin ella, una
+    # efeméride retenida se reescribiría cada mañana sin llegar nunca a avisar.
+    # Y el redactor de una noticia y sus reescrituras (`noticia_prep`), o una noticia ya
+    # reescrita se volvería a reescribir, y el correo de retenidas no sabría cuántas van.
+    conservar = {k: previas[k] for k in ("nota", "reescrita_auto", "redactor", "reescrituras",
+                                         "avisada")
+                 if previas.get(k)}
+    return {**veredicto, **conservar}
 
 
 def _juzgar(db, p: ContentProposal, hard: str):
@@ -1003,8 +1214,9 @@ def _juzgar(db, p: ContentProposal, hard: str):
 def escrita_por_historias(p: ContentProposal) -> bool:
     """¿Esta propuesta la escribe el redactor por historias? (mismo criterio que
     `_deep_body`: disco + aniversario o historia de disco + interruptor encendido)."""
-    return bool(POR_HISTORIAS.get() and tipo_pieza_de(p) in ("album-anniversary",
-                                                             "album-historia"))
+    tipo = tipo_pieza_de(p)
+    return bool((POR_HISTORIAS.get() and tipo in ("album-anniversary", "album-historia"))
+                or (CANCION_POR_HISTORIAS.get() and tipo == "song-analysis"))
 
 
 def _corta(p: ContentProposal) -> bool:
@@ -1013,10 +1225,11 @@ def _corta(p: ContentProposal) -> bool:
 
     from app.services.piece_checklist import LISTAS
 
-    if tipo_pieza_de(p) not in LISTAS:
+    tipo = tipo_pieza_de(p)
+    if tipo not in LISTAS:
         return False
     texto = re.sub(r"(?m)^https?://\S+\s*$", "", p.body_md or "")
-    return len(texto.strip()) < MIN_CUERPO_CON_LISTON
+    return len(texto.strip()) < MIN_CUERPO_POR_TIPO.get(tipo, MIN_CUERPO_CON_LISTON)
 
 
 def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
@@ -1025,9 +1238,13 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
     Si no pasa por rigor, foco o voz, se reescribe con los motivos delante, hasta
     `MAX_REESCRITURAS` veces, y se queda la mejor versión. Lo que sigue sin pasar queda
     `retenida` con su motivo: no se programa ni se descarta en silencio (David,
-    18-11-2026: que pase, y retener es el último recurso). Las noticias no pasan por
-    aquí: su comprobación es contra su artículo, en `materialize_proposals`."""
-    if p.kind == "news" or not (p.body_md or "").strip():
+    18-11-2026: que pase, y retener es el último recurso). Las noticias van por
+    `noticia_prep.preparar_noticia`: se juzgan con su artículo delante (02-12-2026; antes
+    no se juzgaban hasta el día D, con una sola tirada y sin artículo)."""
+    if p.kind == "news":
+        from app.services.noticia_prep import preparar_noticia
+        return preparar_noticia(db, p, reescribir=reescribir)
+    if not (p.body_md or "").strip():
         return None
     hard = hechos_de_propuesta(db, p)
     intentos = 1
@@ -1106,6 +1323,15 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
     p.review_reasons = con_nota(juicio.to_dict(), getattr(p, "review_reasons", None))
     p.reviewed_at = datetime.now(UTC)
     p.review_attempts = intentos
+    from app.services.publishing import fecha_atada, sale_sola
+    if getattr(p, "status", None) == "scheduled" and not sale_sola(p) and not fecha_atada(p):
+        # Lo que no sale solo no ocupa el calendario: se caería el día D y el blog se
+        # quedaría sin post (01-12-2026). Vuelve a aprobadas, con su motivo, igual que
+        # hace `_retener` el día D, pero con días de margen para tapar el hueco. Una
+        # efeméride se queda: su día es su día, y la vigila `calendario_blog`.
+        logger.info("draft: propuesta %s sale del calendario (era del %s): no sale sola",
+                    p.id, p.scheduled_for)
+        p.status, p.scheduled_for = "approved", None
     logger.info("draft: propuesta %s %s (score %s, %d intento/s)%s", p.id, p.review_verdict,
                 juicio.score, intentos,
                 "" if juicio.pasa else f" — {juicio.bloquea}: {'; '.join(juicio.motivos)[:200]}")

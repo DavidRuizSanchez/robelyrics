@@ -77,7 +77,7 @@ export default async function EnlacesPage() {
       <PublicHeader />
       <main className="px-4 md:px-14 py-10 md:py-14 max-w-[760px] mx-auto">
         <header className="mb-10">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
             desde instagram
           </p>
           <h1 className="font-serif text-5xl md:text-[64px] text-ink leading-[0.95] tracking-[-1.5px] m-0">
@@ -111,7 +111,7 @@ export default async function EnlacesPage() {
                   </div>
                 )}
                 <div className="px-5 py-5 md:px-7 md:py-6">
-                  <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-2">
+                  <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
                     {t.etiqueta}
                   </p>
                   <h2 className="font-serif text-2xl md:text-[32px] text-ink group-hover:text-accent transition-colors leading-tight m-0">
@@ -122,7 +122,7 @@ export default async function EnlacesPage() {
                       {t.resumen}
                     </p>
                   )}
-                  <p className="mt-4 font-mono text-[11px] tracking-[2px] uppercase text-accent">
+                  <p className="mt-4 font-mono text-[13px] tracking-[1px] uppercase text-accent">
                     Leer →
                   </p>
                 </div>
@@ -132,7 +132,7 @@ export default async function EnlacesPage() {
         </ul>
 
         <nav aria-label="El resto de la web" className="pt-8 border-t border-divider">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-ink-dim mb-4">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-dim mb-4">
             y además
           </p>
           <ul className="space-y-3">
@@ -157,7 +157,7 @@ export default async function EnlacesPage() {
 
         {EXTERNOS.length > 0 && (
           <section aria-label="En otros medios" className="mt-12 pt-8 border-t border-divider">
-            <p className="font-mono text-[10px] tracking-[3px] uppercase text-ink-dim mb-4">
+            <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-dim mb-4">
               en otros medios
             </p>
             <ul className="space-y-3">
@@ -170,7 +170,7 @@ export default async function EnlacesPage() {
                     data-cursor="hover"
                     className="group block border border-divider hover:border-accent px-5 py-4 transition-colors"
                   >
-                    <span className="block font-mono text-[10px] tracking-[2px] uppercase text-accent mb-1">
+                    <span className="block font-mono text-[12px] tracking-[1px] uppercase text-accent mb-1">
                       {x.formato} · {x.medio} ↗
                     </span>
                     <span className="block font-serif text-xl text-ink group-hover:text-accent transition-colors leading-tight">

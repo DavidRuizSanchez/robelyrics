@@ -133,3 +133,19 @@ semana 4 se desinstala solo. Datos, estado (`enviadas.txt`) y copia de cada info
 **Nada que lea launchd puede estar en `~/Documents`**: TCC deja a python pero no a
 `rsync` («Operation not permitted»). Por eso `gsc_weekly.sh` copia los JSON a
 `gsc_staging/` antes de subirlos; hasta el 11-11-2026 el volcado no llegaba a prod.
+
+## Archivo de los logs de acceso de Caddy (02-12-2026)
+
+`archivar_logs.sh` + `anonimizar_logs.py` + `com.robelyrics.archivar-logs.plist`: cada
+día a las 11:15 (o al despertar la Mac). Prod rota a medianoche UTC y guarda 30 días
+(`/opt/caddy/Caddyfile`: `roll_at 00:00`, `roll_keep_for 720h`). El job:
+
+1. trae a `~/Library/Application Support/robelyrics/logs/bruto/` los rotados que falten
+   (con IPs completas, modo 600);
+2. hace de cada uno una copia en `logs/anonimo/` con las IPs de visitante truncadas
+   (/24 y /48) y sin cookies, que es la que se guarda para siempre;
+3. borra el bruto de más de 30 días (contados desde la rotación), solo si ya tiene su
+   copia anónima. Es lo que permite la política de privacidad.
+
+Instalación: ver el comentario del plist. Log: `/tmp/robelyrics-archivar-logs.log`.
+Probar a mano: `bash "$HOME/Library/Application Support/robelyrics/archivar_logs.sh"`.

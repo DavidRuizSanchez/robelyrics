@@ -11,6 +11,7 @@ from sqlalchemy import text
 from app.config import get_settings
 from app.db.session import SessionLocal
 from app.routers import admin as admin_router
+from app.routers import admin_accesos as admin_accesos_router
 from app.routers import admin_cambios as admin_cambios_router
 from app.routers import auth as auth_router
 from app.routers import catalog as catalog_router
@@ -47,6 +48,7 @@ app.include_router(catalog_router.router)
 app.include_router(search_router.router)
 app.include_router(admin_router.router)
 app.include_router(admin_cambios_router.router)
+app.include_router(admin_accesos_router.router)
 app.include_router(public_router.router)
 app.include_router(sources_router.router)
 app.include_router(consult_router.router)

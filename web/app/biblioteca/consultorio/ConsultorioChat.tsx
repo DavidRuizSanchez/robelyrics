@@ -82,7 +82,7 @@ export default function ConsultorioChat({
           type="submit"
           data-cursor="hover"
           disabled={pending || question.trim().length < 3}
-          className="mt-3 font-mono text-[11px] tracking-[2.5px] uppercase border border-accent/60 text-accent hover:bg-accent hover:text-white px-5 py-2 transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-accent"
+          className="mt-3 font-mono text-[13px] tracking-[1.5px] uppercase border border-accent/60 text-accent hover:bg-accent hover:text-white px-5 py-2 transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-accent"
         >
           {pending ? "escuchando al viento…" : "preguntar"}
         </button>
@@ -94,7 +94,7 @@ export default function ConsultorioChat({
 
       {turns.length === 0 && !pending && (
         <div className="mt-8">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-ink-faint mb-3">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint mb-3">
             por ejemplo
           </p>
           <ul className="flex flex-wrap gap-2">
@@ -120,7 +120,7 @@ export default function ConsultorioChat({
       <div className="mt-10 space-y-10">
         {turns.map((t, i) => (
           <article key={i} className="border-t border-divider pt-6">
-            <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mb-3">
+            <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mb-3">
               le preguntaste
             </p>
             <p className="font-serif text-ink-dim text-lg mb-5">{t.question}</p>
@@ -128,7 +128,7 @@ export default function ConsultorioChat({
               {t.answer}
             </div>
             {!t.grounded && (
-              <p className="mt-4 font-mono text-[10px] tracking-[1px] text-ink-faint italic">
+              <p className="mt-4 font-mono text-[12px] tracking-[1px] text-ink-faint italic">
                 (de esto Robe no dejó dicho nada concreto: te responde a su manera,
                 sin ponerle palabras que no fueran suyas)
               </p>

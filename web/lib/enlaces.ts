@@ -9,6 +9,7 @@ export type Destacado =
   | { tipo: "post"; slug: string };
 
 export const DESTACADOS: Destacado[] = [
+  { tipo: "estudio", slug: "mapa-de-robe" },
   { tipo: "estudio", slug: "repertorio-en-directo-extremoduro-robe" },
   { tipo: "post", slug: "flores-amarillas-2027-tributo-a-robe-en-plasencia" },
 ];
@@ -26,6 +27,20 @@ export type Externo = {
 };
 
 export const EXTERNOS: Externo[] = [
+  {
+    url: "https://www.elperiodicoextremadura.com/caceres-local/2026/12/06/243-huellas-robe-primeros-acordes-137100795.html",
+    medio: "El Periódico de Extremadura",
+    formato: "Reportaje",
+    titulo: "El homenaje, en El Periódico de Extremadura",
+    nota: "Cómo nació el mapa: la cinta de la maqueta, los dieciséis momentos de Plasencia y los boletos que llegaron a la Casa Real",
+  },
+  {
+    url: "https://metalcry.com/tras-las-huellas-de-robe-iniesta-un-mapa-interactivo-recorre-su-vida-y-su-legado-musical/",
+    medio: "Metalcry",
+    formato: "Artículo",
+    titulo: "El mapa de Robe, en Metalcry",
+    nota: "Los 76 momentos y los 243 lugares del homenaje, de Plasencia al otro lado del charco",
+  },
   {
     url: "https://www.laganzua.net/entrevistas/entrevista-david-ruiz-entre-interiores-338",
     medio: "La Ganzúa",

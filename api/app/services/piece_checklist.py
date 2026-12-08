@@ -24,8 +24,12 @@ class Punto:
     # escribir con el material (no depende de un dato concreto).
     cubierto_por: tuple[str, ...] = ()
     # Si ningún hecho duro lo cubre, qué se le pregunta al corpus para buscarlo
-    # («{t}» = el título). Un punto sin consultas y sin hecho, no se exige.
+    # («{t}» = el título, «{a}» = el artista). Un punto sin consultas y sin hecho, no se exige.
     consultas: tuple[str, ...] = ()
+    # Y qué se busca en la WEB si el corpus no lo trae (David, 01-12-2026: el análisis
+    # musical de una canción no está en el corpus; se busca online). Lo encontrado entra
+    # como fondo y solo se afirma lo que `corroborar` confirma.
+    web: tuple[str, ...] = ()
 
 
 LISTAS: dict[str, tuple[Punto, ...]] = {
@@ -58,6 +62,43 @@ LISTAS: dict[str, tuple[Punto, ...]] = {
 
 # «Cómo se hizo un disco» (idea de catálogo) pide lo mismo que su aniversario.
 LISTAS["album-historia"] = LISTAS["album-anniversary"]
+
+# Análisis de una canción (spotlight). El juez exige «versos citados, significado
+# concreto, música/contexto del disco» (`editorial_review._RUBRIC`), y el redactor no
+# tenía listón ni búsqueda: le llegaba el dossier sin nada sobre la música y
+# respondía «la letra no aclara…». Cinco retenidas (34-58) el 01-12-2026. Criterio de
+# David: el listón NO se toca; el material musical se busca online.
+LISTAS["song-analysis"] = (
+    Punto("versos", "dos a cuatro versos LITERALES de [LETRA], cada uno explicado, nombrando "
+          "la canción"),
+    Punto("significado", "una lectura propia y concreta que conecte los detalles de la letra "
+          "(NO un resumen de escenas, NO una lista de lo que la letra no dice)"),
+    Punto("musica", "cómo suena: instrumentos, arreglos, quién toca, cómo se grabó", (),
+          ("arreglos e instrumentos de la canción {t}", "cómo suena {t} de {a}",
+           "músicos que tocan en {t}"),
+          web=("{t} {a} canción guitarra arreglos", "{t} {a} grabación músicos",
+               "{t} {a} análisis musical")),
+    Punto("origen", "cómo nació la canción o lo que contó Robe de ella", (),
+          ("Robe habla de la canción {t}", "cómo nació la canción {t}"),
+          web=("{t} {a} Robe entrevista canción",)),
+    # La primera línea de los hechos duros de una canción es ««Título» es una canción de
+    # X, del disco «Y» (año)»: si está, el disco se puede contar.
+    Punto("disco", "su lugar en el disco y en la trayectoria, en una o dos frases",
+          ("«",)),
+)
+
+
+# Un post de TEMA (`ideas_temas`, 04-12-2026): ni disco ni canción, un asunto transversal
+# («Robe de joven», «los videoclips de Extremoduro»). Sin listón propio el juez lo medía
+# con la vara genérica, como pasó con los spotlights.
+LISTAS["tema"] = (
+    Punto("hechos", "los hechos concretos del tema, con fechas, lugares y nombres"),
+    Punto("voz", "lo que contaron Robe o su entorno, si consta", (),
+          ("Robe cuenta {t}", "entrevista a Robe sobre {t}")),
+    Punto("obra", "su relación con discos o canciones concretas, nombradas por su TÍTULO"),
+    Punto("contexto", "dónde encaja en la trayectoria de Robe y Extremoduro, en una o dos "
+          "frases"),
+)
 
 
 @dataclass

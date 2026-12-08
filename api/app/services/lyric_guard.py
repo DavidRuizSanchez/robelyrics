@@ -97,12 +97,18 @@ def best_ratio(quote_norm: str, lyrics_norm: str) -> float:
     matcher = difflib.SequenceMatcher(None, quote_norm, "")
     matcher.set_seq1(quote_norm)
     # Ventanas de tamaño n-1..n+1 para tolerar una palabra de más/menos (elisión).
+    # Contra una línea más corta que la cita, las tres ventanas son la línea
+    # entera: se mide una vez (mismo resultado, un tercio del trabajo).
+    vistas: set[str] = set()
     for win in (n, n + 1, max(1, n - 1)):
         upper = len(l_tokens) - win + 1
         if upper < 1:
             upper = 1
         for i in range(0, upper):
             cand = " ".join(l_tokens[i:i + win])
+            if cand in vistas:
+                continue
+            vistas.add(cand)
             matcher.set_seq2(cand)
             # quick_ratio es una cota superior barata: si ni así llega, no calcula ratio.
             if matcher.quick_ratio() <= best:

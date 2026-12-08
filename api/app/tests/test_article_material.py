@@ -63,6 +63,9 @@ PANTALLA_COOKIES = (
 @pytest.fixture
 def red(monkeypatch):
     """Inyecta un transporte de httpx. Devuelve el registro de peticiones."""
+    # Cada test simula su propia respuesta de Google: sin vaciar la caché de lo ya
+    # resuelto (02-12-2026), el primero contestaría por todos los demás.
+    monkeypatch.setattr(gnu, "_RESUELTAS", {})
     def _montar(handler):
         vistas: list[httpx.Request] = []
 

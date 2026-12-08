@@ -392,6 +392,11 @@ DEFAULT_MIX = {
     "product": 1,
 }
 
+# Quién cubre lo que no da un pozo agotado. Las efemérides van a su día y el producto
+# tiene su cuota: lo que no den, no se rellena.
+RELEVO = "quote"
+TIPOS_SIN_RELEVO = ("ephemeris", "product", RELEVO)
+
 _GENERATORS = {
     "quote": gen_quotes,
     "ephemeris": gen_ephemerides,
@@ -404,9 +409,10 @@ _GENERATORS = {
 def generate_batch(db: Session, mix: dict[str, int] | None = None) -> list[dict]:
     """Genera un lote de candidatos evergreen repartido por tipo, deduplicado
     contra todo lo que ya pasó por la cola."""
-    mix = mix or DEFAULT_MIX
+    mix = dict(mix or DEFAULT_MIX)
     used = used_content_keys(db)
     batch: list[dict] = []
+    deficit = 0
     for tipo, n in mix.items():
         gen = _GENERATORS.get(tipo)
         if not gen or n <= 0:
@@ -418,4 +424,17 @@ def generate_batch(db: Session, mix: dict[str, int] | None = None) -> list[dict]
             candidatos = []
         logger.info("[evergreen] %s: %d candidatos", tipo, len(candidatos))
         batch.extend(candidatos)
+        if tipo not in TIPOS_SIN_RELEVO:
+            deficit += max(0, n - len(candidatos))
+    # Un pozo agotado no deja el hueco vacío (04-12-2026: anécdotas y frases de Robe
+    # llevaban desde junio sin dar nada y el lote semanal se quedaba en 7). Lo que
+    # falte lo cubren los versos, que son el pozo grande.
+    if deficit and _GENERATORS.get(RELEVO):
+        try:
+            extra = _GENERATORS[RELEVO](db, deficit, used | {c.get("content_key") for c in batch})
+        except Exception as exc:  # noqa: BLE001
+            logger.error("[evergreen] relevo %s falló: %s", RELEVO, exc)
+            extra = []
+        logger.info("[evergreen] relevo: %d %s por %d que faltaban", len(extra), RELEVO, deficit)
+        batch.extend(extra)
     return batch

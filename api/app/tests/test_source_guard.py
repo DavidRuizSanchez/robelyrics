@@ -112,3 +112,14 @@ def test_un_nombre_de_una_palabra_en_minuscula_no_es_quien_habla():
     assert _primer_hablante("El capi del grupo recordó lo que Robe contó a El País") is None
     assert _primer_hablante("Capi recordó lo que Robe contó a El País") == "Capi"
     assert _primer_hablante("UOHO recordó lo que Robe contó a El País") == "Uoho"
+
+
+def test_una_busqueda_de_felicidad_no_es_metatexto():
+    """04-12-2026: «búsqueda» suelta es una palabra normal; solo cuenta en sentido SEO."""
+    from app.services.source_guard import metatexto
+    assert not metatexto("En «Viajando por el interior» el viaje se convierte en una "
+                         "búsqueda de felicidad que se pierde y vuelve a empezar.")
+    assert not metatexto("Su búsqueda de la libertad marca todo el disco.")
+    assert metatexto("Estos nombres responden a las búsquedas «integrantes de Extremoduro».")
+    assert metatexto("La búsqueda «quién es Robe» la responde esta página.")
+    assert metatexto("Así aparece en las búsquedas de Google.")

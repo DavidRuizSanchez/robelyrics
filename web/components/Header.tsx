@@ -63,17 +63,17 @@ export default function Header({ isAdmin = false }: { isAdmin?: boolean }) {
       </Link>
 
       {/* === DESKTOP === */}
-      <nav className="hidden lg:flex items-center gap-6 font-mono text-[10px] tracking-[2.5px] uppercase">
+      <nav className="hidden lg:flex items-center gap-6 font-mono text-[12px] tracking-[1.5px] uppercase">
         <ArtistDropdown slug="extremoduro" label="Extremoduro" />
         <ArtistDropdown slug="robe" label="Robe" />
         <Link href="/blog" data-cursor="hover" className={linkCls}>De manera urgente</Link>
         <Link href="/biblioteca/consultorio" data-cursor="hover" className="text-accent hover:text-ink transition-colors">Pregúntale al viento</Link>
         <Link href="/biblioteca?mode=semantic#search" data-cursor="hover" className="text-accent hover:text-ink transition-colors">Como lo diría Robe</Link>
         <Link href="/biblioteca/listas" data-cursor="hover" className={linkCls}>Listas</Link>
-        <Link href="/biblioteca/donar" data-cursor="hover" className={linkCls}>Apoyar</Link>
+        <Link href="/apoyar" data-cursor="hover" className={linkCls}>Apoyar</Link>
         {isAdmin && <Link href="/biblioteca/admin" data-cursor="hover" className={linkCls}>Admin</Link>}
         <form action="/logout" method="post" className="inline">
-          <button type="submit" data-cursor="hover" className="text-ink-faint hover:text-ink transition-colors font-mono uppercase tracking-[2.5px]">salir</button>
+          <button type="submit" data-cursor="hover" className="text-ink-faint hover:text-ink transition-colors font-mono uppercase tracking-[1.5px]">salir</button>
         </form>
       </nav>
 
@@ -88,16 +88,16 @@ export default function Header({ isAdmin = false }: { isAdmin?: boolean }) {
             <line x1="19" y1="5" x2="5" y2="19" className="hidden group-open:block" />
           </svg>
         </summary>
-        <nav className="absolute top-full left-0 right-0 bg-bg border-b border-divider px-5 py-5 flex flex-col gap-5 font-mono text-[11px] tracking-[2.5px] uppercase max-h-[80vh] overflow-y-auto">
+        <nav className="absolute top-full left-0 right-0 bg-bg border-b border-divider px-5 py-5 flex flex-col gap-5 font-mono text-[13px] tracking-[1.5px] uppercase max-h-[80vh] overflow-y-auto">
           <ArtistAccordion slug="extremoduro" label="Extremoduro" />
           <ArtistAccordion slug="robe" label="Robe" />
           <Link href="/blog" className={linkCls}>De manera urgente</Link>
           <Link href="/biblioteca/consultorio" className="text-accent hover:text-ink transition-colors">Pregúntale al viento</Link>
           <Link href="/biblioteca?mode=semantic#search" className="text-accent hover:text-ink transition-colors">Como lo diría Robe</Link>
           <Link href="/biblioteca/listas" className={linkCls}>Listas</Link>
-          <Link href="/biblioteca/donar" className={linkCls}>Apoyar el proyecto</Link>
+          <Link href="/apoyar" className={linkCls}>Apoyar el proyecto</Link>
           {isAdmin && <Link href="/biblioteca/admin" className={linkCls}>Admin</Link>}
-          <form action="/logout" method="post"><button type="submit" className="text-ink-faint hover:text-ink transition-colors font-mono uppercase tracking-[2.5px]">salir</button></form>
+          <form action="/logout" method="post"><button type="submit" className="text-ink-faint hover:text-ink transition-colors font-mono uppercase tracking-[1.5px]">salir</button></form>
         </nav>
       </details>
     </header>

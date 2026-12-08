@@ -22,7 +22,7 @@ export default function NotFound() {
         textAlign: "center",
       }}
     >
-      <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-4">
+      <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-4">
         error 404
       </p>
       <h1 className="font-serif text-5xl md:text-[72px] text-ink leading-[0.95] tracking-[-1.5px] mb-6">
@@ -35,19 +35,19 @@ export default function NotFound() {
       <div className="flex flex-wrap items-center justify-center gap-3">
         <Link
           href="/"
-          className="border border-accent text-accent hover:bg-accent hover:text-white px-5 py-3 font-mono text-[11px] tracking-[2.5px] uppercase transition-colors"
+          className="border border-accent text-accent hover:bg-accent hover:text-white px-5 py-3 font-mono text-[13px] tracking-[1.5px] uppercase transition-colors"
         >
           volver al inicio
         </Link>
         <Link
           href="/discografia"
-          className="border border-divider text-ink-dim hover:text-ink hover:border-ink px-5 py-3 font-mono text-[11px] tracking-[2.5px] uppercase transition-colors"
+          className="border border-divider text-ink-dim hover:text-ink hover:border-ink px-5 py-3 font-mono text-[13px] tracking-[1.5px] uppercase transition-colors"
         >
           ver discografía
         </Link>
         <Link
           href="/buscar"
-          className="border border-divider text-ink-dim hover:text-ink hover:border-ink px-5 py-3 font-mono text-[11px] tracking-[2.5px] uppercase transition-colors"
+          className="border border-divider text-ink-dim hover:text-ink hover:border-ink px-5 py-3 font-mono text-[13px] tracking-[1.5px] uppercase transition-colors"
         >
           buscar
         </Link>

@@ -19,10 +19,13 @@ Temas vetados por David (18-11-2026): descargas y vida privada/parejas.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -333,15 +336,57 @@ def entidad_de(source_type: str | None) -> tuple[str, str] | None:
     return (TIPO_DE_CODIGO[t], angulo) if t in TIPO_DE_CODIGO and angulo else None
 
 
+HISTORIAS_CANDIDATAS_POR_PLAZA = 3
+
+
+def historias_del_disco(db, album_id: int) -> tuple[int, int] | None:
+    """(historias afirmables, mínimo para un post) del disco, o None si no se pudo medir.
+
+    El banco solo contaba pasajes del corpus que nombran el disco, y el redactor necesita
+    HISTORIAS afirmables: «Cómo se hizo» Deltoya, Rock transgresivo y Lo que aletea se
+    quedaron sin borrador y ocuparon el calendario hasta caerse (01-12-2026). Se mide con
+    el mismo inventario que usará el redactor (`inventario_congelado`, que se guarda: el
+    borrador no lo vuelve a pagar)."""
+    from app.db.models import Album
+    from app.services.deep_research import gather_entity_dossier
+    from app.services.historias_disco import inventario_congelado, pieza_de_disco
+
+    album = db.get(Album, album_id)
+    if album is None:
+        return None
+    try:
+        dossier = gather_entity_dossier(db, "album", album)
+        historias = inventario_congelado(db, album, hechos_duros=dossier.hard_facts)
+        return (sum(1 for h in historias if h.afirmable),
+                pieza_de_disco(db, album).min_historias)
+    except Exception as exc:  # noqa: BLE001 — sin medir no se propone
+        logger.warning("[catalogo] no se pudo medir el inventario de %s: %s", album_id, exc)
+        return None
+
+
 def filas_para_el_banco(db, *, n: int = CATALOGO_POR_SEMANA) -> list[dict]:
     """Las `n` mejores ideas, listas para `content_proposals` (sin target_keyword: el
     reparto «ampliar o nuevo» no las toca; su ángulo ya es distinto de la ficha)."""
     out = []
-    for i in banco(db, muestra=n, solo=ANGULOS_ACTIVOS)["muestra"]:
+    # Se piden de más: un disco puede no tener historias bastantes y se pasa al siguiente.
+    for i in banco(db, muestra=n * HISTORIAS_CANDIDATAS_POR_PLAZA, solo=ANGULOS_ACTIVOS)["muestra"]:
+        if len(out) >= n:
+            break
+        historias = None
+        if (i["tipo"], i["angulo"]) == ("album", "historia"):
+            historias = historias_del_disco(db, i["entidad_id"])
+            if historias is None or historias[0] < historias[1]:
+                logger.info("[catalogo] «%s» no entra: %s", i["titulo"],
+                            "no se pudo medir" if historias is None
+                            else f"{historias[0]} historia(s) afirmable(s) de "
+                                 f"{historias[1]} necesarias")
+                continue
         evidencia = (f"Material: {i['material_propio']} propio(s) de {i['material_total']} "
                      f"({'; '.join(i['fuentes'][:3])}). Demanda: GSC "
                      f"{'n/d' if i['gsc_impresiones'] is None else i['gsc_impresiones']} impr., "
                      f"volumen {'n/d' if i['volumen'] is None else i['volumen']}/mes.")
+        if historias:
+            evidencia += f" Historias afirmables: {historias[0]} (mínimo {historias[1]})."
         out.append({
             "kind": "evergreen",
             "source_type": source_type_de(i["tipo"], i["angulo"]),

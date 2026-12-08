@@ -54,6 +54,17 @@ class Estudio:
 
 ESTUDIOS: tuple[Estudio, ...] = (
     Estudio(
+        slug="mapa-de-robe",
+        titulo="Homenaje a Robe por el primer aniversario de su muerte: el mapa de su vida",
+        resumen=(
+            "La vida de Robe en un mapa: 76 acontecimientos en siete etapas y 243 "
+            "lugares, de Plasencia a Barakaldo y al otro lado del charco. Dónde vivió, "
+            "dónde tocó, dónde grabó, sus premios y homenajes, y los sitios que nombran "
+            "sus letras."
+        ),
+        publicado=date(2026, 12, 1),
+    ),
+    Estudio(
         slug="repertorio-en-directo-extremoduro-robe",
         titulo="Las 11 canciones de Extremoduro que nunca has escuchado en directo",
         resumen=(

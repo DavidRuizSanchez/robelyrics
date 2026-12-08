@@ -33,7 +33,7 @@ export default async function VerifyEmailPage({
       <div className="w-full max-w-sm border border-divider bg-paper/30 p-8 space-y-5 text-center">
         {state.kind === "ok" ? (
           <>
-            <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent">
+            <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent">
               ✓ email verificado
             </p>
             <p className="font-serif text-lg text-ink leading-relaxed">
@@ -42,14 +42,14 @@ export default async function VerifyEmailPage({
             <Link
               href="/biblioteca"
               data-cursor="hover"
-              className="inline-block w-full border border-accent bg-accent text-white hover:bg-accent-bright font-mono text-[11px] tracking-[3px] uppercase py-3 transition-colors"
+              className="inline-block w-full border border-accent bg-accent text-white hover:bg-accent-bright font-mono text-[13px] tracking-[1.5px] uppercase py-3 transition-colors"
             >
               entrar a la biblioteca →
             </Link>
           </>
         ) : (
           <>
-            <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent">
+            <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent">
               ✗ no se pudo verificar
             </p>
             <p className="font-serif italic text-ink-dim text-base leading-relaxed">
@@ -62,7 +62,7 @@ export default async function VerifyEmailPage({
             <Link
               href="/login"
               data-cursor="hover"
-              className="inline-block w-full border border-accent bg-accent text-white hover:bg-accent-bright font-mono text-[11px] tracking-[3px] uppercase py-3 transition-colors"
+              className="inline-block w-full border border-accent bg-accent text-white hover:bg-accent-bright font-mono text-[13px] tracking-[1.5px] uppercase py-3 transition-colors"
             >
               ir al login
             </Link>

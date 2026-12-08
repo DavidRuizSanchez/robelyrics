@@ -23,8 +23,8 @@ export default function YoutubeLink({
   // con la paleta. Hover invierte (relleno granate, texto papel).
   const sizeCls =
     size === "sm"
-      ? "text-[10px] px-2 py-1"
-      : "text-[11px] px-3 py-1.5";
+      ? "text-[12px] px-2 py-1"
+      : "text-[13px] px-3 py-1.5";
   const baseCls =
     "ml-auto inline-flex items-center gap-1.5 font-mono uppercase tracking-[1.5px] " +
     "border border-accent/60 bg-accent/15 text-accent " +

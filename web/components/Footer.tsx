@@ -12,7 +12,7 @@ export default function Footer() {
             color={T.inkDim}
             scale={0.75}
           />
-          <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mt-3.5">
+          <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mt-3.5">
             un cancionero íntimo · 2026
           </p>
         </div>
@@ -21,7 +21,7 @@ export default function Footer() {
           <DolphinMark size={36} color={T.inkFaint} />
         </div>
       </div>
-      <div className="mt-8 pt-5 border-t border-divider flex flex-col md:flex-row md:justify-between gap-3 font-mono text-[10px] tracking-[2px] text-ink-faint uppercase">
+      <div className="mt-8 pt-5 border-t border-divider flex flex-col md:flex-row md:justify-between gap-3 font-mono text-[12px] tracking-[1px] text-ink-faint uppercase">
         <span>No oficial · Letras © sus autores</span>
         <div className="flex gap-4">
           <Link href="/biblioteca" data-cursor="hover" className="hover:text-ink">

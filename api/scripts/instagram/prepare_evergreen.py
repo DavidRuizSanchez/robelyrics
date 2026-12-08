@@ -69,6 +69,9 @@ def _hueco_de_goteo(db) -> int:
             or_(publisher._publicable(), InstagramQueueItem.status == "proposed"),
             InstagramQueueItem.publish_on.is_(None),
             InstagramQueueItem.publish_at.is_(None),
+            # Los clips van por su carril (`VIDEO_BUFFER`): siete clips propuestos
+            # que esperan aprobación se comían el hueco entero del evergreen.
+            InstagramQueueItem.content_type != "clip",
         )
     ).scalar_one()
     return max(0, config.BACKLOG_THRESHOLD - int(en_cola))
