@@ -294,9 +294,13 @@ def test_la_primera_vez_se_amplia_y_pide_reescribir(monkeypatch):
     texto, ampliada = noticia_prep.ampliar_noticia(p, CUERPO_618, hoy=HOY)
     assert ampliada and texto.startswith(noticia_ampliada.CABECERA)
     assert p.ampliacion["hechos"][0]["dominio"] == "rockenfamilia.es"
-    # La segunda vez no se vuelve a buscar ni a reescribir.
+    # La segunda vez no se vuelve a buscar. Si la reescritura no salió (no está `aplicada`),
+    # se pide otra vez; si salió, ya no.
     monkeypatch.setattr(noticia_ampliada, "ampliar", lambda *a, **k: pytest.fail("otra vez"))
+    assert noticia_prep.ampliar_noticia(p, texto, hoy=HOY) == (texto, True)
+    p.ampliacion = {**p.ampliacion, "aplicada": True}
     assert noticia_prep.ampliar_noticia(p, texto, hoy=HOY) == (texto, False)
+    assert noticia_ampliada.Ampliacion.from_dict(p.ampliacion).hechos
 
 
 def test_solo_con_la_ficha_tambien_se_reescribe(monkeypatch):
@@ -344,3 +348,22 @@ def test_si_la_reescritura_por_datos_nuevos_falla_se_juzga_el_cuerpo_de_antes(mo
                         lambda db, p, t: juzgado.append(p.body_md) or Juicio(True, None, [], 80))
     noticia_prep.preparar_noticia(None, p, articulo=ARTICULO, hoy=HOY)
     assert juzgado == ["cuerpo bueno"] and p.review_verdict == "pasa"
+
+
+@pytest.mark.parametrize("sale", [True, False])
+def test_la_ampliacion_queda_aplicada_solo_si_la_reescritura_sale(monkeypatch, sale):
+    from app.services import noticia_prep
+    from app.services.blog_gates import Juicio
+
+    class P:
+        id, title, source_url, created_at = 618, "Descubriendo a Extremoduro", "", None
+        body_md, excerpt, meta_title, meta_description = "cuerpo", None, None, None
+        review_reasons, review_attempts, status = {"redactor": "historias"}, 0, "approved"
+        ampliacion = {"consultado": "t", "hechos": []}
+
+    p = P()
+    monkeypatch.setattr(noticia_prep, "ampliar_noticia", lambda p, t, **k: (t, True))
+    monkeypatch.setattr(noticia_prep, "_reescribir", lambda db, p, *a, **k: sale)
+    monkeypatch.setattr(noticia_prep, "_juzgar", lambda db, p, t: Juicio(True, None, [], 80))
+    noticia_prep.preparar_noticia(None, p, articulo=ARTICULO, hoy=HOY)
+    assert bool(p.ampliacion.get("aplicada")) is sale

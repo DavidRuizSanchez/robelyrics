@@ -689,21 +689,86 @@ _SYS_FIEL = (
     "la sección atribuye a alguien (lo que dijo, pensaba o hizo) o da como hecho y que el "
     "pasaje NO dice, o dice al revés. Una explicación o una opinión del autor del post no "
     "es un fallo; cambiar el sentido de lo que alguien dijo, sí. "
-    'Devuelve JSON {"fallos": ["…"]} (lista vacía si es fiel).'
+    'Devuelve JSON {"fallos": [{"frase": "<la frase de la SECCIÓN que falla, copiada '
+    'LITERAL>", "motivo": "…"}]} (lista vacía si es fiel).'
 )
 
 
-def fallos_de_fidelidad(texto: str, fuente: str) -> list[str]:
+def fidelidad(texto: str, fuente: str) -> list[tuple[str, str]] | None:
+    """Lo que la sección dice y el pasaje no, como (frase literal, motivo). None si no se
+    pudo comprobar: sin revisor no se da por buena."""
     from app.services.news_research import _json
 
     try:
         data = _json(_SYS_FIEL, f'PASAJE:\n"""{fuente[:6000]}"""\n\nSECCIÓN:\n"""{texto}"""',
-                     max_tokens=400, temperature=0)
-    except Exception as exc:  # noqa: BLE001 — sin revisor no se da por buena
-        return [f"no se pudo comprobar la fidelidad: {exc}"]
+                     max_tokens=500, temperature=0)
+    except Exception as exc:  # noqa: BLE001
+        logger.info("[historias] no se pudo comprobar la fidelidad: %s", exc)
+        return None
     if not isinstance(data, dict) or "fallos" not in data:
+        return None
+    pares: list[tuple[str, str]] = []
+    for x in data.get("fallos") or []:
+        if isinstance(x, dict):
+            pares.append((str(x.get("frase") or "").strip(), str(x.get("motivo") or "").strip()))
+        else:
+            pares.append(("", str(x)))
+    return pares
+
+
+def _motivo_fiel(frase: str, motivo: str) -> str:
+    return f"{motivo} («{frase}»)" if frase else motivo
+
+
+def fallos_de_fidelidad(texto: str, fuente: str) -> list[str]:
+    pares = fidelidad(texto, fuente)
+    if pares is None:
         return ["no se pudo comprobar la fidelidad"]
-    return [str(x) for x in data.get("fallos") or []]
+    return [_motivo_fiel(f, m) for f, m in pares]
+
+
+_CORTE_FRASE = re.compile(r"(?<=[.!?…])\s+|(?<=[.!?…][»”\"])\s+")
+
+
+def _norm_frase(texto: str) -> str:
+    return re.sub(r"\s+", " ", texto).strip().strip("«»\"“”'").strip().lower()
+
+
+def quitar_frases(texto: str, frases: list[str]) -> str | None:
+    """El texto sin las frases que la revisión de fidelidad señaló, o None si no se puede
+    hacer limpio: alguna no se encuentra literal o se iría más de la mitad del texto.
+
+    Es el último recurso de `_seccion`. Medido el 08-12-2026 con la #618: el revisor tumbó
+    el cuerpo entero de la noticia tres veces de tres por una frase de contexto sobre Robe
+    («falleció a los 63 años», «la banda que lideraba»), y con él se perdían la fecha, el
+    lugar y la hora comprobados. Mejor una frase menos que una noticia menos."""
+    objetivos = [_norm_frase(f) for f in frases]
+    if not objetivos or not all(objetivos):
+        return None
+    encontrados: set[str] = set()
+    total = quitadas = 0
+    parrafos: list[str] = []
+    for parrafo in texto.split("\n\n"):
+        if parrafo.lstrip().startswith("#"):
+            parrafos.append(parrafo)
+            continue
+        quedan = []
+        for frase in _CORTE_FRASE.split(parrafo.strip()):
+            if not frase.strip():
+                continue
+            total += 1
+            n = _norm_frase(frase)
+            casan = [o for o in objetivos if o in n or (len(n) > 20 and n in o)]
+            if casan:
+                encontrados.update(casan)
+                quitadas += 1
+                continue
+            quedan.append(frase.strip())
+        if quedan:
+            parrafos.append(" ".join(quedan))
+    if encontrados != set(objetivos) or not total or quitadas * 2 > total:
+        return None
+    return "\n\n".join(parrafos).strip() or None
 
 
 _PROCESO = re.compile(
@@ -766,7 +831,9 @@ def _seccion(client, prompt: str, fuente: str, titulos: list[str], *, max_tokens
     from scripts.seo.generate_deep import _chat, _verify_section
 
     fallos: list[str] = []
+    infiel: tuple[str, list[tuple[str, str]], dict] | None = None
     for _ in range(intentos):
+        infiel = None
         extra = ("\nLA VERSIÓN ANTERIOR TENÍA ESTOS FALLOS. Escríbela de nuevo QUITANDO esas "
                  "afirmaciones o frases (no las corrijas, no las matices y no digas lo que no "
                  "se dijo):\n- " + "\n- ".join(fallos)) if fallos else ""
@@ -796,10 +863,25 @@ def _seccion(client, prompt: str, fuente: str, titulos: list[str], *, max_tokens
                   + [f"habla del proceso: «{m.group(0)}»" for m in _PROCESO.finditer(sec)]
                   + fallos_de_letra(db, sec)
                   + (extra_check(sec) if extra_check else []))
-        fallos = fallos or [f"no lo dice el pasaje: {x}"
-                            for x in fallos_de_fidelidad(sec, fuente)]
-        if not fallos:
+        if fallos:
+            continue
+        pares = fidelidad(sec, fuente)
+        if pares is None:
+            fallos = ["no se pudo comprobar la fidelidad"]
+            continue
+        if not pares:
             return sec, [str(d) for d in (data.get("datos") or [])][:8]
+        fallos = [f"no lo dice el pasaje: {_motivo_fiel(f, m)}" for f, m in pares]
+        infiel = (sec, pares, data)
+    if infiel is not None:
+        # Solo falla la fidelidad, y en frases concretas: se quitan y se vuelve a comprobar
+        # lo que queda. Quitar no añade nada, así que las demás guardas siguen valiendo.
+        sec, pares, data = infiel
+        recortada = quitar_frases(sec, [f for f, _ in pares])
+        if recortada and fidelidad(recortada, fuente) == []:
+            logger.info("[historias] sección sin %d frase(s) infiel(es): %s", len(pares),
+                        " || ".join(_motivo_fiel(f, m) for f, m in pares)[:1500])
+            return recortada, [str(d) for d in (data.get("datos") or [])][:8]
     logger.info("[historias] sección fuera: %s", " || ".join(fallos)[:1500])
     return "", []
 
