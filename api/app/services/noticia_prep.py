@@ -82,6 +82,7 @@ class Articulo:
     texto: str
     estado: str          # "ok", "pegado" o el estado de `article_extract`
     url: str = ""        # la URL real del artículo (resuelto el enlace de Google News)
+    enlaces: tuple = ()  # los enlaces que salen de su página (`ficha_evento`)
 
     @property
     def pasajero(self) -> bool:
@@ -126,7 +127,8 @@ def articulo_de_propuesta(db, p, *, intentos: int = 2, pausa_s: float = 3.0) -> 
             # La ficha del evento de la propia página (fecha, lugar, precio), que el
             # cuerpo no lleva: la #618 se tumbó por no decir cuándo ni dónde, y su página
             # lo decía (`ficha_evento`).
-            return Articulo(con_ampliacion(r.text, r.ficha), "ok", r.final_url or "")
+            return Articulo(con_ampliacion(r.text, r.ficha), "ok", r.final_url or "",
+                            r.enlaces)
         estado = r.status if r is not None else "unreachable"
         if estado not in PASAJEROS:
             break
@@ -205,8 +207,8 @@ def _juzgar(db, p, articulo: str):
     return juicio
 
 
-def ampliar_noticia(p, texto: str, *, url: str = "", hoy: date | None = None
-                    ) -> tuple[str, bool]:
+def ampliar_noticia(p, texto: str, *, url: str = "", enlaces: tuple = (),
+                    hoy: date | None = None) -> tuple[str, bool]:
     """(texto con lo comprobado delante, ¿trae datos que el cuerpo no tenía?).
 
     La primera vez que se prepara una noticia (o si la búsqueda falló la anterior) se
@@ -223,7 +225,7 @@ def ampliar_noticia(p, texto: str, *, url: str = "", hoy: date | None = None
     if previa is not None and not previa.get("fallo"):
         return texto, False
     try:
-        a = ampliar(p.title or "", texto, hoy=hoy or date.today(),
+        a = ampliar(p.title or "", texto, hoy=hoy or date.today(), enlaces=list(enlaces),
                     url_noticia=url or ("" if is_google_news(p.source_url or "")
                                         else (p.source_url or "")))
     except Exception as exc:  # noqa: BLE001
@@ -253,29 +255,38 @@ def preparar_noticia(db, p, *, reescribir: bool = True, hoy: date | None = None,
 
     if not (p.body_md or "").strip():
         return None
-    url = ""
+    url, enlaces = "", ()
     if articulo is None:
         bajado = articulo_de_propuesta(db, p)
-        texto, url = bajado.texto, bajado.url
+        texto, url, enlaces = bajado.texto, bajado.url, bajado.enlaces
     else:
         texto = articulo
     if not texto:
         return None
-    texto, ampliada = ampliar_noticia(p, texto, url=url, hoy=hoy)
+    texto, ampliada = ampliar_noticia(p, texto, url=url, enlaces=enlaces, hoy=hoy)
     art = Articulo(texto, "ok")
     rr = p.review_reasons if isinstance(p.review_reasons, dict) else {}
     reescrituras = int(rr.get("reescrituras") or 0)
 
-    if reescribir and not ya_reescrita and (_redactor_viejo(p) or ampliada):
+    viejo = _redactor_viejo(p)
+    if reescribir and not ya_reescrita and (viejo or ampliada):
         logger.info("[noticia] #%s %s: se reescribe con su artículo", p.id,
-                    "tiene datos nuevos comprobados" if ampliada
-                    else "escrita con el motor viejo")
-        if not _reescribir(db, p, art.texto, hoy=hoy):
+                    "escrita con el motor viejo" if viejo
+                    else "tiene datos nuevos comprobados")
+        previo = {k: getattr(p, k) for k in _CAMPOS}
+        if _reescribir(db, p, art.texto, hoy=hoy):
+            reescrituras += 1
+        elif viejo:
             from app.services.blog_gates import Juicio
             juicio = Juicio(False, "material", [
                 "el artículo no da para una noticia con el redactor por historias"])
             return _guardar(p, juicio, reescrituras, con_nota, sale_sola, fecha_atada)
-        reescrituras += 1
+        else:
+            # Reescribir con los datos nuevos es una mejora: si no sale (el verificador
+            # tiene varianza medida), se queda el cuerpo de antes y se juzga como siempre.
+            # En seco el 08-12-2026 la #618 se quedó «sin material» por esto.
+            for k, v in previo.items():
+                setattr(p, k, v)
 
     juicio = _juzgar(db, p, art.texto)
     intentos = 0

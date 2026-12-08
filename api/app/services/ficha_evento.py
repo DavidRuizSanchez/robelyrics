@@ -315,3 +315,41 @@ def ficha(html: str, *, cuerpo: str = "", titular: str = "") -> str:
     # línea por dato, «Hora: 12:30» no llegaba a los 25 caracteres de un tramo y la hora
     # y el lugar se quedaban fuera de la noticia (#618 en seco, 08-12-2026).
     return CABECERA + "\n" + "\n".join("- " + "; ".join(g) for g in grupos)
+
+
+_REDES = ("facebook.", "instagram.", "twitter.", "x.com", "tiktok.", "youtube.", "youtu.be",
+          "whatsapp.", "t.me", "linkedin.", "pinterest.", "threads.", "mailto:", "flickr.")
+
+
+def enlaces_salientes(html: str, base_url: str = "", *, maximo: int = 20) -> list[dict]:
+    """Los enlaces de la página que salen a OTRO sitio ({texto, url}), sin redes ni
+    parámetros de campaña. Una ficha de agenda enlaza la web oficial y la de entradas
+    («Web», «Comprar»): son las primeras páginas que hay que leer para ampliar la noticia,
+    y no dependen de Google (`noticia_ampliada`)."""
+    from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
+
+    from bs4 import BeautifulSoup
+
+    propio = (urlparse(base_url).hostname or "").removeprefix("www.")
+    out, vistos = [], set()
+    for a in BeautifulSoup(html or "", "html.parser").select("a[href]"):
+        url = urljoin(base_url, a["href"].strip())
+        u = urlparse(url)
+        host = (u.hostname or "").lower().removeprefix("www.")
+        if u.scheme not in ("http", "https") or not host:
+            continue
+        if propio and (host == propio or host.endswith("." + propio)
+                       or propio.endswith("." + host)):
+            continue
+        if any(r in url.lower() for r in _REDES):
+            continue
+        query = urlencode([(k, v) for k, v in parse_qsl(u.query)
+                           if not k.lower().startswith(("utm_", "fbclid", "gclid", "_ga"))])
+        url = urlunparse(u._replace(query=query, fragment=""))
+        if url in vistos:
+            continue
+        vistos.add(url)
+        out.append({"texto": a.get_text(" ", strip=True)[:60], "url": url})
+        if len(out) >= maximo:
+            break
+    return out

@@ -70,6 +70,21 @@ def test_si_las_etiquetas_dan_otro_dia_que_el_jsonld_se_quedan_fuera():
     assert "5 de marzo" not in f and "Sala Y" not in f
 
 
+def test_enlaces_salientes_de_la_ficha():
+    html = ('<a href="https://twitter.com/kulturklik">x</a>'
+            '<a href="/agenda">Agenda</a>'
+            '<a href="https://www.kulturklik.euskadi.eus/otro">otro</a>'
+            '<a href="http://www.teatrocampos.com/">Web</a>'
+            '<a href="https://teatrocampos.com/event/descubriendo-a-extremoduro-rock-en-'
+            'familia/?utm_source=newsletter&amp;utm_medium=email">Comprar</a>')
+    enlaces = ficha_evento.enlaces_salientes(
+        html, "https://www.kulturklik.euskadi.eus/evento/2027/02/13/x")
+    assert enlaces == [
+        {"texto": "Web", "url": "http://www.teatrocampos.com/"},
+        {"texto": "Comprar",
+         "url": "https://teatrocampos.com/event/descubriendo-a-extremoduro-rock-en-familia/"}]
+
+
 def test_sin_evento_no_hay_ficha():
     assert ficha_evento.ficha("<html><body><p>Una entrevista.</p></body></html>") == ""
     assert ficha_evento.fecha_en_espanol("2027-02-30") == ""
@@ -304,3 +319,28 @@ def test_si_la_busqueda_fallo_se_reintenta_y_si_revienta_no_rompe(monkeypatch):
     monkeypatch.setattr(noticia_ampliada, "ampliar", revienta)
     assert noticia_prep.ampliar_noticia(p, CUERPO_618, hoy=HOY) == (CUERPO_618, False)
     assert p.ampliacion == {"fallo": True, "hechos": []}
+
+
+def test_si_la_reescritura_por_datos_nuevos_falla_se_juzga_el_cuerpo_de_antes(monkeypatch):
+    from app.services import noticia_prep
+    from app.services.blog_gates import Juicio
+
+    class P:
+        id, title, source_url, created_at = 618, "Descubriendo a Extremoduro", "", None
+        body_md, excerpt, meta_title, meta_description = "cuerpo bueno", None, None, None
+        review_reasons, review_attempts, status, ampliacion = {"redactor": "historias"}, 0, \
+            "approved", None
+
+    p = P()
+    monkeypatch.setattr(noticia_prep, "ampliar_noticia", lambda p, t, **k: (t, True))
+
+    def reescribir(db, p, *a, **k):
+        p.body_md = "a medias"
+        return False
+
+    monkeypatch.setattr(noticia_prep, "_reescribir", reescribir)
+    juzgado = []
+    monkeypatch.setattr(noticia_prep, "_juzgar",
+                        lambda db, p, t: juzgado.append(p.body_md) or Juicio(True, None, [], 80))
+    noticia_prep.preparar_noticia(None, p, articulo=ARTICULO, hoy=HOY)
+    assert juzgado == ["cuerpo bueno"] and p.review_verdict == "pasa"

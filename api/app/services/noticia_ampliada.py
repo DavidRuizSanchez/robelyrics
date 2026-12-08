@@ -229,14 +229,24 @@ def _bajar(url: str, objeto: str) -> str:
 
 
 def buscar_paginas(consultas: list[str], objeto: str, *, nombres_oficiales: list[str],
-                   excluir: str = "", estado: dict | None = None
-                   ) -> tuple[list[dict], list[dict]]:
-    """(páginas que hablan del objeto, descartes). Cada página: url, dominio, texto."""
+                   excluir: str = "", enlaces: list[dict] | None = None,
+                   estado: dict | None = None) -> tuple[list[dict], list[dict]]:
+    """(páginas que hablan del objeto, descartes). Cada página: url, dominio, texto.
+
+    Primero los ENLACES de la página de la noticia (su «Web», su «Comprar»): no dependen
+    de Google, que desde el 08-12-2026 envuelve los resultados y deja de redirigir en
+    cuanto se le piden unos cuantos (`serp_goto`). Después, la búsqueda."""
     from app.services import serp_goto
     from app.services.news_research import web_research
 
     hits, vistos = [], set()
     excluido = dominio_registrable(_host(excluir)) if excluir else ""
+    for e in enlaces or []:
+        url = e.get("url") or ""
+        if url and url not in vistos and not any(x in url.lower() for x in _SIN_MATERIAL):
+            vistos.add(url)
+            hits.append({"url": url, "dominio": _host(url).removeprefix("www."),
+                         "title": e.get("texto") or "", "snippet": "", "enlace": True})
     for q in consultas:
         for h in web_research(q, n=RESULTADOS_POR_CONSULTA, estado=estado):
             clave = h.get("url") or h.get("title")
@@ -252,7 +262,9 @@ def buscar_paginas(consultas: list[str], objeto: str, *, nombres_oficiales: list
     # Primero la web oficial, después lo que nombra el objeto en su título o fragmento.
     o = _plano(objeto)
     hits.sort(key=lambda h: (not es_oficial(h.get("dominio") or "", nombres_oficiales),
-                             o not in _plano(f"{h.get('title')} {h.get('snippet')}")))
+                             not h.get("enlace"),
+                             o not in _plano(f"{h.get('title')} {h.get('snippet')} "
+                                             f"{h.get('url')}".replace("-", " "))))
     paginas, descartes = [], []
     for h in hits:
         if len(paginas) >= MAX_PAGINAS:
@@ -269,6 +281,9 @@ def buscar_paginas(consultas: list[str], objeto: str, *, nombres_oficiales: list
             continue
         dominio = _host(url).removeprefix("www.")
         if excluido and dominio_registrable(dominio) == excluido:
+            continue
+        # Lo que solo se sabe al resolver la URL (una red social detrás de un `goto`).
+        if any(x in url.lower() for x in _SIN_MATERIAL):
             continue
         texto = _bajar(url, objeto)
         if not texto:
@@ -428,7 +443,7 @@ def afirmables(candidatos: list[Hecho], *, objeto: str, nombres_oficiales: list[
 # --------------------------------------------------------------------------- #
 
 def ampliar(titular: str, articulo: str, *, url_noticia: str = "",
-            hoy: date | None = None) -> Ampliacion:
+            enlaces: list[dict] | None = None, hoy: date | None = None) -> Ampliacion:
     hoy = hoy or date.today()
     a = Ampliacion(consultado=datetime.now(UTC).isoformat(timespec="seconds"))
     if not (articulo or "").strip():
@@ -443,7 +458,7 @@ def ampliar(titular: str, articulo: str, *, url_noticia: str = "",
     recintos = re.findall(r"Lugar: ([^,;\n]+)", articulo)
     nombres = [a.objeto, a.organizador, *recintos]
     paginas, descartes = buscar_paginas(a.consultas, a.objeto, nombres_oficiales=nombres,
-                                        excluir=url_noticia, estado=estado)
+                                        excluir=url_noticia, enlaces=enlaces, estado=estado)
     a.paginas = [{"url": x["url"], "dominio": x["dominio"]} for x in paginas] + descartes
     if not paginas:
         a.fallo = bool(estado.get("fallo"))
