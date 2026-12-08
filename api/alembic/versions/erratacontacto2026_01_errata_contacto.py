@@ -2,8 +2,8 @@
 
 Hasta el 08-12-2026 quien avisaba sin sesión quedaba como «anónimo» y no había
 forma de darle las gracias ni de pedirle la fuente (erratas #54 y #55). El
-formulario pide ahora email (obligatorio) y nombre (opcional). Se borran a los
-6 meses de cerrar el aviso (`scripts/errata_purgar_contactos.py`).
+formulario pide ahora email (obligatorio) y nombre (opcional). Se guardan hasta
+que la persona pida borrarlos, como el email de la newsletter.
 
 Revision ID: erratacontacto2026_01
 Revises: temas2026_01

@@ -96,7 +96,7 @@ export default function PoliticaPrivacidad() {
       <ul>
         <li>Cuenta y email: hasta que solicites su borrado.</li>
         <li>Tokens de verificación / reseteo: hasta su consumo o caducidad.</li>
-        <li>Email y nombre de un aviso de errata: se borran a los 6 meses de cerrarse el aviso.</li>
+        <li>Email y nombre de un aviso de errata: hasta que solicites su borrado.</li>
         <li>Registros del servidor: 30 días con la IP completa; después, solo estadísticas agregadas y una copia con la IP recortada.</li>
         <li>Datos analíticos GA4: según la retención por defecto de Google (2 meses para datos de usuario).</li>
       </ul>

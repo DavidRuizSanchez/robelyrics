@@ -2114,8 +2114,8 @@ class ErrataReport(Base):
     reported_wrong: Mapped[str | None] = mapped_column(Text)
     suggested_right: Mapped[str | None] = mapped_column(Text)
     reporter: Mapped[str | None] = mapped_column(String(120))
-    # A quién contestar (formulario público, 08-12-2026). Se vacían a los 6 meses de
-    # cerrar el aviso: `scripts/errata_purgar_contactos.py`.
+    # A quién contestar (formulario público, 08-12-2026). Se guardan hasta que la
+    # persona pida borrarlos, como el email de la newsletter (David, 08-12-2026).
     contact_email: Mapped[str | None] = mapped_column(String(254))
     contact_name: Mapped[str | None] = mapped_column(String(120))
     note: Mapped[str | None] = mapped_column(Text)
