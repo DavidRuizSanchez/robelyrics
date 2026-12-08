@@ -20,6 +20,8 @@ export default function GlobalErrata() {
   const [wrong, setWrong] = useState("");
   const [right, setRight] = useState("");
   const [note, setNote] = useState("");
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
   const [msg, setMsg] = useState("");
 
@@ -29,6 +31,7 @@ export default function GlobalErrata() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!wrong.trim() && !right.trim() && !note.trim()) return;
+    if (!email.trim()) return;
     setState("sending");
     try {
       const res = await fetch("/api/errata", {
@@ -40,6 +43,8 @@ export default function GlobalErrata() {
           reported_wrong: wrong.trim() || null,
           suggested_right: right.trim() || null,
           note: note.trim() || null,
+          email: email.trim(),
+          name: name.trim() || null,
         }),
       });
       const data = await res.json();
@@ -122,6 +127,29 @@ export default function GlobalErrata() {
                 placeholder="Nota (opcional): fuente, contexto…"
                 className="w-full bg-transparent border-b border-divider focus:border-accent focus:outline-none px-0 py-1.5 font-serif text-[14px] text-ink placeholder:text-ink-faint"
               />
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Tu email (para contestarte)"
+                autoComplete="email"
+                className="w-full bg-transparent border-b border-divider focus:border-accent focus:outline-none px-0 py-1.5 font-serif text-[14px] text-ink placeholder:text-ink-faint"
+              />
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Tu nombre (opcional)"
+                autoComplete="name"
+                maxLength={120}
+                className="w-full bg-transparent border-b border-divider focus:border-accent focus:outline-none px-0 py-1.5 font-serif text-[14px] text-ink placeholder:text-ink-faint"
+              />
+              <p className="font-serif italic text-[12px] text-ink-faint leading-snug">
+                Solo para contestarte sobre este aviso o darte las gracias. No te apuntamos a nada.{" "}
+                <a href="/legal/privacidad#erratas" className="underline hover:text-ink">
+                  Privacidad
+                </a>
+              </p>
               <div className="flex items-center gap-3 pt-1">
                 <button
                   type="submit"
