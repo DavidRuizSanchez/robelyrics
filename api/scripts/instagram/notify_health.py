@@ -278,12 +278,7 @@ def _should_send(db, problemas: list[str], signature: str) -> tuple[bool, str]:
 
 def _build_html(data: dict, problemas: list[str]) -> str:
     fecha = data["ultimo"].strftime("%d-%m-%Y %H:%M UTC") if data["ultimo"] else "nunca"
-    p = [
-        "<div style='background:#0d0b0a;color:#ede4d3;padding:24px;"
-        "font-family:Georgia,serif'>",
-        "<h2 style='color:#a83a3a;margin:0 0 16px'>Instagram · algo va mal</h2>",
-        "<ul style='line-height:1.7'>",
-    ]
+    p = ["<ul style='line-height:1.7;margin:0 0 16px;padding:0 0 0 20px'>"]
     p += [f"<li>{x}</li>" for x in problemas]
     p.append("</ul>")
     p.append(
@@ -321,9 +316,16 @@ def _build_html(data: dict, problemas: list[str]) -> str:
         )
     p.append(
         f"<p><a style='color:#a83a3a' href='{_SITE}/biblioteca/admin/instagram'>"
-        "Abrir el panel de Instagram</a></p></div>"
+        "Abrir el panel de Instagram</a></p>"
     )
-    return "".join(p)
+    from app.services.correo_marco import marco
+
+    return marco(
+        "".join(p),
+        titular="Instagram · algo va mal",
+        etiqueta_superior="entre interiores · instagram",
+        preheader="; ".join(problemas)[:140],
+    )
 
 
 def main() -> None:

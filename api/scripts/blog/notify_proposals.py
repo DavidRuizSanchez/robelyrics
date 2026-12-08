@@ -163,32 +163,22 @@ def _render(actualidad: list, repositorio: list, admin_url: str,
         )
 
     n = len(actualidad) + len(repositorio) + len(temas)
-    html = f"""\
-<!doctype html>
-<html lang="es">
-<body style="margin:0;padding:32px;background:#0d0b0a;color:#f4eee3;font-family:Georgia,serif;">
-  <div style="max-width:640px;margin:0 auto;padding:32px;border:1px solid #3b342e;background:#141110;">
-    <p style="font-family:Arial,Helvetica,sans-serif;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;font-weight:bold;color:#e85050;margin:0 0 12px;">
-      entre interiores · banco de propuestas
-    </p>
-    <h1 style="font-family:Georgia,serif;font-size:25px;color:#f4eee3;margin:0 0 8px;line-height:1.2;">
-      {n} propuesta{'s' if n != 1 else ''} esperando en el banco
-    </h1>
-    <p style="font-family:Georgia,serif;font-style:italic;color:#d4cbbb;font-size:16px;margin:0 0 8px;line-height:1.6;">
-      Entra al panel del blog y programa las que quieras. Máximo {WEEKLY_CAP} por semana.
-      Lo que no programes se queda en el banco para más adelante.
-    </p>
-    {_section("Actualidad", actualidad)}
-    {_section("Temas nuevos con material", temas)}
-    {_section("Repositorio de fondo", repositorio)}
-    <div style="margin:32px 0 0;padding:18px 0 0;border-top:1px solid #3b342e;text-align:center;">
-      <a href="{admin_url}" style="display:inline-block;padding:14px 28px;border:1px solid #e85050;background:#e85050;color:#0d0b0a;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-size:14px;letter-spacing:1px;text-transform:uppercase;font-weight:bold;">
-        abrir el panel del blog
-      </a>
-    </div>
-  </div>
-</body>
-</html>"""
+    from app.services.correo_marco import boton, marco
+
+    html = marco(
+        _section("Actualidad", actualidad)
+        + _section("Temas nuevos con material", temas)
+        + _section("Repositorio de fondo", repositorio)
+        + boton(admin_url, "Abrir el panel del blog →"),
+        titular=f"{n} propuesta{'s' if n != 1 else ''} esperando en el banco",
+        etiqueta_superior="entre interiores · banco de propuestas",
+        entradilla=(
+            f"Entra al panel del blog y programa las que quieras. Máximo {WEEKLY_CAP} por "
+            "semana. Lo que no programes se queda en el banco para más adelante."
+        ),
+        preheader=", ".join(p.title for p in (actualidad + temas + repositorio)[:3]),
+        ancho=640,
+    )
 
     text_lines = [f"{n} propuestas en el banco editorial.", ""]
     for label, items in (("ACTUALIDAD", actualidad), ("TEMAS NUEVOS", temas),

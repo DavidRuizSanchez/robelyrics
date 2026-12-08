@@ -208,7 +208,7 @@ def _quien(e: ErrataReport) -> str:
 
 def _build_html(data: dict) -> str:
     er = data["erratas"]
-    parts = ["<h2 style='font-family:Georgia,serif'>Entre Interiores · cosas por revisar</h2>"]
+    parts: list[str] = []
 
     if er:
         parts.append(f"<h3>Erratas por revisar ({len(er)})</h3>")
@@ -273,7 +273,19 @@ def _build_html(data: dict) -> str:
         parts.append("</ul>")
         parts.append(f"<p><a href='{_SITE}/biblioteca/admin/erratas'>→ Feed de auditoría</a></p>")
 
-    return "\n".join(parts)
+    from app.services.correo_marco import marco
+
+    resumen = []
+    if er:
+        resumen.append(f"{len(er)} errata{'s' if len(er) != 1 else ''}")
+    if data["posts_pending"]:
+        resumen.append(f"{data['posts_pending']} post{'s' if data['posts_pending'] != 1 else ''}")
+    return marco(
+        "\n".join(parts),
+        titular="Cosas por revisar",
+        etiqueta_superior="entre interiores · admin",
+        preheader=" y ".join(resumen) + " esperando tu mano" if resumen else "",
+    )
 
 
 def main() -> None:

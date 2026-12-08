@@ -139,14 +139,18 @@ def _notify_admin(summary: dict) -> None:
 
     admin_email = os.getenv("ADMIN_EMAIL")
     if admin_email:
+        from app.services.correo_marco import marco_texto
         from app.services.email import EmailError, send_email
         site_url = os.getenv("SITE_URL", "https://entreinteriores.com").rstrip("/")
         try:
             send_email(
                 to=admin_email,
                 subject=f"📰 Consumidor blog · {summary['proposed']} propuestas nuevas",
-                html=f"<pre style='font-family:monospace'>{text}\n\n"
-                f"<a href='{site_url}/biblioteca/admin/blog'>Panel del blog</a></pre>",
+                html=marco_texto(
+                    f"{text}\n\nPanel del blog: {site_url}/biblioteca/admin/blog",
+                    titular=f"{summary['proposed']} propuestas nuevas para el blog",
+                    etiqueta_superior="entre interiores · blog",
+                ),
                 text=text,
             )
             return

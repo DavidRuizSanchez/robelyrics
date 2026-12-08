@@ -264,9 +264,7 @@ def _html(run, cambios: list[PageChange]) -> str:
     site = pm.SITE
     inesperados = [c for c in cambios if not c.causa]
     esperados = [c for c in cambios if c.causa]
-    p = ["<div style='background:#0d0b0a;color:#ede4d3;padding:24px;font-family:Georgia,serif'>",
-         "<h2 style='color:#a83a3a;margin:0 0 8px'>Cambios en la web</h2>",
-         f"<p style='color:#9a8f80'>{run.changed_urls} URLs con cambios de {run.urls} "
+    p = [f"<p style='color:#9a8f80'>{run.changed_urls} URLs con cambios de {run.urls} "
          f"revisadas · {len(inesperados)} cambios sin causa conocida · "
          f"{len(esperados)} explicados por el propio sistema.</p>"]
     if run.global_event:
@@ -295,8 +293,17 @@ def _html(run, cambios: list[PageChange]) -> str:
                          f"{extra}{cuerpo}</li>")
             p.append("</ul>")
     p.append(f"<p><a style='color:#a83a3a' href='{site}/biblioteca/admin/cambios'>"
-             "Ver los cambios en el panel</a></p></div>")
-    return "".join(p)
+             "Ver los cambios en el panel</a></p>")
+    from app.services.correo_marco import marco
+
+    return marco(
+        "".join(p),
+        titular="Cambios en la web",
+        etiqueta_superior="entre interiores · monitor de cambios",
+        preheader=(f"{run.changed_urls} URLs con cambios · {len(inesperados)} sin causa "
+                   "conocida"),
+        ancho=640,
+    )
 
 
 def avisar(db, run, cambios: list[PageChange], *, dry_run: bool) -> None:
