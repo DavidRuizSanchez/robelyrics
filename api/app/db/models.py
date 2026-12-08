@@ -1424,6 +1424,9 @@ class ContentProposal(Base):
     # Ficha de una idea de TEMA (`ideas_temas.Tema`: términos, consultas, web, cluster…).
     # El borrador lee lo mismo con lo que la puerta midió su material (04-12-2026).
     tema: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # Lo comprobado FUERA del artículo de una noticia (`noticia_ampliada`, 08-12-2026):
+    # consultas, hechos afirmados con su tramo literal y su URL, y descartes con su motivo.
+    ampliacion: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     # Destino elegido al fusionar («ficha:<seo_content_id>» | «post:<id>») y la
     # oportunidad que lleva el borrador del antes/después.
     merge_target: Mapped[str | None] = mapped_column(String(80), nullable=True)

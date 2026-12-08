@@ -426,9 +426,7 @@ def _buscar_lo_que_falta(db, client, tipo_pieza: str, dossier, subject: str
         material_para_consultas,
         parte_afirmable,
     )
-    from app.services.piece_checklist import pendientes
-
-    from app.services.piece_checklist import Punto
+    from app.services.piece_checklist import Punto, pendientes
 
     base = (subject or "").split(",")[0].strip()
     artista = _artista_de(dossier.hard_facts)
@@ -502,6 +500,7 @@ def _material_web(consultas: list[str]) -> list[dict]:
 
     No se nombra la fuente en ningún sitio (la voz es nuestra), y como `kind` no es
     propio, todo va al fondo: lo afirmable sale de `corroborar`."""
+    from app.services import serp_goto
     from app.services.article_extract import fetch_article
     from app.services.news_research import web_research
 
@@ -509,7 +508,8 @@ def _material_web(consultas: list[str]) -> list[dict]:
     for q in consultas:
         for h in web_research(q, n=6):
             url = h.get("url") or ""
-            if not url or url in vistos or any(x in url for x in _WEB_SIN_MATERIAL):
+            donde = f"{h.get('dominio') or ''} {url}"
+            if not url or url in vistos or any(x in donde for x in _WEB_SIN_MATERIAL):
                 continue
             vistos.add(url)
             hits.append(h)
@@ -517,6 +517,12 @@ def _material_web(consultas: list[str]) -> list[dict]:
                 "fragmento": f"{h['title']}: {h['snippet']}"}
                for h in hits if h.get("snippet")]
     for h in hits[:WEB_PAGINAS_MAX]:
+        # Google envuelve las URLs en `goto` (08-12-2026): sin resolverla, la descarga
+        # acababa en Google y no había página que leer.
+        real = serp_goto.url_de(h)
+        if not real:
+            continue
+        h = {**h, "url": real}
         art = fetch_article(h["url"], max_chars=6000, resolve_google=False)
         if art.ok and art.text:
             pasajes.append({"kind": "web", "title": h["title"], "url": h["url"],
