@@ -75,6 +75,9 @@ class ArticleFetch:
     http_code: int | None = None
     chars: int = 0
     final_url: str | None = None
+    # La ficha del evento de la propia página (JSON-LD y etiquetas de agenda), que
+    # trafilatura tira: fecha, lugar, hora, precio (`ficha_evento`).
+    ficha: str = ""
 
     @property
     def ok(self) -> bool:
@@ -176,7 +179,10 @@ def fetch_article(
         )
         return ArticleFetch(None, PAYWALL_OR_SHORT, code, n, final_url=url)
     limpio = text.strip()[:max_chars]
-    return ArticleFetch(limpio, OK, code, len(limpio), final_url=url)
+    from app.services.ficha_evento import ficha as ficha_evento
+
+    return ArticleFetch(limpio, OK, code, len(limpio), final_url=url,
+                        ficha=ficha_evento(html, cuerpo=limpio))
 
 
 def fetch_article_text(

@@ -77,7 +77,10 @@ def _heuristic(keyword: str, serp: list[dict]) -> Verdict | None:
     if not top:
         # Sin SERP (o sin credenciales): no bloqueamos, dejamos pasar como unknown.
         return Verdict(keyword, True, "unknown", titles, "sin datos de SERP")
-    urls = [r.get("url", "") for r in top]
+    # El dominio del breadcrumb: la URL viene envuelta en `google.com/goto` (08-12-2026)
+    # y clasificar por ella daba Google en todos los resultados.
+    urls = [f"https://{r['dominio']}/" if r.get("dominio") else r.get("url", "")
+            for r in top]
     lyrics = sum(1 for u in urls if _hits(u, _LYRICS_DOMAINS))
     shop = sum(1 for u in urls if _hits(u, _SHOP_DOMAINS))
     stream = sum(1 for u in urls if _hits(u, _STREAMING_DOMAINS))

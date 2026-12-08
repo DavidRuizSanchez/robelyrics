@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 
 from app.config import get_settings
 from app.db.models import InterpretationSource
+from app.services import serp_goto
 from app.services.article_extract import fetch_article
 from app.services.corpus_prensa import clasificar_texto, guardar, medio_de
 from app.services.corpus_trust import ROBE, MediosCorpus, cargar_voces
@@ -57,15 +58,22 @@ def main() -> None:
         cuenta = {"A": 0, "B": 0, "fuera": 0, "sin_medio": 0, "ya": 0, "no_baja": 0}
         for q in consultas(voces, semana, args.voces):
             for r in web_research(q, n=RESULTADOS):
-                url = r.get("url") or ""
-                if not url or url in vistos:
+                clave = r.get("url") or ""
+                if not clave or clave in vistos:
                     continue
-                vistos.add(url)
+                vistos.add(clave)
+                # La URL viene envuelta en `google.com/goto` (08-12-2026): se mira el medio
+                # por el dominio y solo se resuelve lo que se va a bajar.
+                dominio = r.get("dominio") or ""
+                if not medio_de(f"https://{dominio}/" if dominio else clave, medios):
+                    cuenta["sin_medio"] += 1
+                    continue
+                url = serp_goto.url_de(r)
+                if not url:
+                    cuenta["no_baja"] += 1
+                    continue
                 if url in conocidas:
                     cuenta["ya"] += 1
-                    continue
-                if not medio_de(url, medios):
-                    cuenta["sin_medio"] += 1
                     continue
                 art = fetch_article(url, max_chars=MAX_CHARS, resolve_google=False)
                 if not art.ok:

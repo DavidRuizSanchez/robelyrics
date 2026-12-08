@@ -81,6 +81,7 @@ def ultimo_estado(proposal_id) -> str | None:
 class Articulo:
     texto: str
     estado: str          # "ok", "pegado" o el estado de `article_extract`
+    url: str = ""        # la URL real del artículo (resuelto el enlace de Google News)
 
     @property
     def pasajero(self) -> bool:
@@ -94,6 +95,13 @@ def articulo_de_propuesta(db, p, *, intentos: int = 2, pausa_s: float = 3.0) -> 
 
     from app.db.models import UrlIngestJob
     from app.services.article_extract import fetch_article
+    from app.services.noticia_ampliada import bloque
+
+    # Lo comprobado fuera del artículo va DELANTE (`noticia_ampliada`): así lo ven el
+    # redactor y todas las guardas, y ningún recorte de [:4000] se lo lleva.
+    def con_ampliacion(texto: str, ficha: str = "") -> str:
+        return "\n\n".join(x for x in (ficha, bloque(getattr(p, "ampliacion", None)), texto)
+                           if x and x.strip())
 
     pegado = db.execute(
         select(UrlIngestJob.body_text)
@@ -102,7 +110,7 @@ def articulo_de_propuesta(db, p, *, intentos: int = 2, pausa_s: float = 3.0) -> 
     ).scalar_one_or_none()
     if pegado and pegado.strip():
         _ULTIMO_ESTADO[p.id] = "pegado"
-        return Articulo(pegado, "pegado")
+        return Articulo(con_ampliacion(pegado), "pegado")
     if not p.source_url:
         _ULTIMO_ESTADO[p.id] = "unreachable"
         return Articulo("", "unreachable")
@@ -115,7 +123,10 @@ def articulo_de_propuesta(db, p, *, intentos: int = 2, pausa_s: float = 3.0) -> 
             r = None
         if r is not None and r.ok and r.text:
             _ULTIMO_ESTADO[p.id] = "ok"
-            return Articulo(r.text, "ok")
+            # La ficha del evento de la propia página (fecha, lugar, precio), que el
+            # cuerpo no lleva: la #618 se tumbó por no decir cuándo ni dónde, y su página
+            # lo decía (`ficha_evento`).
+            return Articulo(con_ampliacion(r.text, r.ficha), "ok", r.final_url or "")
         estado = r.status if r is not None else "unreachable"
         if estado not in PASAJEROS:
             break
@@ -194,6 +205,39 @@ def _juzgar(db, p, articulo: str):
     return juicio
 
 
+def ampliar_noticia(p, texto: str, *, url: str = "", hoy: date | None = None
+                    ) -> tuple[str, bool]:
+    """(texto con lo comprobado delante, ¿trae datos que el cuerpo no tenía?).
+
+    La primera vez que se prepara una noticia (o si la búsqueda falló la anterior) se
+    buscan sus datos fuera (`noticia_ampliada`) y se guardan en `p.ampliacion`. La ficha
+    del evento de su propia página ya viene en `texto` (`articulo_de_propuesta`). Si una
+    de las dos aporta algo, la noticia se reescribe una vez con ello: el cuerpo que había
+    se escribió sin esos datos.
+    """
+    from app.services.ficha_evento import CABECERA as CAB_FICHA
+    from app.services.google_news_url import is_google_news
+    from app.services.noticia_ampliada import ampliar, bloque
+
+    previa = p.ampliacion if isinstance(getattr(p, "ampliacion", None), dict) else None
+    if previa is not None and not previa.get("fallo"):
+        return texto, False
+    try:
+        a = ampliar(p.title or "", texto, hoy=hoy or date.today(),
+                    url_noticia=url or ("" if is_google_news(p.source_url or "")
+                                        else (p.source_url or "")))
+    except Exception as exc:  # noqa: BLE001
+        # Ampliar es un plus: si se cae, la noticia sigue con su artículo y se reintenta.
+        logger.warning("[noticia] #%s: la ampliación falló: %s", p.id, exc)
+        return texto, False
+    p.ampliacion = a.to_dict()
+    extra = bloque(a)
+    logger.info("[noticia] #%s ampliada: %d dato(s) comprobado(s)%s", p.id, len(a.hechos),
+                f" ({a.motivo})" if a.motivo else "")
+    nuevo = "\n\n".join(x for x in (extra, texto) if x)
+    return nuevo, bool(extra) or CAB_FICHA in texto
+
+
 def preparar_noticia(db, p, *, reescribir: bool = True, hoy: date | None = None,
                      articulo: str | None = None, ya_reescrita: bool = False):
     """Reescribe (si hace falta) y juzga una noticia, y guarda su veredicto.
@@ -209,16 +253,23 @@ def preparar_noticia(db, p, *, reescribir: bool = True, hoy: date | None = None,
 
     if not (p.body_md or "").strip():
         return None
-    texto = articulo if articulo is not None else articulo_de_propuesta(db, p).texto
+    url = ""
+    if articulo is None:
+        bajado = articulo_de_propuesta(db, p)
+        texto, url = bajado.texto, bajado.url
+    else:
+        texto = articulo
     if not texto:
         return None
+    texto, ampliada = ampliar_noticia(p, texto, url=url, hoy=hoy)
     art = Articulo(texto, "ok")
     rr = p.review_reasons if isinstance(p.review_reasons, dict) else {}
     reescrituras = int(rr.get("reescrituras") or 0)
 
-    if reescribir and not ya_reescrita and _redactor_viejo(p):
-        logger.info("[noticia] #%s escrita con el motor viejo: se reescribe con su artículo",
-                    p.id)
+    if reescribir and not ya_reescrita and (_redactor_viejo(p) or ampliada):
+        logger.info("[noticia] #%s %s: se reescribe con su artículo", p.id,
+                    "tiene datos nuevos comprobados" if ampliada
+                    else "escrita con el motor viejo")
         if not _reescribir(db, p, art.texto, hoy=hoy):
             from app.services.blog_gates import Juicio
             juicio = Juicio(False, "material", [

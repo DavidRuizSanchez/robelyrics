@@ -194,6 +194,8 @@ def web_research(query: str, n: int = 6, *, estado: dict | None = None) -> list[
         if estado is not None:
             estado["fallo"] = True
         return []
+    from app.services import serp_goto
+
     out = []
     for it in items:
         if it.get("type") == "organic" and (it.get("title") or it.get("description")):
@@ -201,9 +203,14 @@ def web_research(query: str, n: int = 6, *, estado: dict | None = None) -> list[
                 "title": it.get("title") or "",
                 "snippet": it.get("description") or "",
                 "url": it.get("url") or "",
+                "dominio": serp_goto.dominio_de_item(it),
             })
         if len(out) >= n:
             break
+    # Google envuelve los resultados en `google.com/goto?url=…` (08-12-2026). Aquí no se
+    # resuelven: casi nadie abre las páginas (la verificación de hechos lee los
+    # fragmentos) y resolverlas todas hace que Google frene. Quien abre una página la
+    # pide con `serp_goto.url_de(hit)`.
     logger.info("[news_research] web '%s' -> %d resultados", query, len(out))
     return out
 
