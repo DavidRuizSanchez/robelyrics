@@ -13,8 +13,8 @@ import type { AuthMe } from "@/lib/types";
 //
 // Footer: usa el MISMO PublicFooter que la web pública (navegación completa
 // Artistas/Discos/Explora/Sitio + newsletter), para que desde la zona privada
-// se llegue a todas las secciones (desktop y móvil). El apoyo (Patreon/Ko-fi)
-// vive en la home privada (/biblioteca) y en /biblioteca/donar.
+// se llegue a todas las secciones (desktop y móvil). El apoyo (Ko-fi)
+// vive en la home privada (/biblioteca) y en la página pública /apoyar.
 
 export const metadata = {
   robots: { index: false, follow: false },

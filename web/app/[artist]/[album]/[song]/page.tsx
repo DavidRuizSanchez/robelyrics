@@ -9,10 +9,13 @@ import PublicFooter from "@/components/PublicFooter";
 import PublicHeader from "@/components/PublicHeader";
 import AlbumSiblingSongs from "@/components/AlbumSiblingSongs";
 import RelatedSongs from "@/components/RelatedSongs";
+import RelacionesVerificadas from "@/components/RelacionesVerificadas";
+import { conVerificadas } from "@/lib/relaciones-jsonld";
 import SongDataTable from "@/components/SongDataTable";
 import TaxonomyPills from "@/components/TaxonomyPills";
 import TrackNav from "@/components/TrackNav";
 import { apiFetch, ApiError, redirectTargetOf } from "@/lib/api";
+import { HUB_PATH } from "@/components/TaxonomyPills";
 import { safeJsonLd } from "@/lib/safe-json-ld";
 import { SITE_URL } from "@/lib/site";
 import {
@@ -138,6 +141,20 @@ export default async function SongPublicPage({
   // Si no, caemos a la del álbum. Algunas no tienen ninguna → sin backdrop.
   const backdropSrc = detail.cover_url || detail.album.cover_url || null;
 
+  // Destinos que ya enlaza la plantilla: el cuerpo no los repite (lib/enlazado.ts).
+  // TrackNav (anterior/siguiente) es navegación, como las migas: no cuenta, y
+  // «Más canciones» enlaza todas sus filas (una fila muerta parecía rota).
+  const albumPath = `/${artistSlug}/${albumSlug}`;
+  const pistas = albumDetail?.tracks ?? [];
+  const enlacesPlantilla = [
+    albumPath,
+    ...detail.credits.filter((c) => c.person_slug).map((c) => `/personas/${c.person_slug}`),
+    ...detail.lineup.filter((m) => m.slug).map((m) => `/personas/${m.slug}`),
+    ...pistas.filter((t) => t.slug !== songSlug).map((t) => `${albumPath}/${t.slug}`),
+    ...detail.related_songs.map((s) => s.url_path),
+    ...[...detail.themes, ...detail.places, ...detail.concepts].map((t) => `${HUB_PATH[t.kind]}/${t.slug}`),
+  ];
+
   return (
     <div className="relative">
       {backdropSrc && (
@@ -176,7 +193,7 @@ export default async function SongPublicPage({
           />
           <div>
             {detail.track_number != null && (
-              <p className="font-mono text-[11px] tracking-[3px] uppercase text-accent">
+              <p className="font-mono text-[13px] tracking-[1.5px] uppercase text-accent">
                 · {String(detail.track_number).padStart(2, "0")}
               </p>
             )}
@@ -184,7 +201,7 @@ export default async function SongPublicPage({
               {detail.seo_h1 || detail.title}
             </h1>
             {detail.credits && detail.credits.length > 0 && (
-              <p className="font-mono text-[10px] md:text-[11px] tracking-[2px] uppercase text-ink-dim mb-3 leading-relaxed">
+              <p className="font-serif text-[16px] md:text-[17px] text-ink-dim mb-3 leading-relaxed">
                 {detail.credits.map((c, i) => (
                   <span key={`${c.role}-${c.name}`}>
                     {i > 0 && <span className="text-ink-faint"> · </span>}
@@ -205,7 +222,7 @@ export default async function SongPublicPage({
               </p>
             )}
             {detail.youtube_id && (
-              <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-dim">
+              <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-dim">
                 <a
                   href={`https://www.youtube.com/watch?v=${detail.youtube_id}`}
                   target="_blank"
@@ -246,10 +263,17 @@ export default async function SongPublicPage({
           detail={detail}
           path={`/${artistSlug}/${albumSlug}/${songSlug}`}
           titulo={detail.title}
+          yaEnlazados={detail.credits.filter((c) => c.person_slug).map((c) => `/personas/${c.person_slug}`)}
+        />
+
+        <RelacionesVerificadas
+          relaciones={detail.jsonld_verificadas}
+          excluir={enlacesPlantilla}
+          cuerpo={detail.seo_body}
         />
 
         <article className="mb-12">
-          <MarkdownArticle markdown={detail.seo_body} />
+          <MarkdownArticle markdown={detail.seo_body} yaEnlazados={enlacesPlantilla} />
         </article>
 
         <RelatedSongs songs={detail.related_songs} />
@@ -291,7 +315,7 @@ export default async function SongPublicPage({
               </Link>
               , la zona de lectura del sitio. Hay que registrarse para entrar.
             </p>
-            <p className="mt-4 font-mono text-[10px] tracking-[2px] uppercase text-ink-faint leading-relaxed">
+            <p className="mt-4 font-mono text-[12px] tracking-[1px] uppercase text-ink-faint leading-relaxed">
               {detail.snippet_attribution}.{" "}
               {detail.genius_url && (
                 <a
@@ -335,7 +359,7 @@ export default async function SongPublicPage({
                   detail.title,
                   [detail.youtube_id],
                 ),
-                {
+                conVerificadas({
                   ...musicCompositionNode({
                     slug: songSlug,
                     artistSlug: artistSlug,
@@ -349,7 +373,7 @@ export default async function SongPublicPage({
                   ...(mentionsArray(detail.entities).length > 0
                     ? { mentions: mentionsArray(detail.entities) }
                     : {}),
-                },
+                }, detail.jsonld_verificadas),
                 // Nodos mínimos para que Google una entidades cross-page
                 musicAlbumNode({
                   slug: albumSlug,

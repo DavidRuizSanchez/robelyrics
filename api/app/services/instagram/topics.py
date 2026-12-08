@@ -15,17 +15,12 @@ from sqlalchemy import select as sql_select
 from sqlalchemy.orm import Session
 
 from app.db.models import InstagramQueueItem, NewsItem
-from app.services.instagram import config, efemerides
+from app.services.instagram import config
 
 logger = logging.getLogger(__name__)
 
 # Ventana temporal para deduplicar temas (noticia repetida o misma temática).
 DEDUP_WINDOW_DAYS = 30
-# No encolar dos posts de relleno (efeméride/curiosidad) del mismo tipo dentro
-# de esta ventana: evita "Curiosidad del universo Extremoduro" dos días seguidos
-# cuando escasea la actualidad. Mejor publicar poco que repetir.
-FILLER_COOLDOWN_DAYS = 7
-
 # Contenido que NO es un hecho noticiable propio: encuestas, votaciones,
 # rankings, quizzes, listicles. Como el post lo comenta como nuestro, este
 # tipo de contenido de terceros no debe entrar.
@@ -126,21 +121,6 @@ def _too_similar(kw: set[str], previas: list[set[str]], thr: float = 0.4) -> boo
         if union and inter / union >= thr:
             return True
     return False
-
-
-def _filler_reciente(db: Session, category: str, dias: int = FILLER_COOLDOWN_DAYS) -> bool:
-    """True si ya hay un post de relleno de esa categoría (Efemérides/Curiosidades)
-    encolado o publicado en los últimos `dias`. Sirve para no repetir el mismo
-    tipo de relleno en días seguidos."""
-    ventana = datetime.now(timezone.utc) - timedelta(days=dias)
-    existe = db.execute(
-        sql_select(InstagramQueueItem.id).where(
-            InstagramQueueItem.category == category,
-            InstagramQueueItem.status.in_(["published", "prepared", "pending"]),
-            InstagramQueueItem.created_at >= ventana,
-        ).limit(1)
-    ).first()
-    return existe is not None
 
 
 def select(db: Session, count: int = 3) -> list[dict]:
@@ -248,38 +228,10 @@ def select(db: Session, count: int = 3) -> list[dict]:
         urls_usadas.add(n.url)
         kwsets_usados.append(kw)
 
-    # Tercera pasada: efeméride del día. Solo si NO se publicó otra efeméride en
-    # la última semana (cooldown) y su contenido no solapa con lo ya elegido.
-    if len(temas) < count and not _filler_reciente(db, "Efemérides"):
-        for ef in efemerides.for_today():
-            if len(temas) >= count:
-                break
-            kw = _keywords(ef)
-            if _too_similar(kw, kwsets_usados):
-                continue
-            temas.append({
-                "news_item_id": None,
-                "title": "Un día como hoy en la historia de Extremoduro",
-                "category": "Efemérides",
-                "summary": ef,
-                "source": "Entre Interiores · Efemérides",
-                "url": "",
-            })
-            kwsets_usados.append(kw)
-
-    # Cuarta pasada: curiosidad temática. Mismo cooldown: nunca dos curiosidades
-    # seguidas. El cuerpo rota por día pero el título es fijo y se veían calcadas.
-    if len(temas) < count and not _filler_reciente(db, "Curiosidades"):
-        curiosidad = efemerides.curiosidad_del_dia()
-        if not _too_similar(_keywords(curiosidad), kwsets_usados):
-            temas.append({
-                "news_item_id": None,
-                "title": "Curiosidad del universo Extremoduro",
-                "category": "Curiosidades",
-                "summary": curiosidad,
-                "source": "Entre Interiores · Curiosidades",
-                "url": "",
-            })
+    # Ya no hay tercera ni cuarta pasada de «relleno» (efeméride del día, curiosidad):
+    # salían como noticia SIN artículo y `prepare` las descartaba siempre por
+    # `SinMaterial` (las 5 curiosidades desde septiembre). Las efemérides tienen su
+    # camino propio en el evergreen, con su día fijado (04-12-2026).
 
     if descartes:
         # Que se vea POR QUÉ hay pocos temas. Una cola corta por falta de

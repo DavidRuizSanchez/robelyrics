@@ -24,8 +24,12 @@ BD, del catálogo y de los datos del concierto — nunca de este texto.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
+import os
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from sqlalchemy import text as sqltext
 from sqlalchemy.orm import Session
@@ -72,7 +76,55 @@ LINEAS_DE_ARRANQUE = 2
 SOLO_MIN_S = 8.0
 SOLO_MAX_S = 90.0
 
-TIPOS = ("estribillo", "habla", "solo", "final", "arranque", "canto")
+# `ruido` y `dudoso` no se proponen nunca: están para CORTAR. Un bloque de
+# momentos se arma con los que van seguidos en la lista, así que lo que se
+# descartaba sin dejar nada pegaba lo de antes con lo de después (ver «Robe
+# hablando que no habla», más abajo).
+TIPOS = ("estribillo", "habla", "solo", "final", "arranque", "canto", "ruido", "dudoso")
+
+# --------------------------------------------------------------------------- #
+# Robe hablando que no habla (17-11-2026)
+# --------------------------------------------------------------------------- #
+# «Voz que no casa con ninguna letra» era, sin más, Robe hablando. Medido en
+# prod sobre los 13 clips «habla» propuestos: solo UNO lo era (Vigo 2024,
+# «Perdonad, pero se había jodido algo en los cascos»). Los demás eran Whisper
+# alucinando sobre la música —«Música», «y | en» catorce veces, «JazzGoes»,
+# «¡Santos!» doce veces— o letra cantada que no llegó a casar.
+#
+# Tres firmas de que un texto no es habla, todas medidas en esos 13 casos:
+#  · Fórmulas que Whisper escribe sobre música («Música», 4 clips).
+#  · Menos de `HABLA_MIN_PALABRAS_TRAMO` palabras: «y», «en», «¡Uh!»,
+#    «perdido,», «¡Gracias!». Con eso no se sabe si alguien habla.
+#  · El mismo texto que el tramo de al lado: Whisper en bucle. Robe no repite
+#    la misma frase entera dos tramos seguidos; Whisper, en Sala Vértigo, lo
+#    hizo durante minutos.
+FORMULAS_DE_RUIDO = frozenset({"musica"})
+HABLA_MIN_PALABRAS_TRAMO = 3
+# Hablando salen 9-16 caracteres por segundo (medido en el habla real de Vigo);
+# el clip #529 era UN tramo de 29 s con 62 caracteres (2,1/s): una estrofa
+# cantada y mal transcrita. Por debajo de esto no es habla. El listón es bajo a
+# propósito, porque cantando también se sale de 7 a 10: lo fino lo decide el
+# juez de `clip_picker.habla_al_publico`.
+HABLA_MIN_CPS = 5.0
+
+
+def es_ruido(texto: str, anterior: str | None = None,
+             siguiente: str | None = None) -> str | None:
+    """¿Este texto es basura de la transcripción? → el motivo, o None.
+
+    Solo se pregunta por lo que NO casa con ninguna letra: un estribillo que
+    se canta dos veces seguidas sí se repite, y eso no es ruido.
+    """
+    norm = lg.normalize(texto or "")
+    if not norm:
+        return "sin texto"
+    if norm in FORMULAS_DE_RUIDO:
+        return f"fórmula que Whisper escribe sobre la música («{texto.strip()}»)"
+    if len(norm.split()) < HABLA_MIN_PALABRAS_TRAMO:
+        return "demasiado corto para saber si alguien habla"
+    if norm in {lg.normalize(anterior or ""), lg.normalize(siguiente or "")}:
+        return "repite el tramo de al lado: Whisper en bucle"
+    return None
 
 
 @dataclass
@@ -85,6 +137,67 @@ class Catalogo:
 
     def __bool__(self) -> bool:
         return bool(self.canciones)
+
+    def firma(self) -> str:
+        """Huella de la letra de casa y de los listones con que se casa.
+
+        Si cambia una letra, un título o un umbral, lo que se identificó con la
+        letra de antes ya no vale y la caché se tira entera.
+        """
+        cached = getattr(self, "_firma", None)
+        if cached:
+            return cached
+        h = hashlib.sha1(f"v{IDENT_VERSION}|{RATIO_CORTO}|{RATIO_LARGO}|{CORTO_CHARS}".encode())
+        for c in self.canciones:
+            h.update(b"\x02" + (c.get("title") or "").encode())
+            for original, norm in c.get("lines", ()):
+                h.update(b"\x00" + original.encode() + b"\x01" + norm.encode())
+        self._firma = h.hexdigest()
+        return self._firma
+
+
+# --------------------------------------------------------------------------- #
+# Caché de identificaciones (05-12-2026)
+# --------------------------------------------------------------------------- #
+# Casar cada tramo contra las ~6.000 líneas del catálogo es lo caro: con 12
+# conciertos transcritos `propose_clips` ya tardaba 30 minutos cada mañana en
+# prod, y con 43 pasaba de la hora al 100 % de CPU. Y era trabajo repetido: la
+# transcripción de un concierto no cambia y la letra casi nunca. Así que lo que
+# devuelve `identificar` se guarda por concierto, con la huella del catálogo.
+# El resultado es el mismo con caché o sin ella; solo cambia lo que tarda.
+#
+# Vive en el volumen de IG (`ig-images`), que sobrevive a los rebuilds. Si no
+# se puede leer o escribir, se calcula como siempre: es una caché, no un dato.
+IDENT_VERSION = 1   # súbela si cambia `identificar`
+CACHE_DIR = Path(os.getenv("IG_MOMENTOS_CACHE", "/tmp/robelyrics_instagram/momentos"))
+
+
+def _ruta_cache(source_id: int) -> Path:
+    return CACHE_DIR / f"{int(source_id)}.json"
+
+
+def _leer_cache(source_id: int, firma: str) -> dict[str, list]:
+    try:
+        datos = json.loads(_ruta_cache(source_id).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(datos, dict) or datos.get("firma") != firma:
+        return {}
+    items = datos.get("items")
+    return items if isinstance(items, dict) else {}
+
+
+def _guardar_cache(source_id: int, firma: str, items: dict[str, list]) -> None:
+    ruta = _ruta_cache(source_id)
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        tmp = ruta.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"firma": firma, "items": items}, ensure_ascii=False),
+                       encoding="utf-8")
+        os.replace(tmp, ruta)
+    except OSError as e:
+        logger.warning("[momentos] no se pudo guardar la caché de la fuente %s: %s",
+                       source_id, e)
 
 
 @dataclass
@@ -203,6 +316,34 @@ def _es(verso: str | None, indice: dict[str, str]) -> bool:
 # caracteres, con «La Carrera» (0,91). El solo heredaba la canción del ÚLTIMO
 # segmento suelto. Ahora un segmento solo nombra su canción si, en su ventana,
 # esa canción tiene al menos `CONSENSO` segmentos y es mayoría.
+# --------------------------------------------------------------------------- #
+# Solos que no lo eran (20-11-2026)
+# --------------------------------------------------------------------------- #
+# «Sin voz» es `no_speech_prob > SIN_VOZ`, y Whisper da ese número por ventana de audio,
+# no por frase: en directo, con el público y la banda encima, marca 0,66-0,75 tramos
+# donde transcribe una línea distinta cada tres segundos. Medido sobre lo publicado:
+# «El solo de "Nana cruel"» (#524: «Yo que te espero», «Otro mundo mejor», «Las noches
+# enteras»… siete líneas) y «El solo de "Segundo movimiento"» (#527, ocho líneas). Ahí
+# se canta. Un solo de verdad deja el texto vacío, «♪ ♪», o a Whisper en bucle con la
+# misma frase (#510: «para que vuelva» cinco veces), que `es_ruido` ya reconoce.
+#
+# Y un solo sin canción justo antes no dice nada: los cuatro que esperaban en la cola
+# ese día llevaban por título el del vídeo de YouTube («¡CONCIERTO COMPLETO!
+# EXTREMODURO (juancaraes)») y por texto «El clip muestra un solo de Robe».
+SOLO_MAX_LINEAS_CON_LETRA = 2
+
+
+def lineas_con_letra(segmentos: list) -> int:
+    """Cuántas líneas DISTINTAS de un bloque parecen letra y no ruido de Whisper."""
+    textos = [(getattr(s, "text", "") or "").strip() for s in segmentos]
+    vistas = set()
+    for k, texto in enumerate(textos):
+        if es_ruido(texto, textos[k - 1] if k else None,
+                    textos[k + 1] if k + 1 < len(textos) else None) is None:
+            vistas.add(lg.normalize(texto))
+    return len(vistas)
+
+
 CONSENSO = 3
 VENTANA_CONSENSO_S = 60.0
 # Un tramo sin voz hereda la canción del bloque aceptado que tiene justo antes,
@@ -227,7 +368,8 @@ def _consenso(crudo: list[tuple]) -> list[str | None]:
     return aceptada
 
 
-def clasificar(segmentos: list, catalogo: Catalogo) -> list[Momento]:
+def clasificar(segmentos: list, catalogo: Catalogo, *,
+               source_id: int | None = None) -> list[Momento]:
     """Qué es cada segmento. Los instrumentales seguidos se funden en un tramo.
 
     `segmentos` son filas de `SourceSegment` (o cualquier objeto con `start_s`,
@@ -236,7 +378,13 @@ def clasificar(segmentos: list, catalogo: Catalogo) -> list[Momento]:
     Tres pasadas: cada segmento por su cuenta, el consenso por bloques (ver
     `CONSENSO`) y después los momentos. Lo que no alcanza consenso no nombra
     ninguna canción: se queda fuera, que es mejor que un título equivocado.
+
+    Con `source_id`, lo que casa cada texto se guarda y se reutiliza (ver
+    `CACHE_DIR`): el resultado es idéntico y la segunda vez no cuesta nada.
     """
+    firma = catalogo.firma() if source_id is not None else ""
+    cache = _leer_cache(source_id, firma) if source_id is not None else None
+    nuevos = 0
     crudo: list[tuple] = []
     for seg in segmentos:
         sin_voz = (getattr(seg, "no_speech_prob", None) or 0.0) > SIN_VOZ
@@ -246,8 +394,16 @@ def clasificar(segmentos: list, catalogo: Catalogo) -> list[Momento]:
             # escribió «No me queda» dos veces sobre la guitarra. No identifica.
             crudo.append(("sin_voz", seg, None, None, 0.0))
             continue
-        cancion, verso, ratio = identificar(texto, catalogo)
+        if cache is not None and texto in cache:
+            cancion, verso, ratio = cache[texto]
+        else:
+            cancion, verso, ratio = identificar(texto, catalogo)
+            if cache is not None:
+                cache[texto] = [cancion, verso, ratio]
+                nuevos += 1
         crudo.append(("voz", seg, cancion, verso, ratio))
+    if cache is not None and nuevos:
+        _guardar_cache(source_id, firma, cache)
 
     aceptada = _consenso(crudo)
 
@@ -277,6 +433,16 @@ def clasificar(segmentos: list, catalogo: Catalogo) -> list[Momento]:
                 despues, ini_despues = vecina(j, +1)
                 hereda = (antes if antes and fin_antes is not None
                           and inicio - fin_antes <= HEREDA_MAX_GAP_S else None)
+                cantadas = lineas_con_letra([crudo[k][1] for k in range(i, j + 1)])
+                if cantadas >= SOLO_MAX_LINEAS_CON_LETRA or not hereda:
+                    fuera.append(Momento(
+                        tipo="dudoso", start_s=inicio, end_s=fin,
+                        motivos=[f"{cantadas} líneas de letra distintas en un tramo «sin voz»: "
+                                 "ahí se canta" if cantadas >= SOLO_MAX_LINEAS_CON_LETRA
+                                 else "sin voz y sin una canción justo antes: no se sabe qué "
+                                      "suena"]))
+                    i = j + 1
+                    continue
                 tipo = "solo"
                 motivos = [f"{j - i + 1} tramos seguidos sin voz"]
                 if hereda:
@@ -305,6 +471,22 @@ def clasificar(segmentos: list, catalogo: Catalogo) -> list[Momento]:
                 # es letra mal transcrita («Liga esa hora» en mitad de
                 # «Destrozares»), no Robe hablando al público.
                 continue
+            ruido = es_ruido(
+                seg.text,
+                crudo[i - 2][1].text if i >= 2 else None,
+                crudo[i][1].text if i < len(crudo) else None,
+            )
+            if ruido:
+                fuera.append(Momento(tipo="ruido", start_s=seg.start_s,
+                                     end_s=seg.end_s, motivos=[ruido]))
+                continue
+            duracion = max(seg.end_s - seg.start_s, 0.1)
+            if len(seg.text.strip()) / duracion < HABLA_MIN_CPS:
+                fuera.append(Momento(
+                    tipo="dudoso", start_s=seg.start_s, end_s=seg.end_s,
+                    motivos=["demasiado lento para ser habla: suena a canto"],
+                ))
+                continue
             fuera.append(Momento(
                 tipo="habla", start_s=seg.start_s, end_s=seg.end_s,
                 confianza=0.5, motivos=["voz que no casa con ninguna letra"],
@@ -312,8 +494,16 @@ def clasificar(segmentos: list, catalogo: Catalogo) -> list[Momento]:
             continue
 
         if aceptada[i - 1] is None:
+            # Casa con una letra, pero sin consenso: no se nombra la canción.
+            # Tampoco se tira sin más: se cantaba algo, y sin este corte el
+            # «perdido,» de antes y el «¡Gracias!» de después se pegaban en un
+            # bloque de 39 s de «Robe hablando» (clip #531, Barcelona 2022).
             logger.debug("[momentos] «%s» casa con «%s» pero sin consenso: no se nombra",
                          seg.text, cancion)
+            fuera.append(Momento(
+                tipo="dudoso", start_s=seg.start_s, end_s=seg.end_s,
+                motivos=[f"casa con «{cancion}», pero sin consenso"],
+            ))
             continue
 
         if _es(verso, catalogo.estribillos):

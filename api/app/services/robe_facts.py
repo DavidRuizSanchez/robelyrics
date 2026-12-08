@@ -29,6 +29,10 @@ from datetime import date
 BIRTH_DATE = date(1962, 5, 16)
 BIRTH_PLACE = "Plasencia"
 DEATH_DATE = date(2025, 12, 10)
+# Dónde: hospital de Cruces, Barakaldo (El Correo 11-12-2025; Wikidata P20; MusicBrainz end
+# area, comprobado el 19-11-2026). Varios medios escribieron «falleció en Plasencia» y el
+# motor de noticias lo copió en el borrador del sello de Correos.
+DEATH_PLACE = "en el hospital de Cruces, en Barakaldo (Vizcaya)"
 DEATH_AGE = 63
 
 # La causa NO se hizo pública. `None` a propósito: quien quiera escribirla no
@@ -40,7 +44,11 @@ DEATH_ANTECEDENT = (
     "de un tromboembolismo pulmonar"
 )
 
-EXTREMODURO_DISSOLUTION_DATE = date(2019, 12, 18)
+# 17, no 18 (verificado el 13-11-2026 para el homenaje y vuelto a comprobar el 19-11):
+# tuit de @Oficina_Extremo y El Independiente del 17-12-2019; MusicBrainz, end 2019-12-17.
+# La errata se corrigió en las páginas y quedó aquí, que es lo que se inyecta a todos los
+# motores: la #417 volvió a escribir «18 de diciembre de 2019» el 19-11-2026.
+EXTREMODURO_DISSOLUTION_DATE = date(2019, 12, 17)
 EXTREMODURO_DEBUT = ("Tú en tu casa, nosotros en la hoguera", 1990)
 EXTREMODURO_LAST_ALBUM = ("Para todos los públicos", 2013)
 
@@ -145,7 +153,11 @@ def anchor_prompt(db=None) -> str:
         f"Su debut fue «{EXTREMODURO_DEBUT[0]}» ({EXTREMODURO_DEBUT[1]}); "
         f"«Rock Transgresivo» (1994) es la regrabación que lo sustituyó, no el "
         f"debut. Si enumeras discos, usa los del material y llega hasta el "
-        f"último.{cola}"
+        f"último.{cola} "
+        f"ALCANCE: esto obliga cuando el texto recorre la trayectoria de Robe o de "
+        f"Extremoduro. Si trata de OTRA cosa (otra persona, un lugar, una obra, un "
+        f"homenaje), úsalo solo para no equivocarte de tiempo verbal: no añadas su "
+        f"muerte, el tromboembolismo ni la disolución si no son el tema."
     )
 
 
@@ -166,6 +178,7 @@ def must_facts_lines(db=None) -> list[str]:
     """Hechos duros, para inyectar como material junto a los de la entidad."""
     lineas = [
         f"{DEATH_SENTENCE} (nacido el {_fecha_larga(BIRTH_DATE)} en {BIRTH_PLACE}).",
+        f"Murió {DEATH_PLACE}, no en Plasencia.",
         f"Sobre su muerte, {DEATH_CAUSE_NOTE}; lo documentado es que "
         f"{DEATH_ANTECEDENT}.",
         f"Extremoduro anunció su disolución el "

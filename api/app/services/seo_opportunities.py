@@ -46,7 +46,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.services import seo_style
@@ -103,12 +103,32 @@ def nombre_alias_index(db) -> dict[str, str]:
     return idx
 
 
+def letra_de(db, entity_type: str, entity_id: int) -> str:
+    """La letra de una canción: está en su ficha aunque no en `body_md`.
+
+    Quien busca «voy a tatuarme azul una casita» llega a la ficha de «A fuego», que
+    trae la letra entera: eso no es un hueco de contenido (23-11-2026).
+    """
+    if entity_type != "song":
+        return ""
+    from app.db.models import Line
+
+    return " ".join(t for (t,) in db.query(Line.text).filter(Line.song_id == entity_id)
+                    .order_by(Line.line_index).all() if t)
+
+
 def classify_queries(
     queries: list[dict], *, body_md: str | None, meta_title: str | None,
     meta_description: str | None, alias: dict[str, str] | None = None,
+    letra: str = "",
 ) -> dict[str, list[dict]]:
-    """Reparte las consultas de una URL en `body`, `meta` y `covered`."""
-    body = seo_style.expandir_alias(flatten(body_md), alias)
+    """Reparte las consultas de una URL en `body`, `meta` y `covered`.
+
+    `letra`: la de la canción, si la página la enseña. Cuenta como cuerpo.
+    """
+    from app.services.kw_normalize import es_descarga
+
+    body = seo_style.expandir_alias(flatten(f"{body_md or ''}\n{letra}"), alias)
     meta = seo_style.expandir_alias(
         flatten(f"{meta_title or ''} {meta_description or ''}"), alias)
     out: dict[str, list[dict]] = {"body": [], "meta": [], "covered": []}
@@ -117,13 +137,124 @@ def classify_queries(
             continue
         if not content_tokens(q.get("query") or ""):
             continue
-        if not cubre(body, q["query"]):
+        # Las búsquedas de descarga están prohibidas en todo el proyecto
+        # («discografia marea megaupload» salía como hueco de contenido de Marea).
+        if es_descarga(q.get("query") or ""):
+            continue
+        # `responde` y no `cubre`: una ficha que dice «se formó en Berriozar» responde
+        # a «de dónde es Marea» sin la palabra «dónde» (23-11-2026).
+        if not seo_style.responde(body, q["query"]):
             out["body"].append(q)
-        elif not cubre(meta, q["query"]):
+        elif not seo_style.responde(meta, q["query"]):
             out["meta"].append(q)
         else:
             out["covered"].append(q)
     return out
+
+
+# Lo que el propio detector retira de la cola lleva uno de estos motivos. Eso no es
+# una decisión: si un volcado nuevo vuelve a verlo como hueco, puede volver.
+_RETIRADAS_DEL_DETECTOR = ("la página ya responde", "ya no llega al mínimo")
+DECISION_VIGENTE_DIAS = 90
+
+
+def ya_decidida(db, path: str, action: str, queries: list[dict]) -> bool:
+    """¿Esto ya se intentó y no salió (`noop`), o lo descartó una persona?
+
+    `detect` solo miraba las filas VIVAS, así que una `noop` o un descarte no paraban
+    nada y el lunes siguiente se creaba otra fila igual: Marea llevaba tres `noop`
+    (16-11, 23-11 a las 08:00 y a las 18:18) y Barricada otras tres, y cada una era
+    un correo de rechazo. Cuenta como lo mismo si al menos la mitad de las
+    impresiones de ahora son de búsquedas que ya estaban en aquella fila.
+    """
+    from app.db.models import SeoOpportunity
+
+    desde = datetime.now(UTC) - timedelta(days=DECISION_VIGENTE_DIAS)
+    previas = (
+        db.query(SeoOpportunity)
+        .filter(SeoOpportunity.path == path, SeoOpportunity.action == action,
+                SeoOpportunity.status.in_(["noop", "discarded"]),
+                SeoOpportunity.updated_at >= desde)
+        .all()
+    )
+    for previa in previas:
+        if previa.status == "discarded" and (previa.error or "").startswith(
+                _RETIRADAS_DEL_DETECTOR):
+            continue
+        if _mismas_busquedas(previa, queries):
+            return True
+    return False
+
+
+def _mismas_busquedas(previa, queries: list[dict]) -> bool:
+    """Al menos la mitad de las impresiones de ahora son de búsquedas de `previa`."""
+    total = sum(int(q.get("impressions") or 0) for q in queries) or 1
+    vistas = {flatten(q.get("query") or "") for q in (previa.queries or [])}
+    repetidas = sum(int(q.get("impressions") or 0) for q in queries
+                    if flatten(q.get("query") or "") in vistas)
+    return repetidas * 2 >= total
+
+
+# Lo que retira el comprobador final (`ya_responde`). Empieza como las retiradas del
+# detector a propósito: no es una decisión, y si la página cambia puede volver.
+MOTIVO_COMPROBADO = "la página ya responde (comprobado con cita)"
+# Mientras tanto no se vuelve a pagar la comprobación de lo mismo cada lunes.
+COMPROBACION_VIGENTE_DIAS = 28
+
+
+def ya_comprobada(db, path: str, queries: list[dict]) -> bool:
+    """¿El comprobador ya retiró esto hace poco? Ahorra la llamada al modelo."""
+    from app.db.models import SeoOpportunity
+
+    desde = datetime.now(UTC) - timedelta(days=COMPROBACION_VIGENTE_DIAS)
+    previas = (
+        db.query(SeoOpportunity)
+        .filter(SeoOpportunity.path == path, SeoOpportunity.action == "body",
+                SeoOpportunity.status == "discarded",
+                SeoOpportunity.error.like(MOTIVO_COMPROBADO + "%"),
+                SeoOpportunity.updated_at >= desde)
+        .all()
+    )
+    return any(_mismas_busquedas(p, queries) for p in previas)
+
+
+def comprobar_hueco(sujeto: str, texto: str, queries: list[dict], *,
+                    min_impressions: int, llamar=None) -> tuple[list[dict], str | None]:
+    """Última comprobación de un hueco de cuerpo antes de que llegue al correo.
+
+    Devuelve `(lo que sigue siendo hueco, motivo de retirada o None)`. Si la página ya
+    responde a casi todo (lo que queda no llega al mínimo), el motivo lleva cada
+    búsqueda con su cita, para que el panel enseñe por qué salió.
+    """
+    from app.services import ya_responde
+
+    respondidas = ya_responde.revisar(sujeto, texto, queries, llamar=llamar)
+    if not respondidas:
+        return queries, None
+    quedan = [q for q in queries if q.get("query") not in respondidas]
+    if sum(int(q.get("impressions") or 0) for q in quedan) >= min_impressions:
+        return quedan, None
+    pruebas = "; ".join(f"«{b}» → «{c[:140]}»" for b, c in respondidas.items())
+    return [], f"{MOTIVO_COMPROBADO}: {pruebas}"
+
+
+def motivo_noop(rigor: dict | None) -> str:
+    """Por qué una ampliación no sale, en palabras, para el correo y el panel.
+
+    Antes todo lo que no era un verso falso salía como «el corpus no respalda nada
+    nuevo», y el 23-11 eso tapó que en Fito & Fitipaldis el editor jefe había subido la
+    nota de 18 a 28 y la rechazó porque la ficha entera seguía sin aprobar.
+    """
+    rigor = rigor or {}
+    if rigor.get("bloqueo_duro"):
+        return "hay versos citados que no están en la letra"
+    if rigor.get("verdict") == "reject" and rigor.get("score") is not None:
+        antes = rigor.get("before_score")
+        nota = f"{antes} → {rigor['score']}" if antes is not None else str(rigor["score"])
+        motivo = next(iter(rigor.get("reasons") or []), "")
+        texto = f"el editor jefe la rechaza (nota de la página {nota})"
+        return f"{texto}: {motivo}" if motivo else texto
+    return "el corpus no respalda nada nuevo sobre eso (no se rellena con generalidades)"
 
 
 def _gap_hint(queries: list[dict]) -> str:
@@ -142,17 +273,23 @@ def _gap_hint(queries: list[dict]) -> str:
 # Fase 0 — detección
 # --------------------------------------------------------------------------- #
 def detect(db, pages: dict, *, period: str | None = None,
-           min_impressions: int = MIN_OPPORTUNITY_IMPRESSIONS) -> list:
+           min_impressions: int = MIN_OPPORTUNITY_IMPRESSIONS,
+           comprobar: bool = True) -> list:
     """Cruza el volcado de GSC con el contenido publicado y encola lo accionable.
 
     Idempotente: si ya hay una oportunidad VIVA para esa URL y acción, se le
     refresca la evidencia en vez de duplicarla; las ya decididas (`applied`,
     `discarded`, `noop`) no se resucitan solas.
+
+    `comprobar`: un hueco de cuerpo nuevo pasa antes por `ya_responde` (un modelo que
+    tiene que citar el fragmento que responde). Sin él, solo el diccionario.
     """
     from app.db.models import SeoContent, SeoOpportunity
+    from app.services.cambios_recientes import rutas_en_enfriamiento
     from scripts.seo.gsc_optimize import _resolve_entity
 
     alias = nombre_alias_index(db)
+    frias = rutas_en_enfriamiento(db)
     creadas = []
     for path, queries in pages.items():
         ent = _resolve_entity(db, path)
@@ -167,16 +304,30 @@ def detect(db, pages: dict, *, period: str | None = None,
         )
         if not sc or not (sc.body_md or "").strip():
             continue
+        letra = letra_de(db, entity_type, entity_id)
         reparto = classify_queries(
             queries, body_md=sc.body_md, meta_title=sc.meta_title,
-            meta_description=sc.meta_description, alias=alias,
+            meta_description=sc.meta_description, alias=alias, letra=letra,
         )
         for action in ("meta", "body"):
             qs = reparto[action]
-            if not qs:
-                continue
             imp = sum(int(q.get("impressions") or 0) for q in qs)
-            if imp < min_impressions:
+            if not qs or imp < min_impressions:
+                # Lo que estaba en la cola SIN DECIDIR y ya no es un hueco (la página lo
+                # responde, o se quedó sin impresiones) sale de ella: si no, el correo
+                # lo seguiría ofreciendo cada lunes. Lo ya aprobado no se toca.
+                pendiente = (
+                    db.query(SeoOpportunity)
+                    .filter(SeoOpportunity.path == path,
+                            SeoOpportunity.action == action,
+                            SeoOpportunity.status == "detected")
+                    .first()
+                )
+                if pendiente is not None:
+                    pendiente.status = "discarded"
+                    pendiente.error = ("la página ya responde a estas búsquedas: falta "
+                                       "posición o metadata, no contenido"
+                                       if not qs else "ya no llega al mínimo de impresiones")
                 continue
             viva = (
                 db.query(SeoOpportunity)
@@ -198,6 +349,33 @@ def detect(db, pages: dict, *, period: str | None = None,
                 viva.period = period
                 viva.gap_hint = _gap_hint(qs_ord)
                 continue
+            # Una página que cambió sus metadatos hace menos de 28 días no entra en
+            # la cola de `meta`: proponerle otro title es lo que hizo perder su
+            # consulta a «Golfa» (cuatro titles en seis días, 11-17-11-2026).
+            if action == "meta" and "/" + path.strip("/") in frias:
+                continue
+            if ya_decidida(db, path, action, qs_ord):
+                continue
+            if action == "body" and comprobar:
+                if ya_comprobada(db, path, qs_ord):
+                    continue
+                from app.services import ya_responde
+
+                vistas = qs_ord
+                qs_ord, retirada = comprobar_hueco(
+                    f"{path} ({sc.meta_title or ''})",
+                    ya_responde.texto_de_pagina(sc.body_md, letra), qs_ord,
+                    min_impressions=min_impressions)
+                if retirada:
+                    # Se guarda retirada y con su prueba: el panel enseña por qué no
+                    # llegó al correo, y `ya_comprobada` no repite la llamada.
+                    db.add(SeoOpportunity(
+                        path=path, action=action, status="discarded", error=retirada,
+                        entity_type=entity_type, entity_id=entity_id,
+                        seo_content_id=sc.id, queries=vistas, impressions=imp,
+                        period=period, gap_hint=_gap_hint(vistas)))
+                    continue
+                imp = sum(int(q.get("impressions") or 0) for q in qs_ord)
             fila = SeoOpportunity(
                 path=path, action=action, status="detected",
                 entity_type=entity_type, entity_id=entity_id,
@@ -341,6 +519,27 @@ def _entidad(db, entity_type: str, entity_id: int):
     return db.get(modelo, entity_id) if modelo else None
 
 
+def _enfriamiento(db, path: str):
+    """`cambios_recientes.en_enfriamiento`, en un solo punto para todo el circuito."""
+    from app.services.cambios_recientes import en_enfriamiento
+
+    return en_enfriamiento(db, path)
+
+
+def _en_espera(db, opp) -> str | None:
+    """«en_espera» si la página está en enfriamiento, con el motivo anotado.
+
+    No gasta intento ni cambia el estado: la oportunidad sigue aprobada (o con su
+    borrador) y vuelve sola cuando pasan los 28 días. No es un `noop`: no se descarta.
+    """
+    frio = _enfriamiento(db, opp.path)
+    if frio is None:
+        return None
+    opp.error = frio.motivo()
+    db.commit()
+    return "en_espera"
+
+
 def prepare_draft(db, opp) -> str:
     """Prepara el borrador de una oportunidad aprobada. NO publica nada.
 
@@ -351,6 +550,10 @@ def prepare_draft(db, opp) -> str:
     from app.config import get_settings
     from app.db.models import SeoContent
 
+    if opp.action == "meta":
+        espera = _en_espera(db, opp)
+        if espera:
+            return espera
     opp.attempts = (opp.attempts or 0) + 1
     if opp.action == "merge":
         return _prepare_merge(db, opp)
@@ -425,12 +628,7 @@ def prepare_draft(db, opp) -> str:
                 rigor = (res or {}).get("rigor") or {}
                 opp.status = "noop"
                 opp.draft_notes = {"rigor": rigor}
-                opp.error = (
-                    "hay versos citados que no están en la letra"
-                    if rigor.get("bloqueo_duro")
-                    else "el corpus no respalda nada nuevo sobre eso "
-                         "(no se rellena con generalidades)"
-                )
+                opp.error = motivo_noop(rigor)
                 db.commit()
                 return "noop"
             rigor = res.get("rigor") or {}
@@ -594,21 +792,17 @@ def _registrar_videos(db, opp) -> None:
     Sin entidad vinculada a propósito: no se pintan en «vídeos relacionados» (ya
     están en el texto), solo alimentan el `VideoObject` (`public._body_videos`).
     """
-    from datetime import date as _date
-
     from app.db.models import RelatedVideo
+    from app.services.video_dates import parse_subida
 
     for v in (opp.draft_notes or {}).get("videos_added") or []:
         if not isinstance(v, dict) or not v.get("youtube_id") or not v.get("title"):
             continue
         if db.query(RelatedVideo).filter(RelatedVideo.youtube_id == v["youtube_id"]).first():
             continue
-        try:
-            subido = _date.fromisoformat(v["upload_date"]) if v.get("upload_date") else None
-        except ValueError:
-            subido = None
+        dia, instante = parse_subida(v.get("upload_date"))
         db.add(RelatedVideo(youtube_id=v["youtube_id"], title=v["title"][:300],
-                            kind="embed", upload_date=subido))
+                            kind="embed", upload_date=dia, published_at=instante))
 
 
 def _aplicar_enlaces_entrantes(db, opp) -> list[str]:
@@ -644,6 +838,15 @@ def apply_draft(db, opp) -> bool:
     """
     if opp.status != "drafted":
         return False
+    # Enfriamiento: un borrador de `meta` espera; una fusión entra, pero sin tocar
+    # el title ni la description de una página que los cambió hace poco.
+    frio = None
+    if opp.action in ("meta", "merge"):
+        frio = _enfriamiento(db, opp.path)
+    if frio and opp.action == "meta":
+        opp.error = frio.motivo()
+        db.commit()
+        return False
     kind, fila = _fila_destino(db, opp)
     if fila is None:
         opp.status = "failed"
@@ -662,7 +865,7 @@ def apply_draft(db, opp) -> bool:
         return False
 
     _guardar_revision(db, opp, kind, fila)
-    if opp.action in ("meta", "merge"):
+    if opp.action in ("meta", "merge") and not frio:
         if opp.draft_title:
             fila.meta_title = opp.draft_title
         if opp.draft_description:
@@ -769,9 +972,10 @@ def run_prepare(ids: list[int] | None = None, *, limit: int = 10,
     """
     from app.db.models import SeoOpportunity
     from app.db.session import SessionLocal
+    from app.services.cambios_recientes import rutas_en_enfriamiento
     from app.services.seo_opportunity_mail import send_drafted
 
-    resumen = {"drafted": 0, "noop": 0, "failed": 0}
+    resumen = {"drafted": 0, "noop": 0, "failed": 0, "en_espera": 0}
     preparadas, sin_material = [], []
     with SessionLocal() as db:
         q = db.query(SeoOpportunity).filter(
@@ -780,8 +984,15 @@ def run_prepare(ids: list[int] | None = None, *, limit: int = 10,
         )
         if ids:
             q = q.filter(SeoOpportunity.id.in_(ids))
-        # Primero lo que más impresiones se juega.
-        filas = q.order_by(SeoOpportunity.impressions.desc()).limit(limit).all()
+        # Primero lo que más impresiones se juega. Las `meta` en enfriamiento se
+        # apartan ANTES del límite: si no, ocuparían las diez plazas en cada pasada
+        # del cron y lo demás no se prepararía nunca.
+        todas = q.order_by(SeoOpportunity.impressions.desc()).all()
+        frias = rutas_en_enfriamiento(db) if not ids else {}
+        en_espera = [o for o in todas
+                     if o.action == "meta" and "/" + o.path.strip("/") in frias]
+        resumen["en_espera"] = len(en_espera)
+        filas = [o for o in todas if o not in en_espera][:limit]
         for opp in filas:
             estado = prepare_draft(db, opp)
             resumen[estado if estado in resumen else "failed"] += 1

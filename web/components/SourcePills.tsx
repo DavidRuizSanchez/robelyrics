@@ -52,7 +52,7 @@ export default function SourcePills({
               type="button"
               data-cursor="hover"
               onClick={() => setOpenId(isOpen ? null : s.id)}
-              className={`px-1.5 py-0.5 font-mono text-[9px] tracking-[1.5px] uppercase border transition-colors ${
+              className={`px-1.5 py-0.5 font-mono text-[12px] tracking-[1.5px] uppercase border transition-colors ${
                 isOpen
                   ? "bg-accent text-white border-accent"
                   : "border-divider-strong text-ink-faint hover:border-accent hover:text-accent"
@@ -67,7 +67,7 @@ export default function SourcePills({
                 className="absolute z-30 left-0 top-full mt-1.5 w-72 bg-bg-deep border border-accent/40 p-3 text-left shadow-lg"
                 onMouseLeave={() => setOpenId(null)}
               >
-                <span className="block font-mono text-[9px] tracking-[1.5px] uppercase text-accent mb-1">
+                <span className="block font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-1">
                   {s.kind.replace("_", " ")}
                 </span>
                 {s.title && (
@@ -75,7 +75,7 @@ export default function SourcePills({
                     {s.title}
                   </span>
                 )}
-                <span className="block font-mono text-[10px] tracking-[1px] text-ink-faint mb-2">
+                <span className="block font-mono text-[12px] tracking-[1px] text-ink-faint mb-2">
                   {s.author || "anónimo"}
                 </span>
                 <a
@@ -83,7 +83,7 @@ export default function SourcePills({
                   target="_blank"
                   rel="noopener noreferrer"
                   data-cursor="hover"
-                  className="block font-mono text-[10px] tracking-[1.5px] uppercase text-accent hover:underline break-all"
+                  className="block font-mono text-[12px] tracking-[1.5px] uppercase text-accent hover:underline break-all"
                 >
                   ver fuente original →
                 </a>

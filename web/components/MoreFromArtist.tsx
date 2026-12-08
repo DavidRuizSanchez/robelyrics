@@ -11,17 +11,14 @@ type Props = {
   max?: number;
 };
 
-// "Más discos de {artist}" en la página de álbum. Selección cronológica
-// próxima al disco actual para crear navegación entre discos contiguos.
-export default function MoreFromArtist({
-  artistSlug,
-  artistName,
-  albums,
-  currentAlbumSlug,
+/** Los discos que pinta el bloque (lo usa también la página para no repetir enlaces). */
+export function discosVecinos(
+  albums: PublicAlbumOut[],
+  currentAlbumSlug?: string,
   max = 6,
-}: Props) {
+): PublicAlbumOut[] {
   const others = albums.filter((a) => a.slug !== currentAlbumSlug);
-  if (others.length === 0) return null;
+  if (others.length === 0) return [];
 
   // Si tenemos currentAlbumSlug, priorizar vecinos cronológicos.
   let picks = others;
@@ -39,9 +36,24 @@ export default function MoreFromArtist({
     picks = others.slice(0, max);
   }
 
+  return picks;
+}
+
+// "Más discos de {artist}" en la página de álbum. Selección cronológica
+// próxima al disco actual para crear navegación entre discos contiguos.
+export default function MoreFromArtist({
+  artistSlug,
+  artistName,
+  albums,
+  currentAlbumSlug,
+  max = 6,
+}: Props) {
+  const picks = discosVecinos(albums, currentAlbumSlug, max);
+  if (picks.length === 0) return null;
+
   return (
     <section className="mt-20">
-      <h2 className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-6">
+      <h2 className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-6">
         Más discos de {artistName}
       </h2>
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-6 md:gap-8">
@@ -62,7 +74,7 @@ export default function MoreFromArtist({
             <p className="mt-3 font-serif text-[17px] md:text-lg text-ink leading-[1.25] transition-colors group-hover:text-accent">
               {alb.title}
             </p>
-            <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mt-1">
+            <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mt-1">
               {alb.year}
             </p>
           </Link>

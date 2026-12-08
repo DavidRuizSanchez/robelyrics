@@ -34,10 +34,14 @@ logger = logging.getLogger("concierto")
 
 KIND = "live_transcript"
 COSTE_POR_MINUTO = 0.006
-# Whisper no admite más de 25 MB por fichero. A 16 kHz mono y calidad 9 son de
-# sobra unos 40 minutos; por encima habría que trocear con offsets, y para
-# elegir un momento no hace falta el bolo entero.
+# Para elegir un momento no hace falta el bolo entero.
 MAX_MINUTOS = 35
+# Cada trozo va a Whisper por separado. Whisper condiciona cada ventana con el
+# texto de la anterior, y en 35 minutos de una tirada un bucle («y y y…») o un
+# idioma equivocado se arrastra hasta el final. Medido el 06-12-2026 sobre 13
+# conciertos: los tramos que casan con una letra pasan de 0 a 15-67 en nueve de
+# ellos, y Las Ventas 1997 de 5 a 89. Mismo audio y mismo coste por minuto.
+TROZO_S = 300
 
 
 def _descargar_audio(url: str, minutos: int, destino: str) -> None:
@@ -71,6 +75,59 @@ def _descargar_audio(url: str, minutos: int, destino: str) -> None:
              "-ar", "16000", "-ac", "1", "-q:a", "9", destino],
             check=True,
         )
+
+
+def inicios_de_trozo(duracion_s: float, trozo_s: int = TROZO_S) -> list[int]:
+    """Segundo de arranque de cada trozo. Un resto de menos de 1 s se descarta:
+    Whisper no lo decodifica."""
+    inicios, ini = [], 0
+    while ini < duracion_s - 1:
+        inicios.append(ini)
+        ini += trozo_s
+    return inicios
+
+
+def tramos_del_trozo(segmentos_whisper, ini: int) -> list[dict]:
+    """Los segmentos de un trozo con sus tiempos llevados al concierto entero.
+    Sin sumar `ini`, el segundo trozo diría que pasa en el minuto 0."""
+    return [
+        {"start_s": round(s.start + ini, 2), "end_s": round(s.end + ini, 2),
+         "text": s.text,
+         "no_speech_prob": getattr(s, "no_speech_prob", None),
+         "avg_logprob": getattr(s, "avg_logprob", None)}
+        for s in (segmentos_whisper or [])
+    ]
+
+
+def _duracion(audio: str) -> float:
+    salida = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "csv=p=0", audio],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    return float(salida)
+
+
+def transcribir_por_trozos(client, audio: str, tmp: str) -> tuple[list[dict], float]:
+    """Transcribe `audio` en trozos de TROZO_S. Devuelve (segmentos, minutos)."""
+    duracion = _duracion(audio)
+    segmentos: list[dict] = []
+    for ini in inicios_de_trozo(duracion):
+        trozo = os.path.join(tmp, f"t{ini}.mp3")
+        subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-ss", str(ini), "-t", str(TROZO_S),
+             "-i", audio, "-c", "copy", trozo],
+            check=True,
+        )
+        with open(trozo, "rb") as fh:
+            resp = client.audio.transcriptions.create(
+                model="whisper-1", file=fh, language="es",
+                response_format="verbose_json",
+                timestamp_granularities=["segment"],
+            )
+        segmentos.extend(tramos_del_trozo(getattr(resp, "segments", None), ini))
+        logger.info("trozo %d s: %d tramos acumulados", ini, len(segmentos))
+    return segmentos, duracion / 60
 
 
 def main() -> None:
@@ -124,18 +181,7 @@ def main() -> None:
             _descargar_audio(asset.url, minutos, audio)
             tam = os.path.getsize(audio)
             logger.info("audio: %d KB", tam // 1024)
-            with open(audio, "rb") as fh:
-                resp = client.audio.transcriptions.create(
-                    model="whisper-1", file=fh, language="es",
-                    response_format="verbose_json",
-                    timestamp_granularities=["segment"],
-                )
-        segmentos = [
-            {"start_s": s.start, "end_s": s.end, "text": s.text,
-             "no_speech_prob": getattr(s, "no_speech_prob", None),
-             "avg_logprob": getattr(s, "avg_logprob", None)}
-            for s in (getattr(resp, "segments", None) or [])
-        ]
+            segmentos, minutos_audio = transcribir_por_trozos(client, audio, tmp)
         if not segmentos:
             raise SystemExit("Whisper no devolvió segmentos")
         texto = " ".join(s["text"].strip() for s in segmentos if s["text"]).strip()
@@ -152,7 +198,7 @@ def main() -> None:
         db.commit()
         sin_voz = sum(1 for s in segmentos if (s["no_speech_prob"] or 0) > 0.6)
         logger.info("%d tramos guardados (%d sin voz) · fuente #%d · coste ≈ %.2f $",
-                    n, sin_voz, source_id, minutos * COSTE_POR_MINUTO)
+                    n, sin_voz, source_id, minutos_audio * COSTE_POR_MINUTO)
 
 
 if __name__ == "__main__":

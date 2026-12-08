@@ -43,7 +43,7 @@ export default async function DiscographySection({
       <div className="px-5 md:px-14 mb-10 max-w-[1100px] mx-auto">
         <div className="flex items-center gap-3.5 mb-4">
           <span className="block w-7 h-px bg-accent" />
-          <span className="font-mono text-[11px] tracking-[4px] uppercase text-accent">
+          <span className="font-mono text-[13px] tracking-[2px] uppercase text-accent">
             discografía
           </span>
         </div>
@@ -66,7 +66,7 @@ export default async function DiscographySection({
             data-cursor="hover"
             className="group grid grid-cols-[44px_56px_1fr] md:grid-cols-[70px_64px_1fr_auto] gap-2.5 md:gap-6 items-center py-4 md:py-5 border-b border-divider transition-[padding] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:pl-2 md:hover:pl-4"
           >
-            <span className="font-mono text-[11px] md:text-[13px] text-ink-faint tracking-[1px]">
+            <span className="font-mono text-[13px] md:text-[13px] text-ink-faint tracking-[1px]">
               {d.year}
             </span>
             <AlbumCover
@@ -78,7 +78,7 @@ export default async function DiscographySection({
             <p className="font-serif text-[17px] md:text-[26px] text-ink m-0 leading-[1.2] transition-colors duration-200 group-hover:text-accent">
               {d.title}
             </p>
-            <span className="hidden md:inline font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
+            <span className="hidden md:inline font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
               {d.artist.name}
             </span>
           </Link>
@@ -90,7 +90,7 @@ export default async function DiscographySection({
           <Link
             href="/biblioteca/discografia"
             data-cursor="hover"
-            className="inline-block font-mono text-[11px] tracking-[3px] uppercase text-ink-dim hover:text-accent transition-colors"
+            className="inline-block font-mono text-[13px] tracking-[1.5px] uppercase text-ink-dim hover:text-accent transition-colors"
           >
             ver discografía completa →
           </Link>

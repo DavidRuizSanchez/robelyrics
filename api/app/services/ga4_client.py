@@ -72,7 +72,8 @@ def run_report(body: dict, prop: str | None = None) -> list[dict]:
     dims = [d["name"] for d in data.get("dimensionHeaders", [])]
     mets = [m["name"] for m in data.get("metricHeaders", [])]
     return [
-        dict(zip(dims, [v["value"] for v in row["dimensionValues"]], strict=True))
-        | dict(zip(mets, [v["value"] for v in row["metricValues"]], strict=True))
+        # Un informe sin dimensiones no trae `dimensionValues` en sus filas.
+        dict(zip(dims, [v["value"] for v in row.get("dimensionValues", [])], strict=True))
+        | dict(zip(mets, [v["value"] for v in row.get("metricValues", [])], strict=True))
         for row in data.get("rows", [])
     ]

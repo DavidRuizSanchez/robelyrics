@@ -40,7 +40,7 @@ export default function CreatePlaylist() {
         type="submit"
         disabled={busy || name.trim().length === 0}
         data-cursor="hover"
-        className="border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-50 font-mono text-[11px] tracking-[2.5px] uppercase px-6 py-2.5 transition-colors rounded-sm"
+        className="border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-50 font-mono text-[13px] tracking-[1.5px] uppercase px-6 py-2.5 transition-colors rounded-sm"
       >
         crear lista
       </button>

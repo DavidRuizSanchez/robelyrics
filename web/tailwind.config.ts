@@ -4,6 +4,9 @@ const config: Config = {
   content: [
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
+    // `lib/highlight.tsx` pinta el resaltado de la búsqueda. Sin esta línea sus clases no
+    // se generaban y el navegador ponía su amarillo fosforito por defecto (02-12-2026).
+    "./lib/**/*.{js,ts,jsx,tsx}",
   ],
   theme: {
     extend: {
@@ -14,7 +17,9 @@ const config: Config = {
         // ink-dim/faint subidos para mejorar legibilidad en párrafos largos
         // y etiquetas pequeñas. Los hex anteriores caían por debajo del
         // contraste WCAG cómodo sobre #0d0b0a.
-        ink: { DEFAULT: "#ede4d3", dim: "#c4b8a0", faint: "#8d8270" },
+        // faint subido otra vez el 02-12-2026 (#8d8270 → #a89c88, de 5,2:1 a 7,3:1): en
+        // cursiva y en el móvil no se leía. Sigue siendo distinguible de dim (1,4:1).
+        ink: { DEFAULT: "#ede4d3", dim: "#c4b8a0", faint: "#a89c88" },
         // accent subido a granate vivo: el #a83a3a original daba ratio
         // ~1.7:1 y se desvanecía en mini-labels mono uppercase. Ahora ~5:1
         // (AA pass), conserva el alma rojo-vino del proyecto.

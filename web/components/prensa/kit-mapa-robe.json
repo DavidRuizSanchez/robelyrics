@@ -1,0 +1,216 @@
+{
+ "mapas": [
+  {
+   "archivo": "mapas/mapa-entero.png",
+   "nombre": "El mapa entero"
+  },
+  {
+   "archivo": "mapas/a-coruna.png",
+   "nombre": "A Coruña"
+  },
+  {
+   "archivo": "mapas/albacete.png",
+   "nombre": "Albacete"
+  },
+  {
+   "archivo": "mapas/alicante.png",
+   "nombre": "Alicante"
+  },
+  {
+   "archivo": "mapas/araba-alava.png",
+   "nombre": "Araba/Álava"
+  },
+  {
+   "archivo": "mapas/argentina.png",
+   "nombre": "Argentina"
+  },
+  {
+   "archivo": "mapas/asturias.png",
+   "nombre": "Asturias"
+  },
+  {
+   "archivo": "mapas/badajoz.png",
+   "nombre": "Badajoz"
+  },
+  {
+   "archivo": "mapas/barcelona.png",
+   "nombre": "Barcelona"
+  },
+  {
+   "archivo": "mapas/bizkaia.png",
+   "nombre": "Bizkaia"
+  },
+  {
+   "archivo": "mapas/burgos.png",
+   "nombre": "Burgos"
+  },
+  {
+   "archivo": "mapas/cantabria.png",
+   "nombre": "Cantabria"
+  },
+  {
+   "archivo": "mapas/castellon.png",
+   "nombre": "Castellón"
+  },
+  {
+   "archivo": "mapas/chile.png",
+   "nombre": "Chile"
+  },
+  {
+   "archivo": "mapas/caceres.png",
+   "nombre": "Cáceres"
+  },
+  {
+   "archivo": "mapas/cadiz.png",
+   "nombre": "Cádiz"
+  },
+  {
+   "archivo": "mapas/gipuzkoa.png",
+   "nombre": "Gipuzkoa"
+  },
+  {
+   "archivo": "mapas/girona.png",
+   "nombre": "Girona"
+  },
+  {
+   "archivo": "mapas/granada.png",
+   "nombre": "Granada"
+  },
+  {
+   "archivo": "mapas/illes-balears.png",
+   "nombre": "Illes Balears"
+  },
+  {
+   "archivo": "mapas/la-rioja.png",
+   "nombre": "La Rioja"
+  },
+  {
+   "archivo": "mapas/las-palmas.png",
+   "nombre": "Las Palmas"
+  },
+  {
+   "archivo": "mapas/leon.png",
+   "nombre": "León"
+  },
+  {
+   "archivo": "mapas/madrid.png",
+   "nombre": "Madrid"
+  },
+  {
+   "archivo": "mapas/murcia.png",
+   "nombre": "Murcia"
+  },
+  {
+   "archivo": "mapas/malaga.png",
+   "nombre": "Málaga"
+  },
+  {
+   "archivo": "mapas/navarra.png",
+   "nombre": "Navarra"
+  },
+  {
+   "archivo": "mapas/pontevedra.png",
+   "nombre": "Pontevedra"
+  },
+  {
+   "archivo": "mapas/sevilla.png",
+   "nombre": "Sevilla"
+  },
+  {
+   "archivo": "mapas/toledo.png",
+   "nombre": "Toledo"
+  },
+  {
+   "archivo": "mapas/uruguay.png",
+   "nombre": "Uruguay"
+  },
+  {
+   "archivo": "mapas/valencia.png",
+   "nombre": "Valencia"
+  },
+  {
+   "archivo": "mapas/valladolid.png",
+   "nombre": "Valladolid"
+  },
+  {
+   "archivo": "mapas/zaragoza.png",
+   "nombre": "Zaragoza"
+  }
+ ],
+ "ilustraciones": [
+  {
+   "archivo": "ilustraciones/homenaje_robe_flores.jpg",
+   "pie": "Robe en el Circo Price, Madrid, 28 de junio de 2017",
+   "credito": "Ilustración de Entre Interiores, generada con IA, a partir de una foto de Patrickpedia (Wikimedia Commons, CC0: https://commons.wikimedia.org/wiki/File:20170628_Circo-Price_Robe01.jpg)."
+  },
+  {
+   "archivo": "ilustraciones/obj_flores_amarillas.jpg",
+   "pie": "Flores amarillas",
+   "credito": "Ilustración de Entre Interiores, generada con IA (sin foto de partida)."
+  },
+  {
+   "archivo": "ilustraciones/lugar_hospital_cruces.jpg",
+   "pie": "El hospital de Cruces, Barakaldo",
+   "credito": "Ilustración de Entre Interiores, generada con IA, a partir de una foto de Mikel Arrazola (Wikimedia Commons, CC BY-SA 3.0: https://commons.wikimedia.org/wiki/File:Gurutzeta_ospitalea.jpg). La ilustración se comparte con la misma licencia (CC BY-SA 3.0)."
+  },
+  {
+   "archivo": "ilustraciones/lugar_plasencia_catedral.jpg",
+   "pie": "La catedral de Plasencia",
+   "credito": "Ilustración de Entre Interiores, generada con IA, a partir de una foto de Joaquín Aldeguer (Wikimedia Commons, CC BY 2.0: https://commons.wikimedia.org/wiki/File:Plasencia-catedral-03-quinocho.jpg)."
+  },
+  {
+   "archivo": "ilustraciones/lugar_plaza_mayor_plasencia.jpg",
+   "pie": "La Plaza Mayor de Plasencia",
+   "credito": "Ilustración de Entre Interiores, generada con IA, a partir de una foto de Zarateman (Wikimedia Commons, CC0: https://commons.wikimedia.org/wiki/File:Plasencia_-_Plaza_Mayor_5.jpg)."
+  },
+  {
+   "archivo": "ilustraciones/lugar_torre_lucia.jpg",
+   "pie": "Torre Lucía, Plasencia",
+   "credito": "Ilustración de Entre Interiores, generada con IA, a partir de una foto de Zarateman (Wikimedia Commons, CC0: https://commons.wikimedia.org/wiki/File:Plasencia_-_Torre_Luc%C3%ADa_1.jpg)."
+  },
+  {
+   "archivo": "ilustraciones/lugar_berriz.jpg",
+   "pie": "Berriz, Bizkaia",
+   "credito": "Ilustración de Entre Interiores, generada con IA, a partir de una foto de Zarateman (Wikimedia Commons, CC0: https://commons.wikimedia.org/wiki/File:Berriz_23.jpg)."
+  },
+  {
+   "archivo": "ilustraciones/lugar_muxika.jpg",
+   "pie": "Muxika, Bizkaia",
+   "credito": "Ilustración de Entre Interiores, generada con IA, a partir de una foto de Aintzanemug (Wikimedia Commons, CC BY-SA 4.0: https://commons.wikimedia.org/wiki/File:Muxika_orokor06.jpg). La ilustración se comparte con la misma licencia (CC BY-SA 4.0)."
+  },
+  {
+   "archivo": "ilustraciones/lugar_la_zubia.jpg",
+   "pie": "La Zubia, junto a Granada",
+   "credito": "Ilustración de Entre Interiores, generada con IA, a partir de una foto de Lopezsuarez (Wikimedia Commons, CC0: https://commons.wikimedia.org/wiki/File:Iglesia_de_la_Asunci%C3%B3n,_en_La_Zubia_(Granada).jpg)."
+  },
+  {
+   "archivo": "ilustraciones/lugar_teatro_romano.jpg",
+   "pie": "El Teatro Romano de Mérida",
+   "credito": "Ilustración de Entre Interiores, generada con IA, a partir de una foto de Luis Miguel Bugallo Sánchez (Wikimedia Commons, CC BY-SA 4.0: https://commons.wikimedia.org/wiki/File:Teatro_romano_de_M%C3%A9rida._Espa%C3%B1a-2.jpg). La ilustración se comparte con la misma licencia (CC BY-SA 4.0)."
+  },
+  {
+   "archivo": "ilustraciones/lugar_toledo.jpg",
+   "pie": "Toledo y el Tajo",
+   "credito": "Ilustración de Entre Interiores, generada con IA, a partir de una foto de Diliff (Wikimedia Commons, CC BY-SA 3.0: https://commons.wikimedia.org/wiki/File:Tagus_River_Panorama_-_Toledo,_Spain_-_Dec_2006.jpg). La ilustración se comparte con la misma licencia (CC BY-SA 3.0)."
+  },
+  {
+   "archivo": "ilustraciones/lugar_palacio_deportes.jpg",
+   "pie": "El antiguo Palacio de los Deportes de Madrid",
+   "credito": "Ilustración de Entre Interiores, generada con IA, a partir de una foto de la Biblioteca de la Facultad de Empresa y Gestión Pública de la Universidad de Zaragoza (Wikimedia Commons, CC BY-SA 2.0: https://commons.wikimedia.org/wiki/File:Palacio_de_los_Deportes._Madrid.jpg). La ilustración se comparte con la misma licencia (CC BY-SA 2.0)."
+  },
+  {
+   "archivo": "ilustraciones/lugar_wizink.jpg",
+   "pie": "El WiZink Center, Madrid",
+   "credito": "Ilustración de Entre Interiores, generada con IA, a partir de una foto de Luis García (Wikimedia Commons, CC BY-SA 4.0: https://commons.wikimedia.org/wiki/File:WiZink_Center_(Madrid)_01.jpg). La ilustración se comparte con la misma licencia (CC BY-SA 4.0)."
+  },
+  {
+   "archivo": "ilustraciones/lugar_la_cubierta.jpg",
+   "pie": "La Cubierta de Leganés",
+   "credito": "Ilustración de Entre Interiores, generada con IA, a partir de una foto de la Dirección General de Turismo de la Comunidad de Madrid (Wikimedia Commons, CC BY 3.0 es: https://commons.wikimedia.org/wiki/File:La_Cubierta_de_Legan%C3%A9s.jpg)."
+  }
+ ],
+ "zip": {
+  "archivo": "mapa-de-robe-prensa.zip",
+  "mb": 7.1
+ }
+}

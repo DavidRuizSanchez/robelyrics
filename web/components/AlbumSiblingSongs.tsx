@@ -27,7 +27,7 @@ export default function AlbumSiblingSongs({
 
   return (
     <section className="mt-16">
-      <h2 className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-5">
+      <h2 className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-5">
         Más canciones de {albumTitle}
       </h2>
       <ol className="space-y-1">
@@ -38,7 +38,7 @@ export default function AlbumSiblingSongs({
               data-cursor="hover"
               className="group flex items-baseline gap-4 py-2 px-4 -mx-4 hover:bg-paper transition-colors"
             >
-              <span className="font-mono text-[11px] text-ink-faint tabular-nums w-8 text-right">
+              <span className="font-mono text-[13px] text-ink-faint tabular-nums w-8 text-right">
                 {t.track_number ?? i + 1}
               </span>
               <span className="font-serif text-base md:text-lg text-ink-dim group-hover:text-accent transition-colors leading-tight">

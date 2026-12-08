@@ -13,7 +13,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.models import (
@@ -104,7 +104,7 @@ def _catalogo_del_clip(
             clave, _, valor = linea.partition(":")
             if clave.strip().lower() in ("canción", "cancion") and valor.strip():
                 song = db.execute(
-                    select(Song).where(Song.title == valor.strip())
+                    select(Song).where(func.lower(Song.title) == valor.strip().lower())
                 ).scalars().first()
                 break
     permitidos: set[str] = set()
@@ -112,9 +112,20 @@ def _catalogo_del_clip(
         permitidos.add(song.title)
         if song.album is not None:
             permitidos.add(song.album.title)
-    catalogo = set(db.execute(select(Song.title)).scalars().all())
-    catalogo |= set(db.execute(select(Album.title)).scalars().all())
-    return permitidos, catalogo
+    canciones = set(db.execute(select(Song.title)).scalars().all())
+    albumes = set(db.execute(select(Album.title)).scalars().all())
+    # El disco que nombra el propio vídeo («ROBE | Mayéutica | En Directo…») también
+    # se puede citar: es la gira de la que sale el clip.
+    permitidos |= gate_final.discos_del_video(clip.video_title or "", albumes, canciones)
+    return permitidos, canciones | albumes
+
+
+def momento_del_clip(item: InstagramQueueItem) -> str:
+    """El tipo de momento que `propose_clips` dejó en las notas («Momento: solo»)."""
+    for linea in (item.notas_internas or item.summary or "").splitlines():
+        if linea.strip().lower().startswith("momento:"):
+            return linea.split(":", 1)[1].strip().split(" ")[0].lower()
+    return ""
 
 
 def _contexto_clip(db: Session, item: InstagramQueueItem) -> dict | None:
@@ -134,7 +145,71 @@ def _contexto_clip(db: Session, item: InstagramQueueItem) -> dict | None:
         "titulos_permitidos": permitidos,
         "titulos_catalogo": catalogo,
         "rotulo": "\n".join(x for x in (clip.overlay, clip.subtitle) if x),
+        "instrumental": momento_del_clip(item) in gate_final.MOMENTOS_INSTRUMENTALES,
     }
+
+
+def contexto_formacion(db: Session) -> tuple[list, list]:
+    """Quién estuvo en cada grupo y cuándo (`band_memberships`) y el año de cada disco,
+    en la forma que espera `gate_final.formacion_falsa`."""
+    from app.db.models import Artist, BandMembership, Person
+
+    pertenencias = []
+    filas = db.execute(
+        select(BandMembership, Person, Artist)
+        .join(Person, BandMembership.person_id == Person.id)
+        .join(Artist, BandMembership.artist_id == Artist.id)
+    ).all()
+    for m, persona, artista in filas:
+        anios = gate_final.era_a_anios(m.era, actual=bool(m.is_current))
+        if anios is None:
+            continue
+        nombres = []
+        for n in (persona.full_name, persona.stage_name):
+            plano = gate_final._plano(n or "").lower().strip()
+            # Un alias corto («Mon», «Uge») casa con cualquier cosa: solo nombres de
+            # dos palabras o de cuatro letras o más.
+            if plano and (" " in plano or len(plano) >= 4) and plano not in nombres:
+                nombres.append(plano)
+        if nombres:
+            pertenencias.append(gate_final.Pertenencia(
+                tuple(nombres), artista.slug, anios[0], anios[1]))
+    invitados = _invitados_por_disco(db)
+    discos = [
+        gate_final.Disco(gate_final._plano(a.title).lower(), art.slug, a.year,
+                         invitados.get((art.slug, a.slug), frozenset()))
+        for a, art in db.execute(select(Album, Artist).join(Artist, Album.artist_id == Artist.id)).all()
+        if a.year
+    ]
+    return pertenencias, discos
+
+
+def _invitados_por_disco(db: Session) -> dict[tuple[str, str], frozenset]:
+    """(artista, disco) → nombres planos de quien tocó sin ser miembro, de
+    `data/formacion_invitados.yaml` (cada entrada lleva su fuente)."""
+    from pathlib import Path
+
+    import yaml
+
+    from app.db.models import Person
+
+    for ruta in (Path("/app/data/formacion_invitados.yaml"),
+                 Path(__file__).resolve().parents[4] / "data" / "formacion_invitados.yaml"):
+        if ruta.exists():
+            datos = yaml.safe_load(ruta.read_text()) or {}
+            break
+    else:
+        return {}
+    out: dict[tuple[str, str], frozenset] = {}
+    for e in datos.get("invitados") or []:
+        nombres = set()
+        for slug in e.get("personas") or []:
+            p = db.execute(select(Person).where(Person.slug == slug)).scalars().first()
+            for n in ((p.full_name, p.stage_name) if p else ()):
+                if n:
+                    nombres.add(gate_final._plano(n).lower().strip())
+        out[(e["artista"], e["disco"])] = frozenset(nombres)
+    return out
 
 
 def revisar_gate(db: Session, item: InstagramQueueItem) -> gate_final.VeredictoGate:
@@ -145,16 +220,18 @@ def revisar_gate(db: Session, item: InstagramQueueItem) -> gate_final.VeredictoG
     """
     try:
         ctx = _contexto_clip(db, item) if item.content_type == "clip" else None
+        formacion = contexto_formacion(db)
     except Exception as exc:  # noqa: BLE001
         db.rollback()
-        logger.warning("[gate] no se pudo leer el contexto del clip %s: %s", item.id, exc)
+        logger.warning("[gate] no se pudo leer el contexto de %s: %s", item.id, exc)
         return gate_final.VeredictoGate(
-            bloqueos=[f"no se pudo comprobar el clip contra el catálogo: {exc}"[:300]]
+            bloqueos=[f"no se pudo comprobar contra el catálogo y la formación: {exc}"[:300]]
         )
     return gate_final.revisar(
         caption=item.caption or "",
         rotulo=(ctx or {}).get("rotulo", ""),
         clip=ctx,
+        formacion=formacion,
     )
 
 
@@ -171,8 +248,12 @@ _MADRID = ZoneInfo("Europe/Madrid")
 _CONTADOR = re.compile(r"Día (\d+) sin Robe")
 
 
-def fecha_de_publicacion(item: InstagramQueueItem) -> date:
-    """El día en que saldrá el post, en Madrid: el fijado, o hoy si va al goteo."""
+def fecha_de_publicacion(item: InstagramQueueItem, hoy: date | None = None) -> date:
+    """El día en que saldrá el post, en Madrid: el fijado, o hoy si va al goteo.
+
+    `hoy` existe para que quien ya fijó el día (`_dia_de_salida`, los tests) no
+    mezcle dos relojes: sin él, el test del contador solo pasaba el 09-11-2026.
+    """
     if item.publish_at is not None:
         cuando = item.publish_at
         if cuando.tzinfo is None:
@@ -180,7 +261,7 @@ def fecha_de_publicacion(item: InstagramQueueItem) -> date:
         return cuando.astimezone(_MADRID).date()
     if item.publish_on is not None:
         return item.publish_on
-    return datetime.now(_MADRID).date()
+    return hoy or datetime.now(_MADRID).date()
 
 
 def contador_desfasado(item: InstagramQueueItem, hoy: date | None = None) -> bool:
@@ -200,7 +281,7 @@ def _dia_de_salida(item: InstagramQueueItem, hoy: date | None = None) -> date:
     """Hoy, salvo que esté fijado para más adelante (un ensayo en seco de un post
     programado no tiene que rehacerlo para el día de hoy)."""
     hoy = hoy or datetime.now(_MADRID).date()
-    return max(hoy, fecha_de_publicacion(item))
+    return max(hoy, fecha_de_publicacion(item, hoy))
 
 
 def _poner_al_dia_el_contador(db: Session, item: InstagramQueueItem) -> None:
@@ -605,7 +686,7 @@ def _contexto_de_directo(db: Session, item: InstagramQueueItem, topic: dict) -> 
             select(Song.title, Album.title, Album.year, Artist.name)
             .join(Album, Song.album_id == Album.id)
             .join(Artist, Album.artist_id == Artist.id)
-            .where(Song.title == cancion)
+            .where(func.lower(Song.title) == cancion.lower())
         ).first()
         if fila:
             topic["corpus"] = {"song": fila[0], "album": fila[1],
@@ -629,6 +710,12 @@ def _contexto_de_directo(db: Session, item: InstagramQueueItem, topic: dict) -> 
     if datos.get("momento"):
         partes.append(f"Lo que se ve en el clip: {datos['momento']}"
                       + (f" de «{cancion}»" if cancion else ""))
+        if datos["momento"].split(" ")[0].lower() in gate_final.MOMENTOS_INSTRUMENTALES:
+            partes.append(
+                "Es un tramo INSTRUMENTAL. No se sabe quién lo toca ni con qué instrumento: "
+                "NO digas «Robe toca el solo», ni nombres la guitarra, el violín o el saxo, "
+                "ni hables de manos o de dedos. Tampoco cites un verso: aquí no se canta."
+            )
     verso = datos.get("verso (de nuestra letra)")
     if verso:
         partes.append(f"El verso que suena, según NUESTRA letra: «{verso}»")
@@ -692,6 +779,11 @@ def prepare(db: Session, item: InstagramQueueItem) -> InstagramQueueItem:
         # hasta el 09-10-2026 se añadía después de ellas y nadie lo revisaba.
         sid, preferido = robe_quote.cancion_del_post(db, item)
         topic["verse"] = robe_quote.verso_de_cancion(db, sid, preferido) if sid else {}
+        if (item.content_type == "clip"
+                and momento_del_clip(item) in gate_final.MOMENTOS_INSTRUMENTALES):
+            # En un solo no se canta: «El solo de "Nana cruel"» salió con cuatro versos de
+            # la canción debajo (#524, 10-11-2026), y quien ve el clip no los oye.
+            topic["verse"] = {}
 
         # Las noticias se reescriben con voz editorial propia (sin citar al
         # medio); los posts del blog ya traen su texto y su imagen destacada.

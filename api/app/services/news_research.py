@@ -16,12 +16,18 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
+import time
+from contextvars import ContextVar
 from typing import Any
 
 import httpx
+
+from app.services.registro_dfs import etiquetar, registrar
+from app.services.seo_research import PROYECTO_DFS
 from sqlalchemy import select
 
-from app.services import robe_facts
+from app.services import robe_facts, seo_style
 from app.services.content_generator import _call
 from app.services.instagram import web_image
 from app.services.openai_chat import openai_chat_kwargs
@@ -29,6 +35,7 @@ from app.services.openai_chat import openai_chat_kwargs
 logger = logging.getLogger(__name__)
 
 _SERP = "https://api.dataforseo.com/v3/serp/google/organic/live/advanced"
+_SERP_REGULAR = "https://api.dataforseo.com/v3/serp/google/organic/live/regular"
 _LOCATION_ES = 2724
 _LANG_ES = "es"
 
@@ -108,7 +115,8 @@ Devuelve SOLO un JSON con:
     la actuación, la entrevista, el videoclip...). Vacío si no aplica un vídeo.
   "focus": en una frase, QUÉ información es la más relevante a destacar según el
     tipo (de un disco: fecha, sello, tracklist, contexto; de un evento: fecha,
-    lugar, QUIÉN actúa/asiste y los GUIÑOS a Robe/Extremoduro; de una persona/banda:
+    lugar, quién actúa SOLO si la noticia lo nombra (si no hay cartel anunciado,
+    eso mismo es el dato) y qué tiene que ver con Robe; de una persona/banda:
     quiénes son, trayectoria, relación con Robe; etc.).
 """
     plan = _json(_PLAN_SYS, user)
@@ -122,32 +130,69 @@ Devuelve SOLO un JSON con:
 # --------------------------------------------------------------------------- #
 # 2. Investigación: web (snippets de Google) + corpus propio
 # --------------------------------------------------------------------------- #
-def web_research(query: str, n: int = 6) -> list[dict]:
+_SIGNOS_CONSULTA = re.compile(r"[«»\"“”‘’'º¿?¡!]")
+
+
+def limpiar_consulta(query: str) -> str:
+    """La consulta sin los signos que hacen fallar a DataForSEO.
+
+    El 18-11-2026 «el buscador estaba caído» toda la tarde y no lo estaba: medido en
+    prod, «"El poder del arte" dura nueve minutos» da 40101 y sin comillas da 7
+    resultados; «…publicado en 1996.» falla y sin el punto final no. Las consultas que
+    son frases enteras (las del verificador) eran las que fallaban."""
+    q = _SIGNOS_CONSULTA.sub(" ", query or "")
+    q = re.sub(r"\s+", " ", q).strip().rstrip(".,;:").strip()
+    return q
+
+
+def web_research(query: str, n: int = 6, *, estado: dict | None = None) -> list[dict]:
     """Títulos + snippets de Google (no scrapea páginas): material factual para
-    el LLM, no copia. Vía DataForSEO."""
+    el LLM, no copia. Vía DataForSEO.
+
+    `estado`: si se pasa, queda `estado["fallo"] = True` cuando la búsqueda NO se pudo
+    hacer (error de DataForSEO, red). Una búsqueda fallida no es «no hay nada»: el
+    18-11-2026 el error 40101 hizo que se descartaran datos ciertos como no hallados."""
     login = os.environ.get("DATAFORSEO_LOGIN")
     pwd = os.environ.get("DATAFORSEO_PASSWORD")
     if not query or not login or not pwd:
         return []
+    consulta = limpiar_consulta(query)
     try:
-        payload = [{
-            "keyword": query, "location_code": _LOCATION_ES,
-            "language_code": _LANG_ES, "depth": n,
-        }]
+        corta = " ".join(consulta.split()[:8])
+        # 40101 es en parte aleatorio (la misma consulta falla y a los segundos responde):
+        # se reintenta tras una pausa y, la última vez, con sus primeras palabras.
+        # Medido en prod: viene por rachas, y el endpoint `regular` respondía mientras el
+        # `advanced` daba 40101 con la misma consulta.
+        intentos = ((consulta, _SERP), (corta, _SERP), (consulta, _SERP_REGULAR))
         with httpx.Client(timeout=30.0) as c:
-            r = c.post(_SERP, auth=(login, pwd), json=payload)
-            r.raise_for_status()
-            tarea = r.json()["tasks"][0]
+            for i, (intento, endpoint) in enumerate(intentos):
+                if i:
+                    time.sleep(2)
+                payload = [{
+                    "keyword": intento, "location_code": _LOCATION_ES,
+                    "language_code": _LANG_ES, "depth": n,
+                }]
+                r = c.post(endpoint, auth=(login, pwd), json=etiquetar(payload, PROYECTO_DFS))
+                r.raise_for_status()
+                respuesta = r.json()
+                registrar(respuesta, PROYECTO_DFS)
+                tarea = respuesta["tasks"][0]
+                if tarea.get("status_code") != 40101:
+                    break
         # Una tarea con error llega con `result: null`, y el `[0]` de después
         # dejaba en el log «'NoneType' object is not subscriptable» (varias veces
         # al día del 18 al 22-10-2026) en vez del motivo que da DataForSEO.
         if not tarea.get("result"):
             logger.warning("[news_research] SERP sin resultado '%s': %s %s", query,
                            tarea.get("status_code"), tarea.get("status_message"))
+            if estado is not None and tarea.get("status_code") != 20000:
+                estado["fallo"] = True
             return []
         items = tarea["result"][0].get("items") or []
     except Exception as exc:  # noqa: BLE001
         logger.warning("[news_research] SERP falló '%s': %s", query, exc)
+        if estado is not None:
+            estado["fallo"] = True
         return []
     out = []
     for it in items:
@@ -325,7 +370,9 @@ def find_video(query: str, subject: str) -> dict | None:
             ).json()
             sn = v["items"][0]["snippet"]
             return {"youtube_id": vid, "title": sn["title"],
-                    "upload_date": sn["publishedAt"][:10],
+                    # Entero, con hora y zona: Google da por inválido un
+                    # `uploadDate` con la fecha sola (GSC, 20-11-2026).
+                    "upload_date": sn["publishedAt"],
                     "channel": sn["channelTitle"]}
     except Exception as exc:  # noqa: BLE001
         logger.warning("[news_research] vídeo falló '%s': %s", query, exc)
@@ -342,7 +389,13 @@ def find_image(query: str) -> dict | None:
     """
     if not query:
         return None
-    cands = web_image.search(query)
+    from app.services.blog_hero import es_portada_de_otro_evento
+
+    cands = [
+        c for c in (web_image.search(query) or [])
+        if not es_portada_de_otro_evento(c.get("url"))
+        and not es_portada_de_otro_evento(c.get("page_url"))
+    ]
     if not cands:
         return None
     top = cands[0]
@@ -374,8 +427,12 @@ _WRITE_SYS = (
     "si no constan, no los pongas (mejor omitir el año que inventarlo). No "
     "mezcles eventos distintos en uno: céntrate en el hecho de la noticia. "
     "FOCO (IMPRESCINDIBLE): el post va del HECHO de la noticia y de sus "
-    "PROTAGONISTAS (quién participa/actúa/asiste, qué hace, cuándo, y la relación "
-    "o los guiños a Robe/Extremoduro). NO dediques secciones ni párrafos al "
+    "PROTAGONISTAS (qué pasa, cuándo, dónde, y su relación con Robe/Extremoduro). "
+    "CARTEL Y PARTICIPANTES: nombra a quien actúa, participa o asiste SOLO si el "
+    "EXTRACTO DE LA NOTICIA lo nombra. Si la noticia no da nombres, escribe que "
+    "aún no se han anunciado: es un dato, no un hueco que rellenar. JAMÁS "
+    "completes un cartel con músicos del corpus, del dossier o de la web, aunque "
+    "hayan hablado de Robe o tengan ficha aquí. NO dediques secciones ni párrafos al "
     "LUGAR/RECINTO/SEDE ni a su historia, arquitectura o contexto general (p.ej. "
     "el museo donde se celebra): como mucho, una mención de pasada. Nada de "
     "relleno enciclopédico ajeno al protagonista. No uses la raya larga."
@@ -581,6 +638,200 @@ def _boost_queries(topic_type: str, subject: str) -> list[str]:
     return common + by_type.get(topic_type, [f"{subject} qué es contexto detalles"])
 
 
+MESES_DE_NOTICIAS_DE_CASA = 12
+_MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+          "septiembre", "octubre", "noviembre", "diciembre")
+
+
+def _mes_y_anio(dia) -> str:
+    """«noviembre de 2026» de una fecha (o de su ISO); vacío si no hay."""
+    from datetime import date
+
+    try:
+        d = dia if hasattr(dia, "month") else date.fromisoformat(str(dia)[:10])
+    except (TypeError, ValueError):
+        return ""
+    return f"{_MESES[d.month - 1]} de {d.year}"
+
+
+# Desde esta fecha una noticia se escribe con su artículo delante y se comprueba contra él
+# (`source_grounding`): su cuerpo es afirmable. De las anteriores solo vale el titular.
+NOTICIAS_FIABLES_DESDE = "2026-09-23"
+MAX_FICHAS_DE_CASA = 3
+_NO_SON_CONTEXTO = ("robe", "extremoduro", "robe iniesta", "roberto iniesta")
+
+
+def _sin_markdown(texto: str) -> str:
+    t = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", texto or "")
+    t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)
+    t = re.sub(r"^https?://\S+\s*$", "", t, flags=re.M)
+    return re.sub(r"\n{3,}", "\n\n", t).strip()
+
+
+def noticias_de_casa(db, *, hoy=None, maximo: int = 12) -> str:
+    """Lo que ya hemos publicado como noticia en el último año.
+
+    Es el contexto que David escribió a mano en la noticia del cuadro («Un año de
+    homenajes», 19-11-2026): otros hechos del mismo asunto que ya contamos. Solo posts
+    PUBLICADOS. De los escritos con su artículo delante va el cuerpo (ahí están el día
+    y la cifra exactos); de los anteriores, solo titular y entradilla.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.models import Post
+
+    if db is None:
+        return ""
+    ahora = hoy or datetime.now(UTC)
+    fiables = datetime.fromisoformat(NOTICIAS_FIABLES_DESDE).replace(tzinfo=UTC)
+    filas = (db.query(Post)
+             .filter(Post.status == "published", Post.kind == "news",
+                     Post.published_at >= ahora - timedelta(days=30 * MESES_DE_NOTICIAS_DE_CASA))
+             .order_by(Post.published_at.desc()).limit(maximo).all())
+    bloques = []
+    for p in filas:
+        # Sin la fecha de publicación: el redactor la daría por la fecha del hecho.
+        cabecera = f"NOTICIA NUESTRA: {p.title}. {(p.excerpt or '').strip()}".strip()
+        cuerpo = (_sin_markdown(p.body_md)[:1500]
+                  if p.published_at and p.published_at >= fiables else "")
+        bloques.append(f"{cabecera}\n{cuerpo}".strip())
+    return "\n\n".join(bloques)
+
+
+def fichas_nombradas(db, texto: str, *, maximo: int = MAX_FICHAS_DE_CASA) -> str:
+    """Las fichas publicadas de las personas, grupos, sellos y lugares que nombra el
+    texto. Son nuestras y pasaron sus guardas: es lo que sabemos de quien sale en la
+    noticia (la de Uoho y Rebrote no tenía contexto sin la ficha de Uoho, 20-11-2026).
+    Robe y Extremoduro quedan fuera: todo el sitio va de ellos y no sitúan nada."""
+    from app.db.models import SeoContent
+    from app.services.entity_resolver import _normalize, build_corpus_index
+    from scripts.seo.gsc_optimize import _resolve_entity
+
+    if db is None or not (texto or "").strip():
+        return ""
+    plano = f" {_normalize(texto)} "
+    vistos: dict[str, tuple[int, str]] = {}
+    for e in build_corpus_index(db):
+        if e["type"] not in ("person", "band", "place") or e["norm"] in _NO_SON_CONTEXTO:
+            continue
+        pos = plano.find(f" {e['norm']} ")
+        if pos >= 0 and (e["url"] not in vistos or pos < vistos[e["url"]][0]):
+            vistos[e["url"]] = (pos, e["name"])
+    bloques = []
+    for url, (_pos, nombre) in sorted(vistos.items(), key=lambda x: x[1][0]):
+        ent = _resolve_entity(db, "/" + url.split("/", 3)[-1]) if "://" in url else None
+        if not ent:
+            continue
+        sc = (db.query(SeoContent)
+              .filter(SeoContent.entity_type == ent[0], SeoContent.entity_id == ent[1],
+                      SeoContent.published.is_(True)).first())
+        if sc and (sc.body_md or "").strip():
+            bloques.append(f"FICHA NUESTRA de {nombre}:\n{_sin_markdown(sc.body_md)[:1800]}")
+        if len(bloques) >= maximo:
+            break
+    return "\n\n".join(bloques)
+
+
+CABECERA_RECONOCIMIENTOS = "RECONOCIMIENTOS Y HOMENAJES A ROBE (lista de casa, con fuente):"
+
+
+def hechos_reconocidos() -> tuple[str, ...]:
+    """Las frases de la lista de reconocimientos, de la más antigua a la más reciente."""
+    texto = reconocimientos_de_casa()
+    return tuple(x[2:] for x in texto.splitlines()[1:]) if texto else ()
+
+
+def reconocimientos_de_casa() -> str:
+    """Los reconocimientos a Robe de `data/reconocimientos_robe.yaml`, una frase por línea.
+
+    La lista la cura David (20-11-2026): es el «año de homenajes» que en las noticias del
+    sello y del cuadro hubo que pegar a mano. Cada frase tiene su fuente en el YAML; aquí
+    solo viaja el hecho, que es lo que el redactor puede afirmar. Sin fichero, vacío.
+    """
+    import yaml
+
+    from app.services.jsonld_audit import ruta_data
+
+    try:
+        datos = yaml.safe_load(ruta_data("reconocimientos_robe.yaml").read_text("utf-8")) or {}
+    except (FileNotFoundError, yaml.YAMLError) as exc:
+        logger.warning("[news_research] sin lista de reconocimientos: %s", exc)
+        return ""
+    hechos = [" ".join(str(r["hecho"]).split())
+              for r in sorted(datos.get("reconocimientos") or [], key=lambda r: str(r["fecha"]))
+              if r.get("hecho") and r.get("fuentes")]
+    return (CABECERA_RECONOCIMIENTOS + "\n" + "\n".join(f"- {h}" for h in hechos)) if hechos else ""
+
+
+def material_de_casa(db, texto: str, *, hoy=None) -> str:
+    """El material NUESTRO que puede dar contexto a una noticia: las fichas de quien
+    nombra, lo propio de los dossieres de sus canciones (letra, créditos, hechos duros,
+    consenso; nunca el fondo de terceros) y las noticias que ya publicamos. Determinista
+    y sin red: el día de publicar se vuelve a reunir igual para comprobar el texto."""
+    from app.services.corpus_for_queries import separar_material
+
+    propio = separar_material(entity_dossiers(db, texto))[0]
+    return "\n\n".join(x for x in (reconocimientos_de_casa(), fichas_nombradas(db, texto),
+                                    propio[:5000], noticias_de_casa(db, hoy=hoy))
+                       if x.strip())
+
+
+NOTICIAS_POR_HISTORIAS: ContextVar[bool] = ContextVar(
+    "NOTICIAS_POR_HISTORIAS", default=os.environ.get("BLOG_NOTICIAS_HISTORIAS") == "1")
+
+
+def _cerrar_noticia(db, *, subject, body_md, source_excerpt, cronica_txt, dossier_txt,
+                    target_kw, video, image, event_date, plan) -> dict[str, Any]:
+    """El final común de una noticia: saneado, comprobación contra el artículo, meta,
+    vídeo y cabecera. Lo comparten el motor de siempre y el redactor por historias."""
+    # Saneado final (anti em-dash + política de nombre: nunca 'Robe Iniesta').
+    from app.services.text_sanitizer import strip_ai_tells
+    body_md = strip_ai_tells(body_md) or body_md
+
+    # Lo que la noticia no dice no se afirma: comparación determinista con el
+    # artículo (y juez CONTRA EL ARTÍCULO para lo que no se ve por texto). Va
+    # DESPUÉS del pulido, que reescribe sin volver a verificar.
+    from app.services import source_grounding
+
+    fuente_check = source_excerpt + (f"\n\n{cronica_txt}" if cronica_txt else "")
+    grounding = source_grounding.revisar(
+        body_md, fuente_check, casa=source_grounding.nombres_de_casa(db), propio=dossier_txt,
+    )
+    if grounding.bloqueos:
+        logger.warning("[news_research] %s", grounding.motivo())
+        body_md = source_grounding.quitar_frases(body_md, grounding)
+
+    # Metadatos del post a partir del cuerpo final.
+    meta = _news_meta(subject, body_md)
+    out = {
+        "title": meta.get("title") or subject,
+        "excerpt": meta.get("excerpt") or "",
+        "body_md": body_md,
+        "meta_title": meta.get("meta_title") or "",
+        "meta_description": meta.get("meta_description") or "",
+        "slug": _slugify(meta.get("title") or subject),
+        "target_keyword": target_kw,
+        # Lo que se retiró por no constar en la noticia (para el panel y el log).
+        "grounding_retirado": grounding.motivo() if grounding.bloqueos else "",
+    }
+
+    # El vídeo se embebe poniendo su URL en su propia línea (MarkdownArticle lo
+    # detecta) y se publica su VideoObject vía posts.video.
+    if video:
+        out["body_md"] = (out.get("body_md") or "").rstrip() + (
+            f"\n\nhttps://www.youtube.com/watch?v={video['youtube_id']}\n"
+        )
+    out["video"] = video
+    # Paquete hero coherente (url+alt+attribution+license+source) para apply_hero.
+    # `image_url` se mantiene por compatibilidad con lectores antiguos.
+    out["hero"] = image
+    out["image_url"] = image["url"] if image else None
+    out["event_date"] = event_date  # date o None (solo si explícita en la fuente)
+    out["is_event"] = bool(plan.get("is_event"))
+    out["is_relevant"] = True
+    return out
+
+
 def research_and_write(
     *, db, headline: str, source_excerpt: str, matched_term: str,
     today=None, tense: str = "informativo", boost: bool = False,
@@ -666,6 +917,39 @@ def research_and_write(
         db, " ".join([headline, source_excerpt[:4000], web_txt])
     )
 
+    # Redactor por historias (19-11-2026), detrás de `BLOG_NOTICIAS_HISTORIAS`: el motor de
+    # siempre hablaba del proceso («la información disponible no identifica…»), montaba
+    # secciones sobre lo que no sabía y copiaba errores del artículo. Sin historias
+    # bastantes no hay post: no se cae al motor de siempre.
+    if NOTICIAS_POR_HISTORIAS.get() and tense == "informativo":
+        from app.services.historias_disco import escribir_noticia
+        # El contexto sale de lo que nombra el ARTÍCULO, no de la búsqueda web: una
+        # canción que solo aparece en un resultado de Google no es de lo que va la noticia.
+        casa = material_de_casa(db, f"{headline}\n{source_excerpt[:6000]}")
+        from datetime import date as _date
+
+        from app.services.historias_disco import anios_de_fechas, nota_de_fechas
+
+        hoy = (today if hasattr(today, "year")
+               else _date.fromisoformat(str(today)[:10]) if today else _date.today())
+        cuerpo = escribir_noticia(db, headline, source_excerpt, casa=casa,
+                                  fecha=_mes_y_anio(today), hoy=hoy,
+                                  reconocimientos=hechos_reconocidos())
+        if not cuerpo:
+            return {"title": "", "is_relevant": False,
+                    "motivo": "sin historias bastantes en el artículo"}
+        # Quien comprueba el cuerpo contra el artículo tiene que saber el año que el
+        # artículo determina sin escribirlo, o retira la frase que lo lleva (la fecha del
+        # concierto de Rebrote, medido el 23-11-2026).
+        nota = nota_de_fechas(anios_de_fechas(f"{headline}\n{source_excerpt}", hoy))
+        return _cerrar_noticia(db, subject=subject, body_md=cuerpo,
+                               source_excerpt=f"{nota}\n\n{source_excerpt}".strip(),
+                               cronica_txt="",
+                               dossier_txt="\n\n".join(
+                                   [dossier_txt, casa, *robe_facts.must_facts_lines(db)]),
+                               target_kw=subject,
+                               video=video, image=image, event_date=event_date, plan=plan)
+
     # En modo crónica el evento ya ocurrió: redacta en pasado, sin anunciar nada
     # a futuro. En informativo, respeta el tiempo del hecho.
     tense_line = (
@@ -693,9 +977,11 @@ def research_and_write(
         )
     else:
         foco_line = (
-            "FOCO OBLIGATORIO: céntrate en el hecho y sus protagonistas (quién, qué, "
-            "cuándo, actuaciones, guiños a Robe/Extremoduro). Prohibido dedicar "
-            "secciones al lugar/recinto/sede o su historia: solo mención de pasada."
+            "FOCO OBLIGATORIO: céntrate en el hecho y sus protagonistas (qué, cuándo, "
+            "dónde y su relación con Robe/Extremoduro). Quién actúa o participa, SOLO "
+            "si lo nombra el EXTRACTO DE LA NOTICIA; si no, di que no se ha anunciado. "
+            "Prohibido dedicar secciones al lugar/recinto/sede o su historia: solo "
+            "mención de pasada."
         )
     hard = (
         f"{tense_line}"
@@ -713,11 +999,21 @@ def research_and_write(
         + f"NUESTRO CORPUS:\n{corpus_txt}"
         + (f"\n\n{dossier_txt}" if dossier_txt else "")
     )
+    # Lo que se puede AFIRMAR no es todo lo que el redactor ve. La web y el corpus
+    # orientan; un dato de la noticia sale de la noticia. Verificar contra el
+    # material mezclado dejó pasar un cartel con Kutxi Romero y Fito Cabrales
+    # (post #65, 12-10-2026): el corpus sí los trae hablando de Robe.
+    afirmable = (
+        f"EXTRACTO DE LA NOTICIA:\n\"\"\"{source_excerpt[:4000]}\"\"\""
+        + (f"\n\nCRÓNICA / ESPECÍFICOS DEL EVENTO:\n{cronica_txt}" if cronica_txt else "")
+        + (f"\n\n{dossier_txt}" if dossier_txt else "")
+    )
     target_kw = subject  # KW primaria del post = el protagonista de la noticia
     kw_block = (
-        f"KEYWORD OBJETIVO: «{target_kw}» (úsala con naturalidad en el título y "
-        "algún H2). Construye los headings teniéndola en cuenta, sin forzar; "
-        "prima el conocimiento real del material.\n"
+        f"KEYWORD OBJETIVO: «{target_kw}» (úsala con naturalidad en el título y el "
+        "texto; en los headings, solo si encaja sola). "
+        + seo_style.PROMPT_HEADING_RULES
+        + "Prima el conocimiento real del material.\n"
     )
 
     # Generación PROFUNDA: mismo motor que las páginas SEO (outline adaptativo +
@@ -742,7 +1038,7 @@ def research_and_write(
         for s in outline:
             # `prior` evita que cada sección repita lo ya dicho (anti-redundancia).
             sec = _write_section(client, subject, s, headings, hard, material, kw_block, prior=prior)
-            sec = _verify_section(client, sec, material)
+            sec = _verify_section(client, sec, afirmable)
             if sec.strip():
                 parts.append(sec.strip())
                 prior = "\n\n".join(parts)
@@ -770,36 +1066,9 @@ def research_and_write(
             "Devuelve JSON con body_md.",
             max_tokens=2200, system_prompt=_WRITE_SYS,
         )
-        body_md = verify_facts(oneshot.get("body_md") or body_md, material)
+        body_md = verify_facts(oneshot.get("body_md") or body_md, afirmable)
 
-    # Saneado final (anti em-dash + política de nombre: nunca 'Robe Iniesta').
-    from app.services.text_sanitizer import strip_ai_tells
-    body_md = strip_ai_tells(body_md) or body_md
-
-    # Metadatos del post a partir del cuerpo final.
-    meta = _news_meta(subject, body_md)
-    out = {
-        "title": meta.get("title") or subject,
-        "excerpt": meta.get("excerpt") or "",
-        "body_md": body_md,
-        "meta_title": meta.get("meta_title") or "",
-        "meta_description": meta.get("meta_description") or "",
-        "slug": _slugify(meta.get("title") or subject),
-        "target_keyword": target_kw,
-    }
-
-    # El vídeo se embebe poniendo su URL en su propia línea (MarkdownArticle lo
-    # detecta) y se publica su VideoObject vía posts.video.
-    if video:
-        out["body_md"] = (out.get("body_md") or "").rstrip() + (
-            f"\n\nhttps://www.youtube.com/watch?v={video['youtube_id']}\n"
-        )
-    out["video"] = video
-    # Paquete hero coherente (url+alt+attribution+license+source) para apply_hero.
-    # `image_url` se mantiene por compatibilidad con lectores antiguos.
-    out["hero"] = image
-    out["image_url"] = image["url"] if image else None
-    out["event_date"] = event_date  # date o None (solo si explícita en la fuente)
-    out["is_event"] = bool(plan.get("is_event"))
-    out["is_relevant"] = True
-    return out
+    return _cerrar_noticia(db, subject=subject, body_md=body_md, source_excerpt=source_excerpt,
+                           cronica_txt=cronica_txt, dossier_txt=dossier_txt,
+                           target_kw=target_kw, video=video, image=image,
+                           event_date=event_date, plan=plan)

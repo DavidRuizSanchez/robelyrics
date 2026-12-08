@@ -47,9 +47,10 @@ def _covered_stats(db, pages: dict) -> dict:
     Sin este dato, el informe parece decir que todo lo demás es culpa del contenido.
     """
     from app.db.models import SeoContent
-    from app.services.seo_opportunities import classify_queries
+    from app.services.seo_opportunities import classify_queries, letra_de, nombre_alias_index
     from scripts.seo.gsc_optimize import _resolve_entity
 
+    alias = nombre_alias_index(db)
     n = imp = 0
     for path, queries in pages.items():
         ent = _resolve_entity(db, path)
@@ -61,7 +62,8 @@ def _covered_stats(db, pages: dict) -> dict:
         if not sc or not (sc.body_md or "").strip():
             continue
         cub = classify_queries(queries, body_md=sc.body_md, meta_title=sc.meta_title,
-                               meta_description=sc.meta_description)["covered"]
+                               meta_description=sc.meta_description, alias=alias,
+                               letra=letra_de(db, ent[0], ent[1]))["covered"]
         n += len(cub)
         imp += sum(int(q.get("impressions") or 0) for q in cub)
     return {"queries": n, "impressions": imp}
@@ -82,6 +84,7 @@ def cmd_detect(args) -> None:
             from scripts.seo.gsc_optimize import _resolve_entity
 
             resumen = {"meta": [0, 0], "body": [0, 0], "covered": [0, 0]}
+            alias = svc.nombre_alias_index(db)
             for path, queries in pages.items():
                 ent = _resolve_entity(db, path)
                 if not ent:
@@ -93,7 +96,9 @@ def cmd_detect(args) -> None:
                     continue
                 rep = svc.classify_queries(queries, body_md=sc.body_md,
                                            meta_title=sc.meta_title,
-                                           meta_description=sc.meta_description)
+                                           meta_description=sc.meta_description,
+                                           alias=alias,
+                                           letra=svc.letra_de(db, ent[0], ent[1]))
                 for k, v in rep.items():
                     resumen[k][0] += len(v)
                     resumen[k][1] += sum(int(q.get("impressions") or 0) for q in v)
@@ -187,11 +192,19 @@ def main() -> None:
         from app.db.session import SessionLocal
         from app.services import merge_watch
 
-        pages, periodo = _load_pages()
+        # Las ventanas de antes y después las baja la Mac (`scripts.seo.merge_watch
+        # descargar`, desde gsc_weekly.sh). Sin ellas no se mide nada: comparar contra
+        # el volcado de 12 semanas mezclaba el antes con el después (23-11-2026).
+        gsc = {}
+        for p in ("/app/data/merge_watch_gsc.json",
+                  str(Path(__file__).resolve().parents[2] / "data" / "merge_watch_gsc.json")):
+            if Path(p).exists():
+                gsc = json.loads(Path(p).read_text(encoding="utf-8")).get("fusiones") or {}
+                break
         with SessionLocal() as db:
-            res = merge_watch.revisar(db, pages, periodo, notify=not args.no_email)
-        logger.info("[merge-watch] %d fusiones revisadas, %d con caídas", len(res),
-                    sum(1 for r in res if r["caidas"]))
+            res = merge_watch.revisar(db, gsc, notify=not args.no_email)
+        logger.info("[merge-watch] %d fusiones revisadas, %d con caídas o desapariciones",
+                    len(res), sum(1 for r in res if r["caidas"] or r["desaparecen"]))
     if args.status or not (args.detect or args.prepare or args.watch):
         cmd_status(args)
 

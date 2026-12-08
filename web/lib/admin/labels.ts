@@ -68,6 +68,7 @@ export const GATE_LABEL: Record<string, string> = {
   completeness: "el control de completitud",
   facts: "el control de datos de catálogo",
   fuentes: "el control de fuentes externas",
+  noticia: "el control contra el artículo de la noticia",
 };
 
 // ── Reparto de keywords (content_placement) ─────────────────────────────────
@@ -323,8 +324,12 @@ export const CAMBIO_CAMPO: Record<string, string> = {
   contenido: "Contenido",
   enlaces: "Enlaces internos",
   jsonld: "Datos estructurados (JSON-LD)",
+  jsonld_perdido: "Datos estructurados que se pierden",
+  jsonld_fallo: "Datos estructurados con fallos nuevos",
+  jsonld_colgante: "Datos estructurados que citan algo que no existe",
   og: "Open Graph",
   imgs_sin_alt: "Imágenes sin texto alternativo",
+  rayas: "Rayas largas en la página",
   tiempo: "Tiempo de respuesta",
   sitemap: "Sitemap",
   nueva: "Página nueva",
@@ -352,3 +357,66 @@ export const CAMBIO_SEVERIDAD: Record<string, Etiqueta> = {
     hint: "Página nueva, más lenta o con imágenes sin texto alternativo.",
   },
 };
+
+
+/** Una cifra para el panel; vacía es «n/d», nunca 0 ni un error. Las ideas de catálogo
+ *  traen el volumen a `null` a propósito (no se inventa) y el panel reventaba con
+ *  `null.toLocaleString` (19-11-2026). */
+export function cifra(n: number | null | undefined, dec = 0): string {
+  return typeof n === "number" && Number.isFinite(n)
+    ? n.toLocaleString("es-ES", { maximumFractionDigits: dec })
+    : "n/d";
+}
+
+// ── Logs de acceso (/biblioteca/admin/accesos, 02-12-2026) ─────────────────────
+// Quién visita la web. `grupo` es la serie de las gráficas: cinco, con la paleta
+// categórica validada para el modo oscuro sobre `paper` (#15110f): CVD ΔE ≥ 8,4,
+// contraste ≥ 3:1 (skill dataviz, validate_palette.js, 02-12-2026).
+export type GrupoAcceso = "personas" | "buscadores" | "ia" | "otros" | "ruido";
+
+export const GRUPO_ACCESO: Record<GrupoAcceso, { label: string; color: string; hint: string }> = {
+  personas: { label: "Personas", color: "#3987e5", hint: "Navegadores que mandan las cabeceras de un navegador real." },
+  buscadores: { label: "Buscadores", color: "#d95926", hint: "Googlebot, Bingbot, Applebot y el resto de rastreadores de buscadores." },
+  ia: { label: "IA y agentes", color: "#199e70", hint: "IA que entrena, IA que busca, visitas lanzadas desde un asistente y agentes." },
+  otros: { label: "Otros bots", color: "#c98500", hint: "Herramientas SEO, vistas previas de enlaces, servicios y bots sin registrar." },
+  ruido: { label: "Ruido", color: "#d55181", hint: "Escáneres, scripts y navegadores sin cabeceras de navegador real." },
+};
+
+export const ACCESO_CLASE: Record<string, Etiqueta & { grupo: GrupoAcceso | null }> = {
+  persona_probable: { label: "Persona", tone: "info", grupo: "personas", hint: "Manda las cabeceras de un navegador real. Un agente que conduce un navegador real tampoco se distingue: es probable, no seguro." },
+  buscador: { label: "Buscador", tone: "accent", grupo: "buscadores", hint: "Rastreador de un buscador web." },
+  ia_entrenamiento: { label: "IA · entrenamiento", tone: "ok", grupo: "ia", hint: "Recoge contenido para entrenar modelos (GPTBot, ClaudeBot, Bytespider…)." },
+  ia_busqueda: { label: "IA · búsqueda", tone: "ok", grupo: "ia", hint: "Indexa para responder en un asistente o buscador de IA (OAI-SearchBot, PerplexityBot…)." },
+  ia_usuario: { label: "IA · visita de usuario", tone: "ok", grupo: "ia", hint: "Una persona le pidió algo a un asistente y este vino a leer la página (ChatGPT-User, Claude-User…)." },
+  agente: { label: "Agente", tone: "ok", grupo: "ia", hint: "Navega y actúa por encargo de una persona (Google-Agent, ChatGPT Agent)." },
+  herramienta_seo: { label: "Herramienta SEO", tone: "neutral", grupo: "otros", hint: "Ahrefs, Semrush, Majestic…" },
+  preview: { label: "Vista previa", tone: "neutral", grupo: "otros", hint: "Genera la vista previa de un enlace compartido (WhatsApp, Instagram, iMessage…)." },
+  servicio: { label: "Servicio", tone: "neutral", grupo: "otros", hint: "Servicios técnicos legítimos (precarga de Chrome, monitorización)." },
+  otro_bot: { label: "Otro bot", tone: "neutral", grupo: "otros", hint: "Se declara bot pero no está en el registro (data/agentes.yaml)." },
+  escaner: { label: "Escáner", tone: "danger", grupo: "ruido", hint: "Busca vulnerabilidades: pide .env, .git, wp-login…" },
+  script: { label: "Script", tone: "warn", grupo: "ruido", hint: "Librerías y herramientas genéricas (curl, python, node…)." },
+  navegador_sospechoso: { label: "Navegador sospechoso", tone: "warn", grupo: "ruido", hint: "Dice ser un navegador pero no manda sus cabeceras: casi siempre un bot disfrazado." },
+  propio: { label: "Propio", tone: "neutral", grupo: null, hint: "Nuestro monitor, los demonios de la Mac y el panel. Fuera de las gráficas." },
+};
+
+export const ACCESO_VERIFICACION: Record<string, Etiqueta> = {
+  verificado: { label: "Verificado", tone: "ok", hint: "Su IP está en los rangos que publica el operador, o su DNS inverso lo confirma." },
+  firmado: { label: "Firmado", tone: "info", hint: "Trae la firma Web Bot Auth (Signature-Agent) de su dominio. La firma criptográfica no se comprueba aún." },
+  no_verificable: { label: "No verificable", tone: "neutral", hint: "El operador no publica con qué comprobarlo." },
+  no_coincide: { label: "IP no coincide", tone: "warn", hint: "Dice ser un bot verificable y su IP no está en nada de lo publicado. Posible suplantación, no seguro." },
+};
+
+export const ACCESO_RECURSO: Record<string, string> = {
+  pagina: "Página", rsc: "Navegación interna (RSC)", next_static: "JS/CSS", next_image: "Imagen optimizada",
+  imagen: "Imagen", api: "API", robots: "robots.txt", sitemap: "Sitemap", llms: "llms.txt",
+  well_known: ".well-known", feed: "Feed", estatico: "Fichero", otro: "Otro",
+};
+
+export const ACCESO_ASISTENTE: Record<string, string> = {
+  chatgpt: "ChatGPT", perplexity: "Perplexity", gemini: "Gemini", copilot: "Copilot", claude: "Claude",
+  deepseek: "DeepSeek", mistral: "Mistral", meta_ai: "Meta AI", grok: "Grok", you: "You.com",
+};
+
+export function grupoDeClase(clase: string): GrupoAcceso | null {
+  return ACCESO_CLASE[clase]?.grupo ?? "otros";
+}

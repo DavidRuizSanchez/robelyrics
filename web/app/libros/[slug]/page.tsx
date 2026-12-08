@@ -7,7 +7,9 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import MarkdownArticle from "@/components/MarkdownArticle";
 import PublicFooter from "@/components/PublicFooter";
 import PublicHeader from "@/components/PublicHeader";
+import RelacionesVerificadas from "@/components/RelacionesVerificadas";
 import { apiFetch, ApiError } from "@/lib/api";
+import { conVerificadas } from "@/lib/relaciones-jsonld";
 import { safeJsonLd } from "@/lib/safe-json-ld";
 import {
   bookNode,
@@ -49,6 +51,7 @@ type BookDetail = {
   about: string[];
   meta_title: string | null;
   meta_description: string | null;
+  jsonld_verificadas?: Record<string, unknown> | null;
 };
 
 // Mapa slug-de-artista → nombre, para enlazar de vuelta al universo.
@@ -110,7 +113,7 @@ export default async function LibroPage({
   const aboutIds = detail.about.map((s) => canonical.musicGroup(s));
 
   const jsonLd = buildGraph([
-    bookNode({
+    conVerificadas(bookNode({
       slug: detail.slug,
       title: detail.title,
       subtitle: detail.subtitle,
@@ -123,7 +126,8 @@ export default async function LibroPage({
       coverUrl: detail.cover_url,
       summary: detail.summary,
       aboutIds,
-    }),
+      kind: detail.kind,
+    }), detail.jsonld_verificadas),
     webPageNode({
       path,
       name: detail.title,
@@ -166,7 +170,7 @@ export default async function LibroPage({
                   />
                 </div>
                 {detail.cover_attribution && (
-                  <p className="font-mono text-[10px] tracking-[1px] text-ink-faint mt-2 leading-relaxed">
+                  <p className="font-mono text-[12px] tracking-[1px] text-ink-faint mt-2 leading-relaxed">
                     {detail.cover_attribution}
                   </p>
                 )}
@@ -180,7 +184,7 @@ export default async function LibroPage({
             )}
 
             <div>
-              <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-2">
+              <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
                 libro{detail.year ? ` · ${detail.year}` : ""}
               </p>
               {/* H1 con el NOMBRE COMPLETO del libro (título + subtítulo dentro
@@ -195,7 +199,7 @@ export default async function LibroPage({
                 )}
               </h1>
               {detail.authors.length > 0 && (
-                <p className="font-mono text-[11px] tracking-[2px] uppercase text-ink-faint mt-5">
+                <p className="font-mono text-[13px] tracking-[1px] uppercase text-ink-faint mt-5">
                   {detail.authors.join(" · ")}
                 </p>
               )}
@@ -224,12 +228,21 @@ export default async function LibroPage({
             }}
           />
 
-          {detail.body_md && <MarkdownArticle markdown={detail.body_md} />}
+          <RelacionesVerificadas
+            relaciones={detail.jsonld_verificadas}
+            excluir={detail.about.map((s) => `/${s}`)}
+            cuerpo={detail.body_md}
+          />
+
+          {detail.body_md && (
+            // «En este libro» ya enlaza a Robe / Extremoduro: el cuerpo no lo repite.
+            <MarkdownArticle markdown={detail.body_md} yaEnlazados={detail.about.map((s) => `/${s}`)} />
+          )}
         </article>
 
         {detail.about.length > 0 && (
           <section className="mt-16 pt-8 border-t border-divider">
-            <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-4">
+            <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-4">
               en este libro
             </p>
             <ul className="flex flex-wrap gap-x-6 gap-y-2 font-serif text-lg">

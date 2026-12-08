@@ -58,7 +58,7 @@ export default function TaxonomyListLayout({
         />
 
         <header className="mb-14">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
             explorar por
           </p>
           <h1 className="font-serif text-5xl md:text-[72px] text-ink leading-[0.95] tracking-[-2px] m-0">
@@ -85,7 +85,7 @@ export default function TaxonomyListLayout({
                   <p className="font-serif text-xl md:text-2xl text-ink group-hover:text-accent transition-colors leading-tight">
                     {it.name}
                   </p>
-                  <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mt-1">
+                  <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mt-1">
                     {it.song_count} canci{it.song_count === 1 ? "ón" : "ones"}
                   </p>
                 </Link>

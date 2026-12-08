@@ -8,7 +8,7 @@ import PostQueues, { agruparPorEstado } from "./PostQueues";
 
 export type ProposalKeyword = {
   keyword: string;
-  volume: number;
+  volume: number | null;
   cpc: number | null;
   competition: number | null;
   // Desactivada a mano (o fundida con una página: `merged` lleva la ruta).
@@ -33,7 +33,7 @@ export type ProposalItem = {
   source_name: string | null;
   has_body: boolean;
   keywords: ProposalKeyword[];
-  keyword_volume: number;
+  keyword_volume: number | null;
   target_keyword: string | null;
   search_volume: number | null;
   is_longtail: boolean;
@@ -45,6 +45,12 @@ export type ProposalItem = {
   placement_groups: PlacementGroup[];
   merge_target: string | null;
   merge_opportunity_id: number | null;
+  // Juicio al preparar el borrador: pasa | retenida (con nota y motivos).
+  review_verdict?: string | null;
+  review_score?: number | null;
+  review_reasons?: { bloquea?: string | null; motivos?: string[]; nota?: string } | null;
+  discard_reason?: string | null;
+  discarded_by?: string | null;
   created_at: string;
 };
 

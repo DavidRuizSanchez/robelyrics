@@ -115,7 +115,7 @@ def gates(monkeypatch):
     monkeypatch.setattr(mp, "editorial_review", _rigor)
     monkeypatch.setattr(mp, "check_focus", lambda body, subject, focus="":
                         FocusReport(ok=True, score=95, drift_headings=[], trimmed_body_md=None))
-    monkeypatch.setattr(mp, "check_body", lambda db, body, use_web=False: FactCheckReport())
+    monkeypatch.setattr(mp, "check_body", lambda db, body, use_web=False, **k: FactCheckReport())
     monkeypatch.setattr(mp, "auto_publish_post", _publicar)
     monkeypatch.setattr(mp, "propose_for_review", _a_revision)
     monkeypatch.setattr(mp, "_notify_admin", lambda s, t: estado["mails"].append((s, t)))
@@ -176,7 +176,9 @@ def test_el_hueco_se_cubre_con_el_siguiente(db, gates):
     mp.run(db, HOY)
 
     assert gates["publicados"] == ["Rosendo"]
-    assert caido.status == "discarded"
+    # Desde el 18-11-2026 el rigor RETIENE: vuelve a aprobadas, sin fecha y con motivo.
+    assert caido.status == "approved" and caido.scheduled_for is None
+    assert caido.review_verdict == "retenida"
     assert recambio.status == "used"
     # El adelanto queda registrado: salió HOY, no el día que le tocaba.
     assert recambio.scheduled_for == HOY
@@ -294,9 +296,166 @@ def test_lo_limpio_se_publica(db, gates):
     assert p.status == "used"
 
 
-def test_el_rigor_descarta_y_no_publica(db, gates):
+def test_el_rigor_retiene_y_no_publica(db, gates):
+    """Antes descartaba (así murió el aniversario de «Destrozares», 18-11-2026). Ahora
+    no se publica, pero tampoco se tira: queda retenida con el motivo del juez."""
     p = _prop(db, "Albert Pla", dias=0)
     gates["rigor_default"] = "reject"
     mp.run(db, HOY)
     assert gates["publicados"] == []
-    assert p.status == "discarded"
+    assert p.status == "approved" and p.review_verdict == "retenida"
+    assert p.review_reasons["bloquea"] == "rigor"
+    assert p.review_reasons["motivos"] == ["genérica; sin datos"]
+
+
+def test_lo_retenido_al_preparar_no_sale(db, gates):
+    p = _prop(db, "Retenida", dias=0, review_verdict="retenida",
+              review_reasons={"bloquea": "rigor", "motivos": ["sin sello"]})
+    mp.run(db, HOY)
+    assert gates["publicados"] == [] and gates["juzgados"] == []
+    assert p.status == "approved" and p.scheduled_for is None
+
+
+def test_lo_que_paso_al_preparar_no_vuelve_al_juez(db, gates):
+    """El juicio ya se hizo: el día D no se vuelve a tirar los dados del juez."""
+    _prop(db, "Ya juzgada", dias=0, review_verdict="pasa", review_score=81)
+    gates["rigor_default"] = "reject"
+    mp.run(db, HOY)
+    assert gates["publicados"] == ["Ya juzgada"]
+    assert gates["juzgados"] == []
+
+
+def test_una_aprobada_que_paso_el_juicio_es_adelantable(db, gates, monkeypatch):
+    """El 18-11-2026 había 39 aprobadas y «ninguna adelantable». Detrás del interruptor
+    `BLOG_REPESCA_APROBADAS`, apagado hasta limpiar esa cola."""
+    monkeypatch.setenv("BLOG_REPESCA_APROBADAS", "1")
+    _prop(db, "Albert Pla", dias=0)
+    lista = _prop(db, "Lista y juzgada", dias=0, status="approved", scheduled_for=None,
+                  review_verdict="pasa", review_score=80)
+    _prop(db, "Aprobada sin juzgar", dias=0, status="approved", scheduled_for=None)
+    gates["rigor"]["Albert Pla"] = "reject"
+    mp.run(db, HOY)
+    assert gates["publicados"] == ["Lista y juzgada"]
+    assert lista.status == "used" and lista.scheduled_for == HOY
+
+
+def test_reescribir_vacia_el_borrador_y_guarda_la_nota(db):
+    """El botón «Reescribir» del panel: el cron lo vuelve a escribir y a juzgar."""
+    from app.routers.admin import RedraftIn, admin_proposal_redraft
+
+    p = _prop(db, "Retenida", dias=3, review_verdict="retenida", review_score=58,
+              review_reasons={"bloquea": "rigor", "motivos": ["sin sello"]})
+    admin_proposal_redraft(p.id, RedraftIn(nota="cuenta la grabación"), db=db, _admin=None)
+    assert p.body_md is None and p.review_verdict is None
+    assert p.review_reasons == {"nota": "cuenta la grabación"}
+
+
+def test_sin_interruptor_una_aprobada_no_se_adelanta(db, monkeypatch):
+    monkeypatch.delenv("BLOG_REPESCA_APROBADAS", raising=False)
+    _prop(db, "Lista y juzgada", dias=0, status="approved", scheduled_for=None,
+          review_verdict="pasa", review_score=80)
+    assert backfill_candidates(db, HOY) == []
+
+
+# --------------------------------------------------------------------------- #
+# 01-12-2026: la repesca gastó sus 3 intentos en dos retenidas y una noticia sin
+# artículo, y el blog se quedó sin post (como 20 de los 30 días de noviembre).
+# --------------------------------------------------------------------------- #
+def test_lo_retenido_no_tapa_ningun_hueco(db):
+    _prop(db, "Retenida", dias=2, review_verdict="retenida", review_score=34)
+    _prop(db, "Para tu lectura", dias=3, review_verdict="para_tu_lectura", review_score=58)
+    forzada = _prop(db, "Forzada por David", dias=4, review_verdict="retenida",
+                    force_publish=True)
+    sin_juzgar = _prop(db, "Sin juzgar", dias=5)
+    assert [c.id for c in backfill_candidates(db, HOY)] == [forzada.id, sin_juzgar.id]
+
+
+def test_lo_que_ya_paso_el_juicio_va_primero(db):
+    _prop(db, "Sin juzgar, pasado mañana", dias=2)
+    _prop(db, "Ya juzgada, en tres semanas", dias=21, review_verdict="pasa", review_score=80)
+    assert backfill_candidates(db, HOY)[0].title == "Ya juzgada, en tres semanas"
+
+
+def test_una_noticia_sin_articulo_se_salta_sin_gastar_intento(db, gates, monkeypatch):
+    """La #568 se DESCARTÓ al probarla de recambio y gastó uno de los tres intentos."""
+    monkeypatch.setattr(mp, "_articulo_de_propuesta", lambda db, p: "")
+    _prop(db, "Albert Pla", dias=0)
+    noticia = _prop(db, "Noticia sin artículo", dias=1, kind="news")
+    subs = [_prop(db, f"Sub {i}", dias=i + 2) for i in range(4)]
+    gates["rigor_default"] = "reject"
+
+    mp.run(db, HOY)
+
+    assert noticia.status == "scheduled" and noticia.scheduled_for == HOY + timedelta(days=1)
+    assert len(gates["juzgados"]) == 1 + mp.BACKFILL_MAX  # los tres intentos, a otras
+    assert sum(s.status == "scheduled" for s in subs) == len(subs) - mp.BACKFILL_MAX
+    asunto, cuerpo = gates["mails"][-1]
+    assert "Noticia sin artículo" in cuerpo and "sin gastar intento" in cuerpo
+
+
+def test_el_aviso_dice_retenida_y_no_discarded(db, gates):
+    _prop(db, "Albert Pla", dias=0)
+    _prop(db, "Rosendo", dias=3)
+    gates["rigor_default"] = "reject"
+    mp.run(db, HOY)
+    asunto, cuerpo = gates["mails"][-1]
+    assert asunto.startswith("⚠️")
+    assert "discarded" not in cuerpo
+    assert "retenida por rigor" in cuerpo and "genérica; sin datos" in cuerpo
+
+
+def test_el_autoprogramador_no_programa_lo_retenido(db):
+    """#576 y #595 volvieron al calendario horas después de retenerse (01-12-2026)."""
+    from app.routers.admin import AutoScheduleIn, admin_proposals_auto_schedule
+
+    retenida = _prop(db, "Retenida", dias=0, status="approved", scheduled_for=None,
+                     review_verdict="retenida", review_score=34)
+    buena = _prop(db, "Buena", dias=0, status="approved", scheduled_for=None,
+                  review_verdict="pasa", review_score=80)
+    res = admin_proposals_auto_schedule(AutoScheduleIn(weeks=4), db=db, _admin=None)
+    assert buena.status == "scheduled" and buena.scheduled_for is not None
+    assert retenida.status == "approved" and retenida.scheduled_for is None
+    assert {"id": retenida.id, "reason": "retenida por el juez"} in res.skipped
+
+
+def _juicio_fijo(monkeypatch, juicio):
+    from app.services import draft_generator as dg
+
+    monkeypatch.setattr(dg, "_juzgar", lambda db, p, hard: juicio)
+    monkeypatch.setattr(dg, "hechos_de_propuesta", lambda db, p: "")
+    monkeypatch.setattr(dg, "_corta", lambda p: False)
+
+
+def test_una_atemporal_retenida_al_preparar_sale_del_calendario(db, monkeypatch):
+    from app.services.blog_gates import Juicio
+    from app.services.draft_generator import juzgar_borrador
+
+    _juicio_fijo(monkeypatch, Juicio(False, "rigor", ["flojo"], 34))
+    p = _prop(db, "Spotlight flojo", dias=10, kind="spotlight")
+    juzgar_borrador(db, p, reescribir=False)
+    assert p.review_verdict == "retenida"
+    assert p.status == "approved" and p.scheduled_for is None
+
+
+def test_una_efemeride_retenida_conserva_su_dia(db, monkeypatch):
+    from app.services.blog_gates import Juicio
+    from app.services.draft_generator import juzgar_borrador
+
+    _juicio_fijo(monkeypatch, Juicio(False, "rigor", ["flojo"], 34))
+    p = _prop(db, "Aniversario", dias=10, kind="album-anniversary",
+              recommended_date=HOY + timedelta(days=10))
+    juzgar_borrador(db, p, reescribir=False)
+    assert p.review_verdict == "retenida"
+    assert p.status == "scheduled" and p.scheduled_for == HOY + timedelta(days=10)
+
+
+def test_para_tu_lectura_no_sale_sola_y_si_con_tu_ok(db, gates):
+    p = _prop(db, "Destrozares", dias=0, kind="album-anniversary", review_verdict="para_tu_lectura",
+              review_score=58, review_reasons={"bloquea": "rigor", "motivos": ["falta grabación"]})
+    mp.run(db, HOY)
+    assert gates["publicados"] == [] and p.status == "approved"
+    # David lo lee y pulsa «Publicar tal cual»: force_publish.
+    p.force_publish, p.status, p.scheduled_for = True, "scheduled", HOY
+    db.commit()
+    mp.run(db, HOY)
+    assert gates["publicados"] == ["Destrozares"]

@@ -110,7 +110,7 @@ export type ArtistInput = {
 };
 
 export type SongCreditInput = {
-  role: string; // letra | musica | adaptacion | poema_original | ...
+  role: string; // letra | musica | adaptacion | poema_original | ... | coros | voces
   name: string;
   person_slug: string | null;
 };
@@ -137,6 +137,8 @@ export type PersonInput = {
   wikipediaUrl?: string | null;
   wikidataId?: string | null;
   memberOf?: { artistSlug: string; artistName: string }[];
+  // false = sin ficha publicada: va como nombre, sin @id ni url (darían 404).
+  hasPage?: boolean;
 };
 
 // --------------------------------------------------------------------------- //
@@ -156,9 +158,11 @@ export function musicGroupNode(artist: ArtistInput): Record<string, unknown> {
     }));
   }
   if (artist.members && artist.members.length > 0) {
-    node.member = artist.members.map((m) => ({
-      "@id": canonical.person(m.slug),
-    }));
+    node.member = artist.members.map((m) =>
+      m.hasPage === false
+        ? { "@type": "Person", name: m.stageName || m.fullName }
+        : { "@id": canonical.person(m.slug) },
+    );
   }
   return node;
 }
@@ -194,6 +198,10 @@ export function musicCompositionNode(
   const credits = song.credits || [];
   const lyricCredit = credits.find((c) => c.role === "poema_original" || c.role === "letra" || c.role === "adaptacion");
   const musicCredit = credits.find((c) => c.role === "musica");
+  // Coros y voces son de la GRABACIÓN, no de la composición. Sin nodo
+  // MusicRecording propio, `contributor` (de CreativeWork) es lo más cerca que se
+  // puede decir sin afirmar autoría.
+  const vocalCredits = credits.filter((c) => c.role === "coros" || c.role === "voces");
 
   return {
     "@type": "MusicComposition",
@@ -208,6 +216,7 @@ export function musicCompositionNode(
     // si no, composer = el grupo (comportamiento previo).
     ...(lyricCredit ? { lyricist: personRef(lyricCredit) } : {}),
     composer: musicCredit ? personRef(musicCredit) : { "@id": canonical.musicGroup(song.artistSlug) },
+    ...(vocalCredits.length > 0 ? { contributor: vocalCredits.map(personRef) } : {}),
     // isPartOf (de CreativeWork) en vez de inAlbum (que es de MusicRecording,
     // no de MusicComposition, y daba warning de validación).
     isPartOf: { "@id": canonical.musicAlbum(song.artistSlug, song.albumSlug) },
@@ -299,7 +308,7 @@ export function relatedVideoObjectNode(
   const node: Record<string, unknown> = {
     "@type": "VideoObject",
     name: v.title,
-    description: `${v.title} — vídeo relacionado con ${v.aboutName} en Entre Interiores.`,
+    description: `${v.title}: vídeo relacionado con ${v.aboutName} en Entre Interiores.`,
     thumbnailUrl: [
       `https://i.ytimg.com/vi/${v.youtubeId}/maxresdefault.jpg`,
       `https://i.ytimg.com/vi/${v.youtubeId}/hqdefault.jpg`,
@@ -401,12 +410,54 @@ export function mentionsArray(
 // --------------------------------------------------------------------------- //
 // Graph builder
 // --------------------------------------------------------------------------- //
+// Saneado central: todo JSON-LD del sitio sale por aquí, así que lo que Google da por
+// inválido se arregla una vez y no página a página (GSC, 20-11-2026).
+//  - Un `VideoObject` sin `uploadDate` con hora y zona no se emite: Google marcaba
+//    «falta uploadDate» y «falta la zona horaria». El vídeo sigue en la página.
+//  - Las URLs de imagen relativas («/album-covers/x.jpg») salen absolutas.
+const FECHA_CON_HORA_Y_ZONA =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+const PROPS_URL = new Set(["image", "url", "contentUrl", "logo", "thumbnailUrl"]);
+
+export function tieneHoraYZona(fecha: unknown): boolean {
+  return typeof fecha === "string" && FECHA_CON_HORA_Y_ZONA.test(fecha.trim());
+}
+
+function absoluta(valor: unknown): unknown {
+  return typeof valor === "string" && valor.startsWith("/") && !valor.startsWith("//")
+    ? `${SITE_URL}${valor}`
+    : valor;
+}
+
+function esVideoSinFecha(valor: unknown): boolean {
+  if (!valor || typeof valor !== "object" || Array.isArray(valor)) return false;
+  const nodo = valor as Record<string, unknown>;
+  const tipo = nodo["@type"];
+  const esVideo = Array.isArray(tipo) ? tipo.includes("VideoObject") : tipo === "VideoObject";
+  return esVideo && !tieneHoraYZona(nodo.uploadDate);
+}
+
+function sanear(valor: unknown, prop?: string): unknown {
+  if (Array.isArray(valor)) {
+    return valor.filter((v) => !esVideoSinFecha(v)).map((v) => sanear(v, prop));
+  }
+  if (valor && typeof valor === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(valor as Record<string, unknown>)) {
+      if (esVideoSinFecha(v)) continue;
+      out[k] = sanear(v, k);
+    }
+    return out;
+  }
+  return prop && PROPS_URL.has(prop) ? absoluta(valor) : valor;
+}
+
 export function buildGraph(
   nodes: Record<string, unknown>[],
 ): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
-    "@graph": nodes.filter(Boolean),
+    "@graph": sanear(nodes.filter(Boolean)),
   };
 }
 
@@ -564,6 +615,7 @@ export type BookInput = {
   coverUrl?: string | null;
   summary?: string | null;
   aboutIds?: string[]; // canonical IDs (musicGroup) de lo que trata
+  kind?: string | null;
 };
 
 export function bookNode(book: BookInput): Record<string, unknown> {
@@ -588,6 +640,12 @@ export function bookNode(book: BookInput): Record<string, unknown> {
   if (book.aboutIds && book.aboutIds.length > 0) {
     node.about = book.aboutIds.map((id) => ({ "@id": id }));
   }
+  // En una novela gráfica quien la firma también la dibuja (en las que hay en
+  // la sección es así; si un día no lo es, hará falta un campo propio).
+  if (book.kind === "novela_grafica") {
+    node.genre = "Novela gráfica";
+    if (node.author) node.illustrator = node.author;
+  }
   return node;
 }
 
@@ -597,6 +655,14 @@ export type ImageInput = {
   attribution?: string | null;
   license?: string | null;
   sourceUrl?: string | null;
+  // Licencia CC que consta escrita (la calcula la API: `image_license`).
+  rights?: {
+    license_name: string;
+    license_url: string;
+    creators?: string[];
+    copyright_notice?: string;
+    acquire_license_page?: string;
+  } | null;
 };
 
 // Imagen como ImageObject con atribución/licencia (contenido CC que conviene
@@ -609,14 +675,33 @@ export function imageObjectNode(input: ImageInput): Record<string, unknown> | nu
     contentUrl: input.url,
   };
   if (input.path) node["@id"] = canonical.primaryImage(input.path);
-  if (input.attribution) {
+  // El crédito solo viaja en el JSON-LD cuando hay una licencia que declarar. Google
+  // mete en "Metadatos de imagen" cualquier imagen con `creditText` y le reclama
+  // `license`, `creator`, `copyrightNotice` y `acquireLicensePage`: una portada de
+  // disco, un cartel o una foto de prensa no pueden darlos, y "Portada de «Agila»"
+  // ni siquiera es un crédito (GSC, 20-11-2026). El pie visible de la página no cambia.
+  if (input.attribution && (input.rights || input.license)) {
     node.creditText = input.attribution
       .replace(/^\*|\*$/g, "")
       .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
       .trim();
   }
-  if (input.license) node.license = input.license;
-  if (input.sourceUrl) node.isBasedOnUrl = input.sourceUrl;
+  if (input.rights) {
+    node.license = input.rights.license_url;
+    if (input.rights.creators && input.rights.creators.length > 0) {
+      node.creator = input.rights.creators.map((name) => ({ "@type": "Person", name }));
+    }
+    if (input.rights.copyright_notice) {
+      node.copyrightNotice = input.rights.copyright_notice;
+    }
+    if (input.rights.acquire_license_page) {
+      node.acquireLicensePage = input.rights.acquire_license_page;
+    }
+  } else if (input.license) {
+    node.license = input.license;
+  }
+  // `isBasedOnUrl` está obsoleta en schema.org (lo cazó la auditoría el 20-11-2026).
+  if (input.sourceUrl) node.isBasedOn = input.sourceUrl;
   return node;
 }
 

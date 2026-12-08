@@ -198,9 +198,17 @@ def _should_send(db, data: dict, signature: str) -> tuple[bool, str]:
     return False, "lo mismo que el último aviso"
 
 
+def _quien(e: ErrataReport) -> str:
+    """Quién avisó, con su email si lo dejó: es lo que hace falta para contestarle."""
+    nombre = e.contact_name or e.reporter or "anónimo"
+    if e.contact_email:
+        return f"{html.escape(nombre)} · {html.escape(e.contact_email)}"
+    return html.escape(nombre)
+
+
 def _build_html(data: dict) -> str:
     er = data["erratas"]
-    parts = ["<h2 style='font-family:Georgia,serif'>Entre Interiores · cosas por revisar</h2>"]
+    parts: list[str] = []
 
     if er:
         parts.append(f"<h3>Erratas por revisar ({len(er)})</h3>")
@@ -216,7 +224,7 @@ def _build_html(data: dict) -> str:
                 + (f"<br>mal: <i>{wrong}</i>" if wrong else "")
                 + (f"<br>debería: <i>{right}</i>" if right else "")
                 + (f"<br><span style='color:#888'>{why}</span>" if why else "")
-                + f" <span style='color:#888'>({e.reporter or 'anónimo'})</span></li>"
+                + f" <span style='color:#888'>({_quien(e)})</span></li>"
             )
         parts.append("</ul>")
         parts.append(f"<p><a href='{_SITE}/biblioteca/admin/erratas'>→ Gestionar erratas</a></p>")
@@ -265,7 +273,19 @@ def _build_html(data: dict) -> str:
         parts.append("</ul>")
         parts.append(f"<p><a href='{_SITE}/biblioteca/admin/erratas'>→ Feed de auditoría</a></p>")
 
-    return "\n".join(parts)
+    from app.services.correo_marco import marco
+
+    resumen = []
+    if er:
+        resumen.append(f"{len(er)} errata{'s' if len(er) != 1 else ''}")
+    if data["posts_pending"]:
+        resumen.append(f"{data['posts_pending']} post{'s' if data['posts_pending'] != 1 else ''}")
+    return marco(
+        "\n".join(parts),
+        titular="Cosas por revisar",
+        etiqueta_superior="entre interiores · admin",
+        preheader=" y ".join(resumen) + " esperando tu mano" if resumen else "",
+    )
 
 
 def main() -> None:

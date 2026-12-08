@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -244,8 +245,153 @@ _CUALITATIVO = re.compile(
     re.I)
 
 
+_ENTREVISTA_A_ROBE = re.compile(r"entrevista (?:a|con) (?:robe|roberto)|^robe\b.*entrevista", re.I)
+
+
+def es_entrevista_transcrita(kind: str | None, title: str | None) -> bool:
+    """Transcripción automática de una ENTREVISTA a Robe (radio, tele, YouTube).
+
+    Criterio de David (18-11-2026): lo que Robe cuenta ahí se puede AFIRMAR (fechas,
+    sitios, quién tocó), pero no se entrecomilla: Whisper trae erratas («Robben y
+    Niesta»). Los comentarios de YouTube a esos vídeos no cuentan: no habla Robe."""
+    return (kind or "") == "youtube_transcript" and bool(_ENTREVISTA_A_ROBE.search(title or ""))
+
+
+_NOMBRE_O_CIFRA = re.compile(r"\b(?:[A-ZÁÉÍÓÚÑ][\wáéíóúñü'-]{2,}|\d{2,4})\b")
+
+
+VENTANA_CORROBORA = 400
+
+
+def _plegar(texto: str) -> str:
+    """Minúsculas y sin tildes, carácter a carácter: MISMA longitud que el original, así
+    que una posición en el plegado vale para recortar el original. La ñ se queda.
+
+    Medido el 20-11-2026: ¡HOLA! escribe «Alen Ayerdi» y la casa «Alén»; sin plegar, la
+    frase de la Medalla de Oro quedaba «sin comprobar» y el día D retenía la noticia."""
+    out = []
+    for c in texto or "":
+        low = c.lower()
+        if len(low) != 1:
+            low = c
+        if low != "ñ":
+            base = "".join(x for x in unicodedata.normalize("NFD", low)
+                           if not unicodedata.combining(x))
+            if len(base) == 1:
+                low = base
+        out.append(low)
+    return "".join(out)
+
+
+def _patron(clave: str) -> str:
+    return r"(?<!\w)" + re.escape(_plegar(clave)) + r"(?!\w)"
+
+
+def _juntos(texto: str, claves: list[str], ventana: int = VENTANA_CORROBORA) -> bool:
+    """¿Salen TODAS las claves dentro de un mismo tramo de `ventana` caracteres? Que
+    aparezcan sueltas por un documento largo no corrobora nada (asesor, 18-11-2026).
+    No distingue tildes (`_plegar`)."""
+    low = _plegar(texto)
+    posiciones = [[m.start() for m in re.finditer(_patron(c), low)] for c in claves]
+    if any(not ps for ps in posiciones):
+        return False
+    return any(all(any(abs(q - p) <= ventana for q in ps) for ps in posiciones)
+               for p in posiciones[0])
+
+
+_ARTICULOS = {"el", "la", "los", "las", "en", "un", "una", "su", "sus", "tras", "con", "del"}
+
+
+_CIFRA_CON_UNIDAD = re.compile(
+    r"\b\d{1,3}(?:[.,]\d+)?\s(?:euros|ejemplares|semanas|minutos|años|discos|canciones|"
+    r"conciertos|copias)\b", re.I)
+_TITULO_ENTRE_COMILLAS = re.compile(r"«\[?([^«»\[\]]{3,60})\]?(?:\([^)]*\))?»")
+
+
+def claves_de(hecho: str) -> list[str]:
+    """Los nombres propios y cifras de un hecho: lo que tiene que estar en la fuente.
+
+    Un título entre comillas es UNA clave entera: «Se nos lleva el aire» no tiene ninguna
+    palabra que pase por nombre propio («Se» es corta), y la afirmación «"Se nos lleva el
+    aire" fue número uno… en España» se quedaba con la clave «España» sola y no se
+    localizaba en su propio material (19-11-2026)."""
+    texto = hecho or ""
+    titulos = [t.strip() for t in _TITULO_ENTRE_COMILLAS.findall(texto)
+               if len(t.split()) <= 8]
+    resto = _TITULO_ENTRE_COMILLAS.sub(" ", texto)
+    # Una cifra corta con su unidad también es clave: «un valor postal de 5 euros» se
+    # quedaba con la clave «Robe» sola y no se localizaba (19-11-2026).
+    con_unidad = [m.group(0) for m in _CIFRA_CON_UNIDAD.finditer(resto)]
+    claves = list(dict.fromkeys(titulos + _NOMBRE_O_CIFRA.findall(resto) + con_unidad))
+    return [c for c in claves if c.lower() not in _ARTICULOS]
+
+
+def tramos_con(material: str, hecho: str, ventana: int = VENTANA_CORROBORA) -> str:
+    """Los tramos del material donde salen JUNTAS todas las claves del hecho (al menos
+    dos). Solo LOCALIZA: que dos nombres estén cerca no dice qué relación tienen
+    («José Luis Crespo fundó El Dromedario» casaría con «Sello: El Dromedario Records.
+    Producción: participó José Luis Crespo.»). Quien decide es `classify_with_evidence`."""
+    claves = claves_de(hecho)
+    if len(claves) < 2 or not _juntos(material or "", claves, ventana):
+        return ""
+    low = _plegar(material)
+    trozos = []
+    for m in re.finditer(_patron(claves[0]), low):
+        ini, fin = max(0, m.start() - ventana), m.end() + ventana
+        if all(re.search(_patron(c), low[ini:fin]) for c in claves):
+            trozos.append(material[ini:fin])
+    return "\n…\n".join(trozos[:3])
+
+
+def patron_palabra(clave: str) -> str:
+    """El parámetro de `sql_contiene` para `clave`: palabra completa (`\\m…\\M`), o "" si
+    no queda nada que buscar.
+
+    Postgres aplica `unaccent` también al PATRÓN, y `unaccent` convierte «¿» en «?»: con
+    el disco «¿Dónde están mis amigos?» el patrón quedaba `\\m?Donde…`, un cuantificador
+    sin operando. La consulta fallaba («quantifier operand invalid»), la transacción
+    quedaba abortada y el motor profundo caía entero (análisis de «Posado en un nenúfar»,
+    01-12-2026). Los signos de apertura y las comillas se quitan, y los bordes también,
+    porque `\\m` delante de un signo no casa nunca."""
+    limpio = re.sub(r"[¿¡«»“”‘’…]", "", clave or "").strip(" \t\"'.,;:!?()[]-")
+    return r"\m" + re.escape(limpio) + r"\M" if limpio else ""
+
+
+def sql_contiene(i: int) -> str:
+    """Condición SQL «content_clean contiene la clave :c{i}», sin distinguir tildes
+    (extensión `unaccent`, instalada en el esquema inicial). Mismo criterio que
+    `_juntos`: si el prefiltro distingue tildes, la fuente ni llega a mirarse."""
+    return f"unaccent(content_clean) ~* unaccent(:c{i})"
+
+
+def en_dos_fuentes(db, hecho: str) -> list[str]:
+    """Fuentes del corpus, de AUTORES distintos, donde salen JUNTOS (en un mismo tramo)
+    todos los nombres y cifras del hecho. Criterio de David (18-11-2026): dos fuentes
+    independientes del corpus corroboran, como en las relaciones (un T1 o dos T2).
+    Devuelve los títulos (≥2) o []. Hace falta al menos dos claves: con una sola, todo
+    documento que nombre el disco «corroboraría» cualquier cosa sobre él."""
+    if db is None:
+        return []
+    from sqlalchemy import text
+
+    claves = claves_de(hecho)
+    patrones = [x for x in (patron_palabra(c) for c in claves) if x]
+    if len(claves) < 2 or len(patrones) < 2:
+        return []
+    cond = " and ".join(sql_contiene(i) for i in range(len(patrones)))
+    filas = db.execute(text(
+        f"select coalesce(author, title) as quien, title, content_clean from interpretation_sources "
+        f"where kind <> 'youtube_comment' and {cond} limit 25"),
+        {f"c{i}": p for i, p in enumerate(patrones)}).all()
+    por_autor: dict[str, str] = {}
+    for quien, titulo, contenido in filas:
+        if quien not in por_autor and _juntos(contenido, claves):
+            por_autor[quien] = titulo
+    return list(por_autor.values()) if len(por_autor) >= 2 else []
+
+
 def corroborar(client, fondo: str, propio: str, consultas: list[str], *,
-               max_hechos: int = 6) -> tuple[list[str], list[str]]:
+               max_hechos: int = 6, db=None) -> tuple[list[str], list[str]]:
     """Qué datos del fondo se pueden afirmar: (verificados, descartados).
 
     Criterio de David (19-10-2026): un dato que solo trae un tercero («la tocaron por
@@ -290,12 +436,24 @@ def corroborar(client, fondo: str, propio: str, consultas: list[str], *,
                 and not seo_style.verify_no_invention(h, permitidos)):
             verificados.append(h)
             continue
+        # Dos fuentes independientes del corpus (autores distintos) corroboran.
+        try:
+            dos = en_dos_fuentes(db, h)
+        except Exception:  # noqa: BLE001
+            dos = []
+        if dos:
+            verificados.append(h)
+            continue
         try:
             from app.services.web_verify import classify_fact
 
             v = classify_fact(h, query=h)
         except Exception:  # noqa: BLE001
             v = {}
+        if v.get("sin_red"):
+            # La web no respondió: SIN COMPROBAR, no descartado por falso. No se afirma
+            # hoy, pero tampoco queda marcado: la próxima vez se vuelve a mirar.
+            logger.info("[corroborar] sin comprobar (la búsqueda falló): %s", h[:90])
         evidencia = (v.get("evidence") or "").lower()
         # La evidencia no puede ser el propio texto del que salió el dato.
         eco = evidencia and evidencia[:80] in (fondo or "").lower()

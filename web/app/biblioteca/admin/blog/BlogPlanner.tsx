@@ -6,6 +6,7 @@ import Term from "@/components/admin/Term";
 import {
   ActionBar,
   Button,
+  buttonClass,
   Callout,
   Card,
   Details,
@@ -19,7 +20,7 @@ import {
   filterClass,
   inputClass,
 } from "@/components/admin/ui";
-import { kindLabel } from "@/lib/admin/labels";
+import { kindLabel, cifra } from "@/lib/admin/labels";
 import PlacementGroupCard from "./PlacementGroupCard";
 import type { PlacementGroup, ProposalItem } from "./page";
 
@@ -434,8 +435,85 @@ export default function BlogPlanner({
                           Escribiéndose…
                         </StatusBadge>
                       )}
+                      {p.review_verdict === "pasa" && (
+                        <StatusBadge tone="ok" title="La cascada de filtros ya corrió sobre este borrador">
+                          ✓ Pasa los filtros{p.review_score != null ? ` (${p.review_score}/100)` : ""}
+                        </StatusBadge>
+                      )}
+                      {p.has_body && !p.review_verdict && (
+                        <StatusBadge tone="neutral">Pendiente de juzgar</StatusBadge>
+                      )}
                       {forceBadge(p)}
                     </div>
+                    {p.review_verdict === "para_tu_lectura" && !p.force_publish && (
+                      <Callout
+                        tone="info"
+                        className="mt-3"
+                        title={`Lista para tu lectura: pasa todos los filtros y el editor jefe la deja en ${p.review_score ?? "?"}/100. No sale sola.`}
+                      >
+                        <ul className="list-disc pl-5 space-y-1">
+                          {(p.review_reasons?.motivos ?? []).slice(0, 3).map((m) => (
+                            <li key={m}>{m}</li>
+                          ))}
+                        </ul>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <Link
+                            href={`/biblioteca/admin/blog/${p.id}`}
+                            className={buttonClass("secondary", "sm")}
+                          >
+                            Leer el borrador
+                          </Link>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            loading={busy === p.id}
+                            onClick={() => call("force-publish", p.id)}
+                          >
+                            Publicar tal cual (lo he leído)
+                          </Button>
+                          <Button
+                            size="sm"
+                            loading={busy === p.id}
+                            onClick={() => {
+                              const nota = window.prompt("Nota para el redactor (opcional):", "");
+                              if (nota === null) return;
+                              call("redraft", p.id, { nota });
+                            }}
+                          >
+                            Reescribir
+                          </Button>
+                        </div>
+                      </Callout>
+                    )}
+                    {p.review_verdict === "retenida" && (
+                      <Callout
+                        tone="warn"
+                        className="mt-3"
+                        title={`Retenida: no pasa ${p.review_reasons?.bloquea === "rigor" ? "al editor jefe" : `el filtro «${p.review_reasons?.bloquea ?? "?"}»`}${p.review_score != null ? ` (${p.review_score}/100)` : ""}. No se publica ni se descarta.`}
+                      >
+                        <ul className="list-disc pl-5 space-y-1">
+                          {(p.review_reasons?.motivos ?? []).slice(0, 4).map((m) => (
+                            <li key={m}>{m}</li>
+                          ))}
+                        </ul>
+                        <div className="mt-2">
+                          <Button
+                            size="sm"
+                            loading={busy === p.id}
+                            onClick={() => {
+                              const nota = window.prompt(
+                                "Nota para el redactor (opcional): qué contar, qué evitar…",
+                                "",
+                              );
+                              if (nota === null) return;
+                              call("redraft", p.id, { nota });
+                            }}
+                          >
+                            Reescribir
+                          </Button>
+                        </div>
+                      </Callout>
+                    )}
                     {p.recommended_for && (
                       <p className="mt-2 text-sm text-ink-dim">
                         Fecha sugerida: <b className="text-ink">{fmtDate(p.recommended_for)}</b>
@@ -522,6 +600,17 @@ export default function BlogPlanner({
                           <p className="text-sm text-ink-dim">
                             <b className="text-ink">{p.scheduled_for && fmtDate(p.scheduled_for)}</b>{" "}
                             · {kindLabel(p.kind)}
+                            {p.review_verdict === "retenida" && (
+                              <StatusBadge tone="danger" className="ml-2" title="Ábrela para ver el motivo y reescribirla">
+                                Retenida: no saldrá así
+                              </StatusBadge>
+                            )}
+                            {p.review_verdict === "para_tu_lectura" && !p.force_publish && (
+                              <StatusBadge tone="info" className="ml-2">Lista para tu lectura</StatusBadge>
+                            )}
+                            {p.review_verdict === "pasa" && (
+                              <StatusBadge tone="ok" className="ml-2">✓ Pasa los filtros</StatusBadge>
+                            )}
                           </p>
                           <TitleLink p={p} small />
                           {errorDe(p.id)}
@@ -621,7 +710,7 @@ export default function BlogPlanner({
   function renderProposal(p: ProposalItem) {
     const gs = grupos(p);
     const volumes = Object.fromEntries((p.keywords ?? []).map((k) => [k.keyword, k.volume]));
-    const kws = (p.keywords ?? []).slice().sort((a, b) => b.volume - a.volume);
+    const kws = (p.keywords ?? []).slice().sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0));
     const visibles = kws.slice(0, 8);
     const ocultas = kws.length - visibles.length;
     const reparto = hayReparto(p);
@@ -702,7 +791,7 @@ export default function BlogPlanner({
                 <Eyebrow>
                   Búsquedas que cubre ·{" "}
                   <span className="font-mono normal-case tracking-normal text-ink-dim">
-                    {p.keyword_volume.toLocaleString("es-ES")}
+                    {cifra(p.keyword_volume)}
                   </span>{" "}
                   <Term k="volumen">al mes</Term>
                 </Eyebrow>
@@ -738,7 +827,7 @@ export default function BlogPlanner({
                       >
                         <span className="font-mono">{k.keyword}</span>
                         <span className={cx("font-mono text-xs", k.excluded ? "" : "text-ink-dim")}>
-                          {k.volume.toLocaleString("es-ES")}
+                          {cifra(k.volume)}
                         </span>
                       </button>
                     ),
@@ -935,7 +1024,7 @@ function Meta({ p }: { p: ProposalItem }) {
         <span>
           · objetivo: <span className="font-mono text-ink">{p.target_keyword}</span>
           {p.search_volume ? (
-            <span className="font-mono text-ink-faint"> ({p.search_volume.toLocaleString("es-ES")}/mes)</span>
+            <span className="font-mono text-ink-faint"> ({cifra(p.search_volume)}/mes)</span>
           ) : null}
         </span>
       )}

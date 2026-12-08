@@ -30,7 +30,7 @@ from sqlalchemy import select
 
 from app.db.models import InterpretationSource, RelatedVideo, VideoAsset
 from app.db.session import SessionLocal
-from app.services.instagram import video_clips
+from app.services.instagram import concierto_meta, video_clips
 from scripts.match_youtube import parse_iso8601_duration
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -155,6 +155,11 @@ def main() -> None:
                 db.add(fila)
                 nuevos += 1
             fila.title = m.get("title") or cand.get("title")
+            # Un «directo» de `related_videos` que es una entrevista (de radio, una
+            # rueda de prensa…) no es material de concierto: sus tramos salían como
+            # «Robe, desde el escenario». Vale también para lo ya catalogado.
+            if fila.kind == "live_fan" and concierto_meta.no_es_concierto(fila.title or ""):
+                fila.kind = "interview"
             fila.channel_title = canal or None
             fila.channel_url = m.get("channel_url")
             fila.duration_s = m.get("duration_s")

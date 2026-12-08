@@ -29,7 +29,7 @@ export default function RegisterForm() {
   if (result?.ok) {
     return (
       <div className="w-full max-w-sm border border-accent/40 bg-paper/30 p-8 space-y-4">
-        <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent text-center">
+        <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent text-center">
           ✓ casi listo
         </p>
         <p className="font-serif text-lg text-ink leading-relaxed">
@@ -40,14 +40,14 @@ export default function RegisterForm() {
           no lo encuentras, mira en spam o en promociones.
         </p>
         {!result.emailSent && (
-          <p className="font-mono text-[10px] tracking-[1.5px] text-ink-faint">
+          <p className="font-mono text-[12px] tracking-[1.5px] text-ink-faint">
             (modo desarrollo · el envío real se activa con RESEND_API_KEY)
           </p>
         )}
         <Link
           href="/login"
           data-cursor="hover"
-          className="block text-center font-mono text-[11px] tracking-[3px] uppercase text-accent hover:underline"
+          className="block text-center font-mono text-[13px] tracking-[1.5px] uppercase text-accent hover:underline"
         >
           ir al login →
         </Link>
@@ -67,7 +67,7 @@ export default function RegisterForm() {
       action={onSubmit}
       className="w-full max-w-sm space-y-5 border border-divider bg-paper/30 p-8"
     >
-      <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent text-center">
+      <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent text-center">
         crear cuenta
       </p>
 
@@ -122,12 +122,12 @@ export default function RegisterForm() {
         type="submit"
         disabled={isPending}
         data-cursor="hover"
-        className="w-full border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-50 disabled:cursor-wait font-mono text-[11px] tracking-[3px] uppercase py-3 transition-colors"
+        className="w-full border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-50 disabled:cursor-wait font-mono text-[13px] tracking-[1.5px] uppercase py-3 transition-colors"
       >
         {isPending ? "creando…" : "registrarme"}
       </button>
 
-      <p className="font-mono text-[10px] tracking-[1.5px] uppercase text-ink-faint text-center">
+      <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint text-center">
         ¿ya tienes cuenta?{" "}
         <Link href="/login" data-cursor="hover" className="text-accent hover:underline">
           entrar
@@ -151,7 +151,7 @@ function Field({
   return (
     <div>
       <label
-        className="block font-mono text-[10px] tracking-[2px] uppercase text-ink-dim mb-1.5"
+        className="block font-mono text-[12px] tracking-[1px] uppercase text-ink-dim mb-1.5"
         htmlFor={id}
       >
         {label}
@@ -165,7 +165,7 @@ function Field({
         className="w-full bg-transparent border-0 border-b border-divider focus:border-accent focus:outline-none px-0 py-2 font-serif italic text-lg text-ink"
       />
       {hint && (
-        <p className="text-ink-faint text-[10px] mt-1 font-mono tracking-[1px]">{hint}</p>
+        <p className="text-ink-faint text-[12px] mt-1 font-mono tracking-[1px]">{hint}</p>
       )}
     </div>
   );

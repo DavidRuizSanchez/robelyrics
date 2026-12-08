@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import NextImage from "next/image";
+import HeroImagen from "@/components/HeroImagen";
 import { notFound } from "next/navigation";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import MarkdownArticle from "@/components/MarkdownArticle";
-import PatreonCTA from "@/components/PatreonCTA";
+import ApoyoCTA from "@/components/ApoyoCTA";
 import PublicFooter from "@/components/PublicFooter";
 import PublicHeader from "@/components/PublicHeader";
 import { apiFetch, ApiError } from "@/lib/api";
@@ -102,6 +102,7 @@ export default async function BlogPostPage({
         url: post.hero_image_url,
         path: postPath,
         attribution: post.hero_image_attribution,
+        rights: post.hero_image_rights,
       })
     : null;
   // Vídeos: la lista (posts premium con varios) o el único legacy.
@@ -150,7 +151,7 @@ export default async function BlogPostPage({
 
         <article>
           <header className="mb-10">
-            <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+            <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
               {KIND_LABEL[post.kind] || post.kind} · {formatDate(post.published_at)}
             </p>
             <h1 className="font-serif text-4xl md:text-[56px] text-ink leading-[0.95] tracking-[-1.5px] m-0">
@@ -164,28 +165,18 @@ export default async function BlogPostPage({
           </header>
 
           {post.hero_image_url && (
-            <figure className="mb-10 -mx-5 md:mx-0 relative aspect-[16/9] max-h-[60vh] overflow-hidden">
-              {/* eslint-disable-next-line @next/next/no-restricted-imports */}
-              <NextImage
-                src={post.hero_image_url}
-                alt={post.hero_image_alt || `Imagen relacionada: ${post.title}`}
-                fill
-                priority
-                sizes="(max-width: 1100px) 100vw, 1100px"
-                className="object-cover"
-              />
-              {post.hero_image_attribution && (
-                <figcaption className="absolute bottom-0 right-0 bg-bg/75 backdrop-blur-sm px-2 py-1 font-mono text-[9px] tracking-[1px] text-ink-faint">
-                  {post.hero_image_attribution.replace(/^\*|\*$/g, "")}
-                </figcaption>
-              )}
-            </figure>
+            <HeroImagen
+              src={post.hero_image_url}
+              alt={post.hero_image_alt || `Imagen relacionada: ${post.title}`}
+              sizes="(max-width: 1100px) 100vw, 1100px"
+              atribucion={post.hero_image_attribution?.replace(/^\*|\*$/g, "") || null}
+            />
           )}
 
           <MarkdownArticle markdown={post.body_md} />
 
           {post.source_url && post.source_name && (
-            <p className="mt-12 font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
+            <p className="mt-12 font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
               Fuente:{" "}
               <a
                 href={post.source_url}
@@ -237,7 +228,7 @@ export default async function BlogPostPage({
           }}
         />
       </main>
-      <PatreonCTA />
+      <ApoyoCTA ubicacion="post" />
       <PublicFooter />
     </>
   );

@@ -2,7 +2,7 @@
 export default function LoadingResults({ query }: { query: string }) {
   return (
     <section className="mt-14 space-y-6">
-      <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint flex items-center gap-2">
+      <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint flex items-center gap-2">
         <span className="inline-block w-2 h-2 rounded-full bg-accent animate-pulse" />
         Buscando «{query}»…
         <span className="text-ink-faint normal-case tracking-normal">

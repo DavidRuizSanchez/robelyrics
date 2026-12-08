@@ -13,7 +13,7 @@ export default function RelatedSongs({ songs }: Props) {
 
   return (
     <section data-monitor="ignore" className="mt-16">
-      <h2 className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-5">
+      <h2 className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-5">
         Canciones que tocan lo mismo
       </h2>
       <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -27,7 +27,7 @@ export default function RelatedSongs({ songs }: Props) {
               <span className="block font-serif text-lg text-ink-dim group-hover:text-accent transition-colors leading-tight">
                 {s.title}
               </span>
-              <span className="mt-1 block font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
+              <span className="mt-1 block font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
                 {s.album_title} · {s.year}
               </span>
             </Link>

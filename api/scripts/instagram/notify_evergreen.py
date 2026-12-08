@@ -79,24 +79,18 @@ def _render(grupos: dict[str, list[InstagramQueueItem]], admin_url: str) -> tupl
             f'<ul style="margin:0;padding:0;">{"".join(filas)}</ul>'
         )
 
-    html = (
-        f'<div style="background:#0d0b0a;padding:32px 24px;max-width:600px;margin:0 auto;">'
-        f'<p style="font-family:\'Courier New\',monospace;font-size:10px;letter-spacing:3px;'
-        f'text-transform:uppercase;color:rgba(237,228,211,0.5);margin:0 0 4px;">'
-        f'Entre Interiores · Instagram</p>'
-        f'<h1 style="font-family:Georgia,serif;font-size:24px;color:#ede4d3;margin:0 0 16px;">'
-        f'{total} propuestas esperando tu visto bueno</h1>'
-        f'<p style="font-family:Georgia,serif;font-size:14px;color:rgba(237,228,211,0.75);'
-        f'line-height:1.6;margin:0 0 8px;">Material intemporal sacado del corpus '
-        f'(letras, efemérides, hechos verificados y citas de Robe). Aprueba en bloque '
-        f'las que te gusten desde el panel; el resto se descartan.</p>'
-        f'{"".join(secciones_html)}'
-        f'<p style="margin:28px 0 0;"><a href="{admin_url}" '
-        f'style="display:inline-block;background:#a83a3a;color:#0d0b0a;'
-        f'font-family:\'Courier New\',monospace;font-size:12px;letter-spacing:2px;'
-        f'text-transform:uppercase;text-decoration:none;padding:12px 22px;">'
-        f'Revisar y aprobar →</a></p>'
-        f'</div>'
+    from app.services.correo_marco import boton, marco
+
+    html = marco(
+        "".join(secciones_html) + boton(admin_url, "Revisar y aprobar →"),
+        titular=f"{total} propuestas esperando tu visto bueno",
+        etiqueta_superior="entre interiores · instagram",
+        entradilla=(
+            "Material intemporal sacado del corpus (letras, efemérides, hechos "
+            "verificados y citas de Robe). Aprueba en bloque las que te gusten desde "
+            "el panel; el resto se descartan."
+        ),
+        preheader=f"{total} propuestas de Instagram esperando tu visto bueno",
     )
     text_lines.append(f"Aprobar en: {admin_url}")
     return html, "\n".join(text_lines)

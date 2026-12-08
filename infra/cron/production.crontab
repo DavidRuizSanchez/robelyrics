@@ -123,8 +123,10 @@ DC="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 # Cumpleaños Robe — 16 de mayo, 09:00 UTC
 0 9 16 5 * cd $APP_DIR && $DC exec -T api python -m scripts.blog.publish_anniversary --type birth >> /var/log/robelyrics-cron.log 2>&1
 
-# Aniversario muerte Robe — 10 de diciembre, 09:00 UTC
-0 9 10 12 * cd $APP_DIR && $DC exec -T api python -m scripts.blog.publish_anniversary --type death >> /var/log/robelyrics-cron.log 2>&1
+# Aniversario de la muerte de Robe (10-12): RETIRADO el 24-11-2026 por decisión de David.
+# El generador escribía con el LLM sin las guardas del blog, buscaba la foto en Wikimedia por
+# nombre y firmaba «Robe Iniesta». El aniversario lo cubre un post preparado a mano (propuesta
+# #417, programada para el 10-12). Si vuelve, que sea por el motor de historias, no por aquí.
 
 # ============================================================================
 # Alimentación del banco de propuestas del blog (lunes)
@@ -150,6 +152,13 @@ DC="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 # propuestas aprobadas que no lo tengan ya (aprobación en bloque, o un fallo
 # de la generación síncrona al aprobar). Lo normal es que ya esté hecho.
 */5 * * * * cd $APP_DIR && $DC exec -T api python -m scripts.blog.generate_approved_drafts >> /var/log/robelyrics-cron.log 2>&1
+
+# Cada día a las 07:00 UTC: revisa el calendario de los próximos 7 días con margen.
+# Saca lo que el juez ya tumbó, tapa sus días con lo que pasa, manda a reescribir
+# una vez las efemérides retenidas y avisa solo de lo que necesita mano (efeméride
+# que sigue sin pasar, noticia sin artículo, días sin nada). 01-12-2026: 11 de 17
+# programadas estaban retenidas y se iban cayendo una a una el día D.
+0 7 * * * cd $APP_DIR && $DC exec -T api python -m scripts.blog.revisar_calendario >> /var/log/robelyrics-cron.log 2>&1
 
 # Cada día a las 08:00 UTC: las propuestas `scheduled` cuya fecha llegó se
 # convierten en Post publicado (usa el borrador ya hecho, revalidate).
@@ -206,6 +215,13 @@ DC="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 # `embed_pages` (pages_v1) es la señal semántica de «¿ampliar o post nuevo?» de las
 # propuestas del blog; va con `|| true` porque si falla no debe parar el grafo.
 30 3 * * * cd $APP_DIR && ( $DC exec -T api python -m scripts.research.embed_interpretations && $DC exec -T api python -m scripts.graph.embed_entity_bios && { $DC exec -T api python -m scripts.seo.embed_pages || true; } && $DC exec -T api python -m scripts.embed_lyrics && $DC exec -T api python -m scripts.embed_full_lyrics && $DC exec -T api python -m scripts.graph.build_graph && $DC exec -T api python -m scripts.graph.audit_embeddings && $DC exec -T api python -m scripts.audit_corpus ) >> /var/log/robelyrics-cron.log 2>&1
+
+# 03:50 UTC semanal (domingo): relaciones de serie (plan de relaciones, 18-11-2026).
+# Identidad (Q-ID, MBID) y relaciones nuevas de Wikidata y MusicBrainz para lo que se
+# haya dado de alta, más las entidades sin página que salgan. Todo entra PENDIENTE en
+# /biblioteca/admin/entidades: nada se publica sin que alguien lo apruebe. Va antes del
+# build_graph del día siguiente (03:30), que recoge lo aprobado.
+50 3 * * 0 cd $APP_DIR && $DC exec -T api python -m scripts.relaciones.semanal >> /var/log/robelyrics-cron.log 2>&1
 
 # 04:00 UTC semanal (domingo): busca conciertos nuevos de Extremoduro y Robe en
 # YouTube y los cataloga con su fecha y su sitio (sacados del título y de la
@@ -333,3 +349,24 @@ DC="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 # la Mac (IP residencial) — aquí solo se DETECTA y se AVISA (la IP del server
 # está bloqueada por el antibot de YouTube).
 0 7 */3 * * cd $APP_DIR && $DC exec -T api python -m scripts.youtube.detect_uploads >> /var/log/robelyrics-cron.log 2>&1
+
+# ============================================================================
+# Logs de acceso de Caddy → panel /biblioteca/admin/accesos (02-12-2026)
+# ============================================================================
+# Cada hora (min 7): lo nuevo del log entra en access_log y se rehace el resumen de
+# hoy. El fichero es de root dentro del contenedor `caddy` y el api no lo monta: se
+# pasa por la entrada estándar. Se lee el vivo MÁS el último rotado, porque Caddy
+# rota a medianoche UTC y lo escrito entre la última pasada y las 00:00 queda en el
+# .gz. Repetir no duplica (line_hash) y lo ya cargado ni se clasifica.
+7 * * * * cd $APP_DIR && docker exec caddy sh -c 'f=$(ls -t /data/access-entreinteriores-*.log.gz 2>/dev/null | head -1); [ -n "$f" ] && zcat "$f"; cat /data/access-entreinteriores.log' | $DC exec -T api python -m scripts.accesos.ingest --stdin >> /var/log/robelyrics-cron.log 2>&1 && $DC exec -T api python -m scripts.accesos.mantener --resumenes --dias 0 >> /var/log/robelyrics-cron.log 2>&1
+# 00:40 UTC: rangos de IP de los bots, resúmenes de ayer y hoy, y purga del detalle de
+# más de 30 días (con él, las IPs: es lo que dice la política de privacidad).
+40 0 * * * cd $APP_DIR && $DC exec -T api python -m scripts.accesos.mantener >> /var/log/robelyrics-cron.log 2>&1
+# Domingos 07:30 UTC: rastreo propio desde la portada siguiendo enlaces (profundidad,
+# enlaces entrantes, huérfanas, enlaces a redirecciones). Después del relinker de las
+# 06:00, que es lo que más cambia los enlaces. Usa MONITOR_BASE_URL como el monitor;
+# por la web pública el tráfico sale como «propio» y no cuenta. Unos 60 s.
+30 7 * * 0 cd $APP_DIR && $DC exec -T api python -m scripts.accesos.rastrear >> /var/log/robelyrics-cron.log 2>&1
+# Lunes 07:15 UTC: correo de avisos de accesos (solo lo accionable; sin avisos no hay
+# correo y los mismos avisos no se repiten hasta pasados 28 días, notification_digests).
+15 7 * * 1 cd $APP_DIR && $DC exec -T api python -m scripts.accesos.avisos >> /var/log/robelyrics-cron.log 2>&1

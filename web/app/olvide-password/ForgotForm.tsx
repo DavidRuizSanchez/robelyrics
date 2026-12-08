@@ -27,7 +27,7 @@ export default function ForgotForm() {
   if (sent) {
     return (
       <div className="w-full max-w-sm space-y-5 border border-divider bg-paper/30 p-8 text-center">
-        <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent">
+        <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent">
           comprueba tu bandeja
         </p>
         <p className="font-serif italic text-ink-dim leading-relaxed">
@@ -35,7 +35,7 @@ export default function ForgotForm() {
           en unos segundos te llega un email con un enlace para elegir una
           contraseña nueva. Caduca en 30 minutos.
         </p>
-        <p className="font-mono text-[10px] tracking-[1.5px] uppercase text-ink-faint">
+        <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint">
           <Link href="/login" data-cursor="hover" className="text-accent hover:underline">
             volver al login
           </Link>
@@ -64,7 +64,7 @@ export default function ForgotForm() {
       action={onSubmit}
       className="w-full max-w-sm space-y-6 border border-divider bg-paper/30 p-8"
     >
-      <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent text-center">
+      <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent text-center">
         recuperar contraseña
       </p>
       <p className="font-serif italic text-ink-dim text-sm leading-relaxed text-center">
@@ -73,7 +73,7 @@ export default function ForgotForm() {
 
       <div>
         <label
-          className="block font-mono text-[10px] tracking-[2px] uppercase text-ink-dim mb-1.5"
+          className="block font-mono text-[12px] tracking-[1px] uppercase text-ink-dim mb-1.5"
           htmlFor="email"
         >
           Email
@@ -96,12 +96,12 @@ export default function ForgotForm() {
         type="submit"
         disabled={pending}
         data-cursor="hover"
-        className="w-full border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-50 disabled:cursor-wait font-mono text-[11px] tracking-[3px] uppercase py-3 transition-colors"
+        className="w-full border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-50 disabled:cursor-wait font-mono text-[13px] tracking-[1.5px] uppercase py-3 transition-colors"
       >
         {pending ? "enviando…" : "enviar enlace"}
       </button>
 
-      <p className="font-mono text-[10px] tracking-[1.5px] uppercase text-ink-faint text-center">
+      <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint text-center">
         <Link href="/login" data-cursor="hover" className="text-accent hover:underline">
           ← volver al login
         </Link>

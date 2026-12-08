@@ -81,6 +81,10 @@ class Verdict:
 @dataclass
 class FactCheckReport:
     verdicts: list[Verdict] = field(default_factory=list)
+    # La extracción de afirmaciones falló (JSON cortado, red): NO es «no hay nada que
+    # comprobar». Quien publica decide si eso para la pieza (18-11-2026: «Mayéutica» pasó
+    # con una errata de nombre porque la extracción falló dos veces y salió vacía).
+    extraccion_fallida: bool = False
 
     @property
     def is_clean(self) -> bool:
@@ -103,6 +107,15 @@ class FactCheckReport:
             v.status == "refuted"
             or (v.status == "unverifiable" and v.claim.risk == "high")
         )]
+
+    @property
+    def sin_comprobar(self) -> list[Verdict]:
+        """Datos concretos (riesgo alto) que no se pudieron comprobar porque la búsqueda
+        web falló. No mandan a revisión el día de publicar (una caída de DataForSEO no
+        puede parar la cola entera), pero al PREPARAR un borrador sí paran: el 18-11-2026,
+        con el buscador caído toda la tarde, pasó «grabado en El Cielo, Madrid», un estudio
+        que no está en ninguna fuente (Wikipedia dice Estudio Uno y Tresnueces)."""
+        return [v for v in self.verdicts if v.source == "sin_red" and v.claim.risk == "high"]
 
     @property
     def corrections(self) -> list[Verdict]:
@@ -366,24 +379,34 @@ def _client() -> OpenAI:
     return OpenAI(api_key=api_key)
 
 
+class ExtraccionFallida(RuntimeError):
+    """La extracción de afirmaciones no salió (tras reintentar)."""
+
+
 def extract_claims(body_md: str, *, max_claims: int = 12, client: OpenAI | None = None) -> list[Claim]:
     """Extrae hasta `max_claims` afirmaciones factuales del texto. Degrada a []."""
     if not body_md or not body_md.strip():
         return []
-    try:
-        cli = client or _client()
-        resp = cli.chat.completions.create(
-            messages=[
-                {"role": "system", "content": _EXTRACT_SYS},
-                {"role": "user", "content": f"ARTÍCULO:\n\"\"\"{body_md[:12000]}\"\"\""},
-            ],
-            response_format={"type": "json_object"},
-            **openai_chat_kwargs("chat", temperature=0.1, max_completion_tokens=2000),
-        )
-        data = json.loads(resp.choices[0].message.content or "{}")
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("[fact_check] extracción falló: %s", exc)
-        return []
+    data = None
+    for intento in range(2):
+        try:
+            cli = client or _client()
+            resp = cli.chat.completions.create(
+                messages=[
+                    {"role": "system", "content": _EXTRACT_SYS},
+                    {"role": "user", "content": f"ARTÍCULO:\n\"\"\"{body_md[:12000]}\"\"\""},
+                ],
+                response_format={"type": "json_object"},
+                # 2.000 se quedaba corto: el JSON salía cortado («Unterminated string») y
+                # la pieza pasaba sin comprobar nada.
+                **openai_chat_kwargs("chat", temperature=0.1, max_completion_tokens=4000),
+            )
+            data = json.loads(resp.choices[0].message.content or "{}")
+            break
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[fact_check] extracción falló (intento %d): %s", intento + 1, exc)
+    if data is None:
+        raise ExtraccionFallida("no se pudieron extraer las afirmaciones")
 
     out: list[Claim] = []
     for raw in (data.get("claims") or [])[:max_claims]:
@@ -552,6 +575,12 @@ def _resolve_web(claim: Claim) -> Verdict:
         logger.warning("[fact_check] classify_fact falló: %s", exc)
         return Verdict(claim, "unverifiable", evidence="verificación web no disponible")
 
+    # La búsqueda NO se pudo hacer (DataForSEO caído, 40101 el 18-11-2026): no hay
+    # evidencia ni a favor ni en contra. Se trata como la web desactivada: ni refuta una
+    # obra (lo haría con `work_exists`) ni manda a revisión; queda sin comprobar.
+    if res.get("sin_red"):
+        return Verdict(claim, "unverifiable", evidence="sin comprobar: la búsqueda web falló",
+                       source="sin_red")
     verdict = res.get("verdict")
     ev = res.get("evidence", "")
     if verdict == "supported":
@@ -698,7 +727,11 @@ def check_body(
     canción→álbum (`extract_catalog_claims`), para que un error de disco no
     dependa de que el LLM lo pesque. Se deduplica por (tipo, canción, álbum)."""
     idx = index or build_catalog_index(db)
-    claims = extract_claims(body_md, max_claims=max_claims, client=client)
+    fallida = False
+    try:
+        claims = extract_claims(body_md, max_claims=max_claims, client=client)
+    except ExtraccionFallida:
+        claims, fallida = [], True
     det = extract_catalog_claims(body_md, idx)
     seen = {(c.type, _norm(c.subject), _norm(c.object)) for c in claims}
     for c in det:
@@ -707,9 +740,178 @@ def check_body(
             claims.append(c)
             seen.add(key)
     if not claims:
-        return FactCheckReport(verdicts=[])
-    verdicts = [resolve_claim(db, c, index=idx, use_web=use_web) for c in claims]
-    return FactCheckReport(verdicts=verdicts)
+        return FactCheckReport(verdicts=[], extraccion_fallida=fallida)
+    verdicts = [_resolver_con_material(db, c, idx, material, use_web) for c in claims]
+    return FactCheckReport(verdicts=verdicts, extraccion_fallida=fallida)
+
+
+_ORDINALES = {"primer": 1, "primero": 1, "primera": 1, "segundo": 2, "segunda": 2, "tercer": 3,
+              "tercero": 3, "tercera": 3, "cuarto": 4, "cuarta": 4, "quinto": 5, "quinta": 5,
+              "sexto": 6, "sexta": 6, "séptimo": 7, "séptima": 7, "octavo": 8, "octava": 8,
+              "noveno": 9, "novena": 9, "décimo": 10, "décima": 10}
+
+
+_CARDINALES = {"seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12,
+               "trece": 13, "catorce": 14, "quince": 15, "dieciséis": 16, "diecisiete": 17,
+               "dieciocho": 18, "diecinueve": 19, "veinte": 20}
+
+
+def posicion_confirmada(material: str, texto: str) -> bool:
+    """«X» abre / cierra / ocupa el N.º lugar del disco, o «el disco tiene N canciones»,
+    contra el tracklist de los hechos duros («Tracklist (10 cortes): 1. Hoy al mundo
+    renuncio; 2. …»)."""
+    m = re.search(r"Tracklist \((\d+) cortes\)[^:]*:\s*(.+?)\.\s*$", material or "", re.M)
+    if not m:
+        return False
+    total = int(m.group(1))
+    # «contiene / reúne / tiene diez canciones (cortes, temas)»
+    # La frase ENTERA tiene que ser «X contiene/reúne/tiene/incluye N canciones»: «las
+    # diez canciones se grabaron en Berriz» no se confirma por llevar el 10 (asesor).
+    cuenta = re.fullmatch(
+        r"\s*(?:el (?:disco|álbum)|[«\"“][^«»\"”]+[»\"”]|[\w ,]{0,60}?)\s*"
+        r"(?:contiene|reúne|tiene|incluye|consta de|suma)\s+(\d{1,2}|" + "|".join(_CARDINALES)
+        + r")\s+(?:canciones|cortes|temas|pistas)\s*\.?\s*", (texto or "").lower())
+    if cuenta:
+        n = cuenta.group(1)
+        return (int(n) if n.isdigit() else _CARDINALES[n]) == total
+    titulo = re.search(r"[«\"“]([^«»\"”]+)[»\"”]", texto or "")
+    if not titulo:
+        return False
+    pistas = {_norm(t.split(". ", 1)[1].split(" [")[0]): int(t.split(". ", 1)[0])
+              for t in m.group(2).split("; ") if ". " in t and t.split(". ", 1)[0].isdigit()}
+    pos = pistas.get(_norm(titulo.group(1)))
+    if pos is None:
+        return False
+    t = (texto or "").lower()
+    if re.search(r"\babre\b|\bprimer[oa]? (?:corte|tema|lugar|canci)", t):
+        return pos == 1
+    if re.search(r"\bcierra\b|\búltim[oa]\b", t):
+        return pos == total
+    if "penúltim" in t:
+        return pos == total - 1
+    for palabra, n in _ORDINALES.items():
+        if re.search(rf"\b{palabra}\b", t):
+            return pos == n
+    num = re.search(r"\b(\d{1,2})\.?º?\s*(?:corte|tema|lugar)", t)
+    return bool(num) and pos == int(num.group(1))
+
+
+_NUM_PALABRA = {
+    "uno": 1, "primer": 1, "primero": 1, "primera": 1, "dos": 2, "segundo": 2, "tres": 3,
+    "tercero": 3, "tercer": 3, "cuatro": 4, "cuarto": 4, "cinco": 5, "quinto": 5, "seis": 6,
+    "sexto": 6, "siete": 7, "séptimo": 7, "ocho": 8, "octavo": 8, "nueve": 9, "noveno": 9,
+    "diez": 10, "décimo": 10,
+}
+_LISTAS_MATERIAL = re.compile(
+    r"Listas: n\.º (\d+) en la lista oficial de álbumes de España, (\d+) semanas en lista"
+    r"(?: \(entró el (\d{2})-(\d{2})-(\d{4})\))?")
+_CABECERA_DISCO = re.compile(r"^«([^»]+)» \((?:Robe|Extremoduro), \d{4}\)", re.M)
+
+
+def listas_confirmadas(material: str, texto: str) -> bool:
+    """¿La afirmación sobre la lista oficial cuadra con la línea «Listas:» del disco?
+
+    Medido el 19-11-2026: «"Se nos lleva el aire" alcanzó el número uno de la lista
+    oficial» se iba a la web, porque la línea de listas no lleva el nombre del disco y
+    el localizador de tramos no la encontraba; la web traía «Mayéutica» n.º 1 y quedaba
+    «sin confirmar». Determinista: el puesto y las semanas que diga el texto tienen que
+    ser los del material, y no puede nombrar otro disco."""
+    m = _LISTAS_MATERIAL.search(material or "")
+    if not m or not re.search(r"\blista", texto or "", re.I):
+        return False
+    puesto, semanas = int(m.group(1)), int(m.group(2))
+    cab = _CABECERA_DISCO.search(material)
+    titulos = re.findall(r"«\[?([^»\]]+)", texto)
+    if cab and any(_norm_title(t) != _norm_title(cab.group(1)) for t in titulos):
+        return False
+    low = (texto or "").lower()
+    dichos_puesto = [int(x) for x in re.findall(r"(?:n\.?\s?º|número|puesto)\s*(\d+)", low)]
+    dichos_puesto += [n for w, n in _NUM_PALABRA.items()
+                      if re.search(rf"\b(?:número|n\.º) {w}\b|\b{w} puesto\b|\bel {w}\b(?= de la lista)",
+                                   low)]
+    dichas_semanas = [int(x) for x in re.findall(r"(\d+)\s+semanas", low)]
+    if not dichos_puesto and not dichas_semanas and not re.search(r"\bentr[óo]\b", low):
+        return False
+    if any(x != puesto for x in dichos_puesto) or any(x != semanas for x in dichas_semanas):
+        return False
+    if re.search(r"\bentr[óo]\b", low):
+        # La fecha de entrada tiene que ser la del material. Sin año («entró el 27 de
+        # noviembre») vale el día y el mes; cualquier otra fecha no se mira aquí.
+        if not m.group(3):
+            return False
+        meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+                 "septiembre", "octubre", "noviembre", "diciembre"]
+        d, mes, a = int(m.group(3)), int(m.group(4)), int(m.group(5))
+        dichas = re.findall(r"\b(\d{1,2}) de (" + "|".join(meses) + r")(?: de (\d{4}))?", low)
+        if not any(int(x) == d and meses.index(y) + 1 == mes and (not z or int(z) == a)
+                   for x, y, z in dichas):
+            return False
+    return True
+
+
+def _norm_title(t: str) -> str:
+    import unicodedata
+    t = unicodedata.normalize("NFKD", (t or "").lower())
+    return " ".join("".join(c for c in t if not unicodedata.combining(c)).split()).strip(" .,")
+def orden_en_discografia_confirmado(material: str, texto: str) -> bool:
+    """«X fue el cuarto (o el último) álbum de estudio de Robe», contra la línea
+    «Discografía: A (2015, studio); …; X (2023, studio) ← ESTE DISCO» de los hechos duros.
+
+    El 18-11-2026 «Se nos lleva el aire fue el cuarto álbum de estudio en solitario de
+    Robe» retuvo la pieza: la web no lo confirmaba, y nuestra discografía lo dice."""
+    m = re.search(r"Discograf[ií]a:\s*(.+)", material or "")
+    titulo = re.search(r"[«\"“]([^«»\"”]+)[»\"”]", texto or "")
+    t = (texto or "").lower()
+    if not m or not titulo or not re.search(r"\b(álbum|disco)\b", t):
+        return False
+    entradas = []
+    for trozo in m.group(1).split(";"):
+        e = re.match(r"\s*(.+?)\s*\((\d{4}),\s*(\w+)\)", trozo)
+        if e:
+            entradas.append((_norm(e.group(1)), e.group(3)))
+    solo_estudio = "de estudio" in t
+    lista = [n for n, k in entradas if k == "studio" or not solo_estudio]
+    nombre = _norm(titulo.group(1))
+    if nombre not in lista:
+        return False
+    pos = lista.index(nombre) + 1
+    if re.search(r"\búltim[oa]\b", t):
+        return pos == len(lista)
+    for palabra, n in _ORDINALES.items():
+        if re.search(rf"\b{palabra}\b", t):
+            return pos == n
+    return False
+
+
+def _resolver_con_material(db, claim: Claim, idx, material: str, use_web: bool) -> Verdict:
+    """BD primero; después, el MATERIAL PROPIO de la pieza (hechos duros, fichas, letras);
+    solo lo que ninguno respalda va a la web. Medido el 18-11-2026: «Hoy al mundo
+    renuncio abre Destrozares» o la formación del disco iban a Google, salían «sin
+    verificar» y la pieza se paraba, teniéndolo en su propio tracklist y su ficha."""
+    from app.services.corpus_for_queries import tramos_con
+
+    idx_verdict = _resolve_db(idx, claim)
+    if idx_verdict is not None:
+        return idx_verdict
+    if material:
+        if posicion_confirmada(material, claim.text):
+            return Verdict(claim, "confirmed", evidence="posición en el tracklist", source="material")
+        if listas_confirmadas(material, claim.text):
+            return Verdict(claim, "confirmed", evidence="lista oficial (datos del disco)",
+                           source="material")
+        if orden_en_discografia_confirmado(material, claim.text):
+            return Verdict(claim, "confirmed", evidence="orden en la discografía", source="material")
+        tramos = tramos_con(material, claim.text)
+        if tramos:
+            # Los nombres juntos solo localizan el tramo; el juez decide si lo DICE
+            # (asesor, 18-11-2026: la coincidencia confirmaba afirmaciones falsas).
+            from app.services.web_verify import classify_with_evidence
+            veredicto = classify_with_evidence(claim.text, tramos)
+            if veredicto == "supported":
+                return Verdict(claim, "confirmed", evidence=tramos[:300], source="material")
+            if veredicto == "contradicted":
+                return Verdict(claim, "refuted", evidence=tramos[:300], source="web")
+    return resolve_claim(db, claim, index=idx, use_web=use_web)
 
 
 def _enforce_album_year(body_md: str, album_title: str, year: str) -> str:
@@ -854,7 +1056,12 @@ def check_and_correct(
 # «Disco» (AAAA): el par título-año tiene que cuadrar con el catálogo
 # --------------------------------------------------------------------------- #
 def pares_disco_anio_falsos(db: Session, texto: str) -> list[str]:
-    """Pares «Disco» (AAAA) cuyo año no es el del disco. Determinista, sin LLM.
+    """Pares «Disco» (AAAA) cuyo año no es el del disco, como motivo legible."""
+    return [f"«{t}» ({dicho}): el disco es de {real}" for t, dicho, real in _anios_falsos(db, texto)]
+
+
+def _anios_falsos(db: Session, texto: str) -> list[tuple[str, int, int]]:
+    """(título, año dicho, año real) de cada «Disco» (AAAA) mal. Determinista, sin LLM.
 
     El 09-10-2026 salió en Instagram «formó parte del álbum 'Iros todos a tomar
     por culo' (1992)»: el directo es de 1997 (1992 es «Deltoya», el disco de
@@ -884,7 +1091,7 @@ def pares_disco_anio_falsos(db: Session, texto: str) -> list[str]:
         al = orig.album
         if al and al.year:
             canciones.setdefault(_plano(song.title), set()).add(int(al.year))
-    falsos: list[str] = []
+    falsos: list[tuple[str, int, int]] = []
     for titulo, anio in discos:
         if not titulo or not anio:
             continue
@@ -894,5 +1101,20 @@ def pares_disco_anio_falsos(db: Session, texto: str) -> list[str]:
             dicho = int(m.group(1))
             if dicho == int(anio) or dicho in canciones.get(_plano(titulo), set()):
                 continue
-            falsos.append(f"«{titulo}» ({dicho}): el disco es de {anio}")
+            falsos.append((titulo, dicho, int(anio)))
     return falsos
+
+
+def corregir_anios_de_disco(db: Session, texto: str) -> tuple[str, list[str]]:
+    """Pone el año del catálogo en cada «Disco» (AAAA) que lo trae mal.
+
+    Es un dato duro sin ambigüedad (el año va pegado al título) y es lo que el filtro de
+    años bloquea el día de publicar: corregirlo al preparar evita retener la pieza por
+    algo que la BD sabe. El 18-11-2026 la efeméride #417 quedó retenida por «Colino entró
+    para «Yo, minoría absoluta» (2001)»: se grabó en 2001, pero el disco es de 2002."""
+    falsos = _anios_falsos(db, texto)
+    for titulo, dicho, real in falsos:
+        patron = (r"(" + re.escape(titulo) + r"[^()\n]{0,40}?\(\s*)" + str(dicho) + r"(\s*\))")
+        texto = re.sub(patron, lambda m: f"{m.group(1)}{real}{m.group(2)}", texto,
+                       flags=re.IGNORECASE)
+    return texto, [f"«{t}» ({d}) → {r}" for t, d, r in falsos]

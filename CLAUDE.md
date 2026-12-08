@@ -274,6 +274,183 @@ despublica nada** (no hay camino para ello en el código, y no conviene que lo
 haya: retirar un post es manual en instagram.com) y **no va al crontab** hasta
 calibrarlo, misma decisión que `audit_published.py`.
 
+## Una noticia del blog se escribe con su artículo
+
+El 12-10-2026 salió «Flores Amarillas 2027» (post #65) con un cartel inventado:
+Fito Cabrales «confirmado», Kutxi Romero y un tributo «Los Robe». Su artículo no
+nombraba a ni un músico. El borrador era del 14-09, **antes** de `google_news_url`:
+el modelo escribió con el titular y el banner de cookies. Y **se lo pedía el motor**:
+el prompt quería «quién actúa… actuaciones» y el juez de rigor rechazaba un anuncio
+sin lineup, así que rellenó con lo que el corpus sí trae (Kutxi y Fito hablando de
+Robe). Ningún gate del blog miraba el artículo.
+
+- **`app/services/source_grounding.py`**: todo nombre propio del cuerpo tiene que
+  estar en el artículo, ser de casa (`nombres_de_casa`: catálogo y fichas) o estar en
+  lo `propio` (el dossier de la BD). En una frase que ANUNCIA participación
+  («actuará», «confirmado», «contará con», «cartel»…) solo vale el artículo: tener
+  ficha no pone a nadie en un cartel. Una frase de participación sin nombres va al
+  juez `caption_guard._lo_dice_el_articulo` (contra el artículo, nunca contra la
+  web). Negar un anuncio («aún no se han anunciado los nombres») no se juzga: es lo
+  que se le pide al redactor. Falla cerrado.
+- **Dónde corre**: al final de `research_and_write` (después de `_polish`, que
+  reescribe sin verificar) retira las frases; en `materialize_proposals` manda a
+  revisión con `blocked_by="noticia"`. Las secciones de noticia se verifican contra
+  lo afirmable (artículo + dossier), no contra la web y el corpus.
+- **Sin artículo no hay post**: `scrape_news` ya no cae al resumen del RSS ni al
+  titular, y el materializador descarta la noticia que no lo tiene (ni texto pegado).
+- **La cola vieja se reescribe**: una noticia redactada antes de
+  `NEWS_GROUNDING_SINCE` (23-09-2026) se vuelve a escribir con su artículo. Mismo
+  patrón que «un post preparado no se entera de que has desplegado».
+- **Fotos**: las webs de entradas (`blog_hero._OTRO_EVENTO_HOSTS`) no dan cabecera,
+  porque su imagen es la portada de OTRO evento (el #65 llevaba una banda tributo de
+  ticketere). `hero_guard` rechaza la foto cuyo texto visible la ata a otra banda,
+  otro local u otro evento.
+- Corregir lo publicado: `scripts/blog/corregir_post.py` (dry-run por defecto):
+  pasa los gates contra las fuentes re-descargadas, guarda `content_revisions` y
+  revalida. El `PUT /admin/posts` no hace ninguna de las tres cosas.
+
+### Noticias por historias (`BLOG_NOTICIAS_HISTORIAS`, encendido en prod el 23-11-2026)
+
+El motor de siempre hablaba del proceso ("la información disponible no identifica…") y
+montaba secciones sobre lo que no sabía. `historias_disco.escribir_noticia` escribe la
+noticia desde un inventario de historias con su tramo LITERAL del artículo. Medido el
+20-11-2026 sobre noticias reales, montando los ficheros en prod sin desplegar:
+
+- **La forma es la de las dos noticias que David aprobó a mano** (el sello y el cuadro):
+  un cuerpo de dos o tres párrafos SIN encabezados, con cada dato una vez, y una sección
+  de contexto. La primera versión escribía una sección por historia, como en un disco, y
+  salían cinco apartados repitiendo el mismo premio: el juez las tumbaba con 22-42.
+- **El redactor lee los párrafos de sus tramos** (`pasajes_de`), no el artículo entero.
+  Lo que se comprueba se corta a 6.000 caracteres, y un artículo con la nota de prensa
+  pegada pasa de 17.000: lo de más abajo se daba por "no dicho".
+- **Solo se entrecomilla a Robe**, y solo si el artículo lo nombra al lado
+  (`habla_robe`): en una entrevista a Uoho el editor marcó como de Robe una frase suya.
+  Los títulos de obras ajenas salen literales del artículo y no cuentan como cita.
+- **El año va en el pasaje que se comprueba.** Pedírselo al redactor no bastaba: el
+  verificador se lo quitaba porque "el artículo no lo dice".
+- **El contexto es material de casa** (`news_research.material_de_casa`): la lista de
+  reconocimientos a Robe (`data/reconocimientos_robe.yaml`, curada por David, cada hecho
+  con su fuente), las fichas de quien nombra el artículo, lo propio del dossier de sus
+  canciones y el cuerpo de las noticias publicadas desde `NOTICIAS_FIABLES_DESDE`. Lo
+  que repite la noticia no es contexto. El día D se vuelve a reunir igual.
+- **Si la noticia es un homenaje a Robe, el contexto son los otros reconocimientos de la
+  lista, tal cual** y sin pasar por el redactor (los adornaba y les cambiaba el orden).
+  Si no lo es, el editor elige entre las fichas y lo publicado, y la lista ni la ve.
+- **El juez mide una noticia que no es un concierto con vara de noticia breve**, y su
+  suelo de palabras es 120. Antes solo conocía la crónica y el anuncio de un evento.
+
+Sin historia del artículo no hay post.
+
+### Lo que el juez ya tumbó no ocupa el calendario (01-12-2026)
+
+En noviembre el blog no publicó 20 de 30 días, y el 01-12 llegó "Hoy no se publica" con
+la efeméride de *Bienvenidos al temporal* dentro. No era mala suerte: de 17 programadas,
+**11 estaban `retenida` desde que se prepararon**. Cada una se caía en 0,02 s el día que
+le tocaba, la repesca gastaba sus tres intentos en otras retenidas (y en una noticia sin
+artículo, que además se descartaba) y el auto-programador del panel las volvía a meter
+en el calendario horas después.
+
+- `publishing.sale_sola` / `fecha_atada` son la única regla. No sale sola lo `retenida`
+  o `para_tu_lectura` sin `force_publish`.
+- **La repesca** (`backfill_candidates`) no coge lo que no sale solo y prueba primero lo
+  que ya `pasa`. Una noticia sin artículo se salta **sin gastar intento ni descartarse**.
+  El correo dice qué le pasó a cada pieza (retenida y por qué, o descartada).
+- **El auto-programador** no programa lo retenido. `juzgar_borrador` saca del calendario
+  la atemporal que queda retenida al prepararla; una efeméride conserva su día.
+- **`calendario_blog`** (`scripts/blog/revisar_calendario.py`, cron 07:00 UTC) mira los
+  próximos 7 días: desprograma lo retenido y tapa su día con lo siguiente que `pasa`,
+  manda a reescribir UNA vez la efeméride retenida (marca `reescrita_auto`, que
+  `con_nota` conserva) y avisa con 3 días de margen de lo que necesita mano. Un correo
+  por novedad (`notification_digests`, kind `blog_calendario`).
+
+**Análisis de canción con su listón** (01-12-2026). Los cinco spotlights retenidos (34-58)
+no tenían listón, ni búsqueda, ni la letra de su canción: el juez pedía versos y música y
+el redactor respondía «la letra no aclara…». Criterio de David: **el listón no se toca; el
+material musical se busca online**. `piece_checklist.LISTAS["song-analysis"]` (versos,
+significado, música, origen, disco); los puntos con `web=` se buscan además con
+`draft_generator._material_web` (Google + las 3 primeras páginas, sin webs de letras ni
+vídeo) y entran como FONDO: solo se afirma lo que `corroborar` confirma. La letra de la
+canción llega como `[LETRA]`, y «la letra no aclara/explica/identifica/dice» es una
+confesión que `source_guard` quita. **Un «Cómo se hizo» se mide antes de proponerse**
+(`catalog_ideas.historias_del_disco`, el mismo inventario del redactor): sin historias
+afirmables bastantes no entra al banco.
+
+**La canción de la semana mide su material musical** (`draft_generator.material_musical`,
+mínimo 2 datos que NOMBREN la canción: de Robe o su entorno, o de la web corroborados).
+Medido en prod: pasan 3 de 9 (So payaso, Jesucristo García, Standby). **Y aun así los
+análisis están EN PAUSA** (`generate_proposals.SPOTLIGHTS_EN_PAUSA`, David, 01-12-2026):
+«So payaso», con su material, sacó 38 en seco. El texto no llevaba ni un dato musical y
+estaba lleno de cautelas. El fallo es del redactor, no del material: vuelven cuando se
+rehaga «por historias», como los discos y las noticias.
+
+**Un patrón SQL no lleva «¿¡»** (`corpus_for_queries.patron_palabra`). Postgres aplica
+`unaccent` también al patrón y convierte «¿» en «?»: con «¿Dónde están mis amigos?» salía
+`\m?Donde…`, la consulta fallaba («quantifier operand invalid»), la transacción quedaba
+abortada y el motor profundo caía entero sin decir por qué.
+
+Medido el 23-11-2026 por el camino completo (`research_and_write` más los gates del día
+D, en seco sobre 9 noticias reales). Lo que destapó:
+
+- **El año de una fecha se sabe o no se pone** (`anios_de_fechas`): lo escribe el
+  artículo, o lo fija su día de la semana entre el año anterior y el siguiente. Dar por
+  hecho el año en curso fechó en 2026 el Flores Amarillas del 15 de mayo de 2027. Quien
+  comprueba el texto contra el artículo recibe esas fechas (`nota_de_fechas`), o quita
+  la frase que lleva el año.
+- **El día D deja en paz el contexto**: el foco no corre sobre una noticia por historias
+  (recortaba "Otros reconocimientos a Robe"), la comprobación contra el artículo recibe
+  el material de casa entero, y el juez sabe que una sección final de contexto no es
+  desvío.
+- **El verbo que abre la frase no es parte del nombre** ("Participaron León y…").
+- Sin arreglar, a sabiendas (David, 23-11-2026: "el sello lo dejamos como está"): el
+  sello se queda en 113 palabras y cae por el suelo de 120; una entrevista y un anuncio
+  de concierto sin contexto de casa no pasan el juez (se retienen).
+
+Encendido ese mismo día con `BLOG_NOTICIAS_HISTORIAS=1` en el `.env` de prod. La variable
+no llegaba al contenedor hasta añadir su línea en `docker-compose.yml` (mismo caso que
+`CORPUS_AUTO_ENTRY`). Para apagarlo: vaciarla en el `.env` y recrear el api.
+
+### Una noticia se juzga antes de su día (02-12-2026)
+
+Ese día el blog no publicó, y en 45 días el juez había dejado pasar 4 de 26 piezas.
+Las noticias no pasaban por `juzgar_borrador`: llegaban sin veredicto al día D y allí
+las juzgaba UNA tirada, sin su artículo y sin reescritura. Lo retenido no volvía a
+intentarse nunca. «El rey de la baraja» (#564) sacaba reject 58 tres de tres veces:
+el criterio general de «desarrollo» mandaba sobre la vara de noticia breve.
+
+- **El juez no mide la extensión de una noticia** (`editorial_review._criterio_desarrollo`,
+  criterio de David): la pone el código (`MIN_WORDS_POR_TIPO["news"]`, 120). Tumba lo vago,
+  lo que se deja datos que el ARTÍCULO trae, las fechas relativas («este viernes») y contar
+  lo que la noticia no dice. El resto de piezas conserva su listón.
+- **`noticia_prep.preparar_noticia`** la prepara con días de margen (cron de 5 min,
+  `--noticias`). Lo creado antes del 24-11 se reescribe con el redactor por historias. Después
+  pasa la cascada con el artículo, y su nota de fechas, delante. Si frena por estilo, se
+  reescribe con los motivos del juez (`CORRECCIONES_NOTICIA`) hasta dos veces. El día D se
+  fía del «pasa»; las guardas de verdad corren igual.
+- **Un «pasa» sin juicio no se guarda nunca** (`blog_gates.JuezCaido`): sin clave o con el
+  LLM caído, `review` deja pasar, y guardarlo haría que el día D no juzgara jamás.
+- **Un fallo pasajero no descarta.** `google_news_url` recuerda lo ya resuelto: la #574 se
+  descartó porque el mismo enlace se resolvió a las 08:01:05 y falló a las 08:01:06. Sin
+  artículo por algo pasajero, la noticia se aplaza un día (`MAX_DIAS_SIN_ARTICULO`, 3).
+- **Lo retenido se reescribe y, si no, llega con su botón**
+  (`calendario_blog._retenidas_del_banco`). Se reescribe una vez con sus motivos, tres al
+  día. Si sigue retenida por juez o foco, llega UNA vez con su texto y «Publicar tal cual»:
+  la acción `force` del enlace de propuestas, que la programa en el primer día libre con
+  `force_publish`. Con otro bloqueo no hay botón, porque no lo saltaría. Los spotlights
+  siguen en pausa.
+
+Medido en prod en seco antes de desplegar: la #564 pasó a 68 y 72. La del Pleno Infantil
+(#567) no daba para el redactor y se arregló a mano con su artículo (92). Una noticia de
+loas sin datos sigue cayendo (0-4).
+
+## Apoyo: solo Ko-fi, en /apoyar
+
+Desde el 02-12-2026 el único apoyo es Ko-fi (David: no hay recompensas que ofrecer;
+Patreon fuera). Hasta ese día todos los «Apoyar» llevaban a `/biblioteca/donar`, que
+exige sesión: quien no la tenía acababa en `/login`. Ahora `/apoyar` es pública (noindex)
+y la URL vieja redirige desde `next.config.mjs`, porque el middleware corta antes. La URL
+vive en `web/lib/apoyo.ts`. Cada clic se cuenta en GA4 (`apoyo_click`), y el texto es el
+mismo que el panel de Ko-fi: «Invítame a algo pa podé fumar».
+
 ## Canales de YouTube: no todos son monotemáticos
 
 Los canales que se barren viven en `data/sources.yaml` con `ingest: true`, y
@@ -516,11 +693,74 @@ Cuatro cosas que conviene no deshacer:
   125 que exigía el prompt: **las constantes contradecían el criterio**.
 - **La anti-invención mira cifras y nombres propios, no todas las palabras.** Su
   primera versión tumbó la description de David por «todos», «datos» y «mítico».
-- **`letra` NO está en la lista de genéricos vetados.** «Barricada grupo» se veta,
-  «Desarraigo letra: …» no: son 99 fichas y es como se busca.
+- **`letra` SÍ se veta pegada (David, 11-11-2026)**: la excepción del 22-09 quedó
+  superada al ver «Plasencia Robe: Cuna de Extremoduro…». La keyword se CUBRE, caso a
+  caso y en español correcto («Letra de Desarraigo, de Extremoduro», «La Plasencia de
+  Robe…»). `seo_style.keyword_pegada` mira la JUNTA del `target_keyword` con su
+  modificador (extremoduro, robe, grupo, sello, letra, significado…) sobre el title
+  crudo: la coma de «La ley innata, disco de 2008» la rompe. También bloquean las
+  `FORMULAS_VACIAS_TITLE` («explora», «su impacto»…) y el Title Case, también tras los
+  dos puntos; un nombre propio se reconoce por salir en mayúscula en mitad de una frase
+  del cuerpo (saltando enlaces y cursivas) o por ser del catálogo. Lo publicado lo
+  repasa `scripts/seo/humanize_titles.py` por tandas (reason «titles humanos»): cada
+  title nuevo cubre todas las consultas protegidas de GSC que cubría el viejo.
 - **Lo que no se puede verificar va al prompt, no a una guarda.** La description
   publicada de Barricada tiene verbos, cabe y cita el diferencial, y aun así es un
   resumen. Eso es un **aviso** que viaja al correo y al panel, nunca un bloqueo.
+
+## Una página cambiada hace poco no se vuelve a tocar
+
+Del 11 al 17-11-2026 se cambió el title de 339 páginas, y 178 lo cambiaron dos o tres
+veces en una semana (Golfa, cuatro en seis días). Cuatro caminos escribían a la vez sin
+verse: titles humanos, su v2, los headings y las oportunidades `meta`. Varias perdieron
+su consulta principal el día exacto del cambio (La vereda de la puerta de atrás, de unas
+90 impresiones al día a unas 10). `ranking_guard` daba el title nuevo por bueno, pero
+sacaba las consultas de un volcado de GSC que acababa el 02-10, y las de La vereda
+nacieron el 03-11.
+
+Criterio de David (20-11-2026): **28 días sin tocar title, description, H1 ni headings**
+de una página que los cambió. `app/services/cambios_recientes.py` es la única respuesta
+a "¿se puede tocar?":
+
+- Lee `page_changes` (lo que el monitor vio cambiar en lo servido) y
+  `content_revisions` (la copia de cada camino, que cubre el día que tarda el monitor).
+- **Oportunidades `meta`**: no se detectan, no se preparan y no se aplican sobre una
+  página en enfriamiento. No es un `noop`: se quedan como están, con el motivo y la
+  fecha, y vuelven solas. En `run_prepare` se apartan antes del límite, o ocuparían
+  las plazas de cada pasada del cron.
+- **Fusiones**: entran, pero sin renombrar headings, sin reescribir la intro y sin
+  title ni description nuevos.
+- **`humanize_titles` y `humanize_headings`** se saltan esas páginas.
+  `--forzar-enfriamiento` existe para la revisión página a página con el OK de David.
+- **Un volcado de GSC de más de 14 días no protege nada** (`volcado_caducado`): con
+  `--apply` los dos scripts se niegan a correr, y la fusión no renombra.
+
+Sin la guarda, a propósito: las ediciones a mano del panel y los scripts manuales de
+regeneración (`optimize_meta`, `flagship_expand`, `regenerate_*`). Ninguno va en el cron.
+
+## Los headings son para el lector, siempre
+
+Criterio de David (10-11-2026): «Paco Doniga antes de Dosis Letal: su etapa en
+Indecisión Momentánea» no es natural. Los headings tienen que sonar humanos **siempre**.
+Otra vez lo ordenaba el motor: el esquema de `generate_deep` pedía «<H2 concreto sobre
+{subject}>» y los bloques de keyword pedían meterla «en algún H2». Medido ese día: 47 de
+50 fichas de persona y 131 de 153 canciones repetían el sujeto en dos o más H2.
+
+- La regla vive en **`seo_style.PROMPT_HEADING_RULES`** (+ `EJEMPLOS_ORO_HEADINGS`), y
+  la usan todos los caminos que escriben headings: `generate_deep`, `augment_deep`,
+  `merge_deep`, `news_research`, `content_generator` y `generate_flagship`.
+- **`seo_style.heading_verdict`** es la guarda determinista. El nombre del protagonista
+  va en **uno o dos** headings, metido con naturalidad (David, 10-11-2026: «mete el
+  nombre o la entidad objetivo de manera natural»): bloquea si está en más de dos, en
+  ninguno, o en el molde «Sujeto: tema». Avisa de las mayúsculas tras dos puntos.
+  `generate_deep` reescribe el esquema UNA vez si bloquea. Un heading nuevo tampoco
+  puede meter un nombre o una cifra que su sección no diga.
+- **`ranking_guard.renombre_permitido(..., sujeto=)`** mide la cobertura sin el nombre:
+  quitarlo de un H2 no pierde ninguna búsqueda, porque ya va en el title y el H1. Sin
+  esto, ningún heading forzado se podía arreglar.
+- `scripts/seo/humanize_headings.py` reescribe los de lo ya publicado. Solo cambia las
+  líneas `## ` (comprobado línea a línea), conserva el heading que perdería una
+  búsqueda protegida y guarda `content_revisions` antes de aplicar.
 
 ## Lo que Google dice que falta no siempre es contenido
 
@@ -630,9 +870,15 @@ truncado». Lo nuevo le llega solo por `spotlight` (si va también en el context
 ve dos veces y lo llama repetido). Cada operación pasa por el juez, y si no mejora se
 reescribe con sus motivos delante (2 vueltas) o se quita. Sin válvula.
 
-`seo_queue --watch` (lo lanza `gsc_weekly.sh`) compara a las 4 semanas las
-consultas protegidas de cada fusión aplicada y avisa si alguna cae más de 5
-puestos. Solo avisa: revertir es un botón.
+`seo_queue --watch` (lo lanza `gsc_weekly.sh`) compara los 28 días de después de
+cada fusión con los 28 de antes, en la misma página y sin el día del cambio. Las
+ventanas las baja la Mac (`scripts.seo.merge_watch exportar/descargar`), porque el
+token de GSC vive allí. Avisa de las protegidas que caen más de 5 puestos y de las
+que desaparecen, y da la página frente al sitio entero, las búsquedas que más
+pierden con su posición, lo que la fusión quería ganar y si la página se volvió a
+tocar dentro de la ventana. Solo avisa: revertir es un botón. Hasta el 23-11-2026
+comparaba contra el volcado de 12 semanas, que mezclaba el antes con el después, y
+callaba lo que desaparecía.
 
 ## Una búsqueda es una intención, y un verso es de su canción
 
@@ -727,6 +973,33 @@ Dos trampas de la guarda que conviene no deshacer. Los medios con nombre de fras
 si no caen «todo el mundo» o «el público cantaba». Y los nombres de
 `sources.yaml` que son frases del tema («La historia de Extremoduro») se ignoran:
 lo que importa de verdad está en `_ANALISTAS`.
+
+## Una persona sin ficha publicada no existe
+
+Hasta el 10-11-2026, dar de alta a alguien en `persons` para preparar su ficha la
+publicaba al instante: `/personas/<slug>` respondía 200 con solo Wikidata, y la
+persona entraba en el hub, en los miembros del grupo, en la formación de los discos,
+en el buscador y en el autolink de todos los cuerpos. `app/services/person_visibility.py`
+es la única regla y todos esos caminos tiran de ella: **sin `seo_content` publicado,
+404 y nadie la enlaza**. Es lo mismo que ya hacía `url_resolver._publicado` con los
+enlaces. Ese día las 48 personas de prod estaban publicadas, así que no cambió nada
+visible.
+
+`song_credits` guarda también **coros y voces** (`data/vocal_credits.yaml` →
+`scripts/seed_vocal_credits.py`, de los créditos de Wikipedia). Eso es interpretación,
+no autoría: `credit_roles.ROLES_INTERPRETACION` impide que cierre una errata de
+autoría o que el consenso dé a alguien por «ya acreditado». Salen como `contributor`
+en el JSON-LD de la canción y como arista `vocals_by`. **No pasan por el consenso**,
+que no es reproducible.
+
+`generate_deep` verifica cada sección contra **lo propio más lo ajeno corroborado**
+(`_material_afirmable`). Antes el verificador veía el fondo (transcripciones, blogs,
+prensa) y daba por bueno lo que solo traía un tercero.
+
+Los testimonios de primera mano que David aprueba van a `data/reference/` (ver
+`testimonios_plasencia_1987.md`). Entran al dossier como material propio y se escriben
+como lo que esa persona cuenta. Ojo: el motor lee **toda línea de más de 40 caracteres
+que nombre a la entidad**, así que en la cabecera no puede haber nombres ni rutas.
 
 ## Un directo no duplica sus canciones
 
@@ -957,6 +1230,28 @@ no sirve: el audio SÍ es el del concierto.
 
 Tampoco se propone dos veces la misma canción del mismo concierto: un estribillo
 suena varias veces en un bolo y salían dos clips que en el feed se leen igual.
+
+### Un solo se reconoce por lo que NO se transcribe
+
+Auditoría del 20-11-2026 sobre los 28 clips publicados, cruzando lo que decía cada post
+con lo que Whisper transcribió en su tramo:
+
+- **"Sin voz" no es fiable por sí solo.** Es `no_speech_prob > 0,6`, y Whisper da ese
+  número por ventana de audio. En "El solo de Nana cruel" (#524) y "El solo de Segundo
+  movimiento" (#527) marcaba 0,66-0,75 mientras transcribía una línea distinta cada tres
+  segundos: se cantaba. Dos o más líneas de letra distintas en el tramo
+  (`momentos.lineas_con_letra`) → `dudoso`. Whisper en bucle ("para que vuelva" cinco
+  veces) o "♪ ♪" sí son un solo.
+- **Un solo sin canción justo antes no se propone.** Los cuatro que esperaban ese día
+  llevaban por título el del vídeo de YouTube y por texto "el clip muestra un solo".
+- **Un tramo instrumental no dice quién lo toca ni con qué**, ni lleva verso. Se publicó
+  "Robe toca el solo", "ahí manda la guitarra" y el rótulo "¡Qué manos!". Lo sabe el
+  redactor (`_contexto_de_directo`) y lo bloquea `gate_final.problemas_de_clip`.
+- **Al correo solo va lo que se puede aprobar** (`notify_clips.repartir`). Un clip cuyo
+  texto no pasa las guardas se descarta con su motivo; el que falló por algo técnico
+  espera a mañana. Antes llegaban sin botón de publicar, y al día siguiente otra vez.
+
+No se puede oír el audio desde aquí: todo esto sale de la transcripción.
 
 ### El rótulo del vídeo no es el título del post
 
@@ -1337,6 +1632,99 @@ JSON-LD, Open Graph, hreflang— y la compara con la del día anterior
 Una variable nueva del `.env` no llega al contenedor si no se añade ahí. Le pasaba a
 `CORPUS_AUTO_ENTRY`, que no se habría encendido nunca. Comprobar con
 `docker exec robelyrics-api printenv X`.
+
+## Enlazado interno: una ruta, un destino, y el cron es un punto fijo
+
+`/personas/alen-ayerdi` llegó a enlazar **6 veces** a El Dromedario Records con el
+mismo anchor (medido el 11-11-2026). El índice del corpus ponía los sellos en
+`/grupos/`, el guard los reescribía a `/sellos/` relativo y `autolink_corpus`
+comparaba URLs en crudo: no veía el enlace que ya había y enlazaba la siguiente
+mención. Uno más por pasada.
+
+- **Toda comparación de enlaces pasa por `link_policy.norm_path`** (sin dominio,
+  query, fragmento ni barra final). Allí viven también `SITE_HOSTS` y, en un PR
+  aparte, las reglas de David del 11-11 (1 por destino, 3 en el cuerpo, solo
+  entidades relacionadas, anchors variados).
+- **`relink_existing` valida y completa; ya no desnuda.** Desnudar y re-elegir
+  cada domingo hacía bailar los enlaces con `link_stats` y perdía los que no eran
+  una variante exacta del índice. `test_link_policy.py` exige punto fijo sobre el
+  cuerpo real de Alén Ayerdi (`fixtures/alen_ayerdi_body.md`).
+- En `upsert_seo_content` el autolinker corre **antes** del guard de enlaces.
+
+**Las cuatro reglas de David (11-11-2026) viven en `link_policy`** y valen para
+todo camino que enlace (autolinker, relinker, `merge_deep`, generadores):
+
+- **1 por destino y página.** La garantía va AL SERVIR: `MarkdownArticle` recibe
+  `yaEnlazados` (lo que pinta la plantilla) y pinta como texto lo que el cuerpo
+  repita (`web/lib/enlazado.ts`). En el backend, `plantilla_de` es el espejo de esas
+  plantillas (para taxonomías usa los MISMOS filtros de la API) y sirve para que el
+  autolinker no gaste presupuesto en lo que luego sale como texto.
+- **3 en el cuerpo** (`MAX_BODY_LINKS`): cuentan todas las rutas internas del cuerpo
+  salvo las de la plantilla. Ningún llamador lleva tope propio; `merge_deep` cuenta
+  la página entera (`ya_en_pagina`).
+- **Relación, solo para temas y conceptos**, y nunca por aristas `mentions` (sería
+  circular). Ahí el ruido son palabras comunes («lucha», «libertad»). Aplicada a
+  más, quitaba enlaces que el texto respalda (Albert Pla → Extremoduro, Robe →
+  Plasencia): el grafo es estructural y no sabe de sellos ni de lugares.
+- **Navegación exenta:** las migas y anterior/siguiente (`TrackNav`) no cuentan
+  para «1 por destino»; el autolinker tampoco rellena con las migas.
+- **Anchors:** alias del índice + prefijo ya escrito («el disco *Agila*»); se elige el
+  menos usado (`__anchors__` en `internal_link_stats.json`). Un nombre propio solo
+  casa con alguna mayúscula («rock transgresivo» es el estilo, no el disco).
+
+`scripts/seo/limpiar_enlaces.py` aplica todo eso a lo publicado en UNA pasada
+revisada (recorta y rellena hasta 3, con `content_revisions`), y el relinker del
+domingo queda en punto fijo. No borra lo que repite la plantilla (se pinta como
+texto al servir) y el tope protege a los destinos poco enlazados.
+
+## Datos estructurados: lo que se marca no se pierde
+
+David (12-11-2026): «dejar este tema zanjado de una vez, ya que cada vez que miro, hay algo
+que falla». Plan en `data/seo_plan_autoridad/PLAN_DATOS_ESTRUCTURADOS.md`. La fase 0 no
+añade ninguna relación: pone la red debajo para que las fases siguientes no rompan nada.
+
+El JSON-LD lo montan las páginas de Next **al servir**, así que se audita el HTML servido,
+no la BD. `app/services/jsonld_audit.py` (puro) comprueba cuatro invariantes:
+
+- **Contención**: la huella de cada página («sujeto · propiedad» y «sujeto · propiedad →
+  @id») no pierde nada. No mira el valor de los literales, que ya vigila el monitor.
+- **Sin `@id` colgantes**: todo `@id` interno citado está definido en la URL que implica.
+- **Vocabulario**: contra el fichero OFICIAL de schema.org versionado en `data/schemaorg/`.
+  El rango de una referencia a otra página (`track` → la canción) solo se ve cruzando
+  páginas (`rangos_cruzados`): página a página no se puede saber.
+- **Nombre y rayas** en el JSON-LD, que no pasa por el listener del ORM.
+
+Lo que ya estaba mal el día de la línea base (226 fallos en 4 patrones) va declarado en
+`data/jsonld_excepciones.yaml` con su motivo y la fase que lo arregla. Cuando una
+excepción deja de cubrir algo, la auditoría lo dice y hay que quitarla.
+
+- **Antes y después de desplegar algo que toque JSON-LD**: `python -m
+  scripts.seo.audit_jsonld --linea-base ../data/jsonld/linea_base.json` (o `--base
+  http://localhost:3001`). Sale con 1 si hay un fallo nuevo o una página pierde algo.
+- **El monitor diario** guarda la huella en `page_snapshots.campos` y avisa
+  (`jsonld_perdido`, `jsonld_fallo`, `jsonld_colgante`). Solo compara fotos que la traen,
+  por eso no se subió `VERSION_PARSER`. Con `--limit` no mira colgantes.
+- **Una pérdida buscada** (renombrar un `@id`, cambiar de tipo) se declara en las
+  excepciones y se re-congela la línea base con `--escribir-linea-base`. La fixture del
+  test es el mismo rastreo: regenerarlas juntas.
+
+**Lo que schema.org admite y Google no** (20-11-2026). Search Console marcó vídeos sin
+`uploadDate` o con la fecha sola, un evento sin `location` y portadas con ruta relativa,
+y la auditoría no había visto nada: solo miraba el vocabulario. Ahora `jsonld_audit`
+lleva las reglas `google` y `url_relativa`, y como `relations.validar` pasa por ellas, un
+evento sin lugar ya no entra.
+
+- **Todo el JSON-LD sale por `buildGraph`**, que lo sanea una vez: no emite un
+  `VideoObject` sin fecha con hora y zona (el vídeo sigue en la página) y pone el dominio
+  a las URLs relativas. No arreglarlo página a página.
+- **La hora de subida es la de YouTube** (`related_videos.published_at`,
+  `scripts/seo/backfill_video_dates.py`). Nunca una medianoche inventada.
+- **Solo se declara una licencia CC que conste escrita** (`image_license`, calculada en
+  la API), y **el `creditText` solo viaja con ella**. Google mete en "Metadatos de
+  imagen" toda imagen con crédito y le reclama los cuatro campos de licencia; una
+  portada, un cartel o una foto de prensa no pueden darlos. Su pie visible no cambia.
+- **Ampliar un nodo literal no lo duplica**: su clave sale del contenido entero, así
+  que `seed_relaciones` busca antes el mismo nodo (`_mismo_nodo`) y lo actualiza.
 
 ## Decisiones que NO hay que reabrir
 

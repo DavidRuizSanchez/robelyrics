@@ -40,6 +40,9 @@ _MEDIOS = (
     "indie hoy", "dirty rock", "science of noise", "20minutos", "el confidencial",
     "eldiario", "la razón", "el español", "infolibre", "la vanguardia", "diario hoy",
     "hoy.es", "fuego y chinchetas", "la gran travesía", "el periódico extremadura",
+    # Entrevista de 2016 a Robe (Fernando F. Garayoa): es prensa, y su nombre llegaba
+    # como autor del corpus, así que «Robe contó a Diario de Noticias…» se quitaba.
+    "diario de noticias de navarra", "noticias de navarra",
 )
 # Medios cuyo nombre es también una frase corriente («todo el mundo», «el público
 # cantaba»): solo cuentan escritos tal cual, con su mayúscula.
@@ -67,7 +70,8 @@ _FORMULAS = re.compile(
 _ROBE_HABLA = re.compile(
     r"\bRobe\b[^.!?]{0,60}\b(?:dijo|cont[oó]|explic[oó]|declar[oó]|confes[oó]|asegur[oó]"
     r"|reconoci[oó]|coment[oó]|afirm[oó]|record[oó]|habl[oó]|respond[ií]a|respondi[oó]"
-    r"|dec[ií]a|contaba|explicaba|confesaba)\b",
+    r"|dec[ií]a|contaba|explicaba|confesaba|advirti[oó]|señal[oó]|sostuvo|insisti[oó]"
+    r"|apunt[oó]|matiz[oó]|aseguraba|admiti[oó]|rechaz[oó]|neg[oó]|cuestion[oó])\b",
     re.I,
 )
 _EXENTAS = ("setlist.fm", "musicbrainz")
@@ -78,16 +82,27 @@ _ALIAS_ROBE = ("robe", "robe iniesta", "roberto iniesta")
 # búsquedas…», «El fragmento disponible no identifica el título…», «El material no
 # confirma por qué…».
 _METATEXTO = re.compile(
-    r"\bb[uú]squedas?\b|\bpalabras? clave\b|\bkeywords?\b|\bSEO\b"
+    # «Búsqueda» solo en su sentido SEO: «responden a las búsquedas «…»», «la búsqueda
+    # «…»». Suelta es una palabra normal: «una búsqueda de felicidad» (análisis de
+    # «Viajando por el interior», 04-12-2026) tumbaba la lectura de la letra.
+    r"\b(?:las|estas|esas|dichas|tales) b[uú]squedas\b|\bb[uú]squedas?\s*[«\"]"
+    r"|\bb[uú]squedas? (?:de|en) google\b"
+    r"|\bpalabras? clave\b|\bkeywords?\b|\bSEO\b"
     r"|\bregistro de (?:miembros|integrantes)\b|\bformaci[oó]n registrada\b"
     r"|\bperiodos? (?:confirmados|registrados)\b|\ben el registro\b"
     r"|\bel fragmento\b|\bel material (?:disponible|no|consultado)\b"
     r"|\bel an[aá]lisis disponible\b|\bel texto disponible\b"
     r"|\blas fuentes (?:consultadas|disponibles)\b|\bno corresponde adjudic"
-    r"|\ben el texto\b|\bformaci[oó]n citada\b|\bseg[uú]n el material\b",
+    r"|\ben el texto\b|\bformaci[oó]n citada\b|\bseg[uú]n el material\b"
+    # Nuestras fichas son material propio: se afirma en nuestra voz, no «según la ficha».
+    r"|\b(?:la|seg[uú]n la|en la|nuestra) ficha\b(?! t[eé]cnica)",
     re.I,
 )
-_FRASE = re.compile(r"[^.!?\n]+[.!?]?")
+# Una frase con TODA su puntuación final («…», «?!»): con `[.!?]?` los puntos
+# suspensivos se perdían al volver a juntar las frases y «Y tristes... pienso» salía
+# «Y tristes. pienso» dentro de una cita de Robe (19-11-2026). Trocear y juntar tiene
+# que devolver la línea tal cual.
+_FRASE = re.compile(r"[^.!?…\n]+(?:[.!?…]+|$)|[.!?…]+")
 
 
 def _plano(s: str) -> str:
@@ -198,7 +213,8 @@ def nombres_de_fuentes(db=None) -> list[str]:
             gente = {_plano(n) for p in db.query(Person).all()
                      for n in (p.stage_name, p.full_name) if n}
             for (autor,) in db.query(InterpretationSource.author).distinct().all():
-                if autor and len(autor.strip()) >= 4 and _plano(autor) not in gente:
+                if (autor and len(autor.strip()) >= 4 and _plano(autor) not in gente
+                        and _plano(autor) not in medios):
                     nombres.append(autor.strip())
         except Exception:  # noqa: BLE001
             pass
@@ -271,6 +287,22 @@ def _enmascarar(linea: str) -> str:
     return re.sub(r"https?://\S+", lambda m: "x" * len(m.group(0)), linea)
 
 
+def _unidades(linea: str) -> list[tuple[int, int]]:
+    """Las frases de la línea, sin partir nunca una cita: si una frase abre «…» y la
+    cierra otra, van juntas. Medido el 19-11-2026: al quitar «Robe contó a X: «Pero no
+    solo cambia eso.», el resto de la cita quedaba suelto, en boca del narrador."""
+    out: list[tuple[int, int]] = []
+    abierta = 0
+    for m in _FRASE.finditer(linea):
+        trozo = m.group(0)
+        if abierta > 0 and out:
+            out[-1] = (out[-1][0], m.end())
+        else:
+            out.append((m.start(), m.end()))
+        abierta = max(0, abierta + trozo.count("«") - trozo.count("»"))
+    return out
+
+
 def limpiar(texto: str, nombres: list[str] | None = None) -> tuple[str, list[str]]:
     """Quita las frases que nombran fuentes o hablan del proceso.
 
@@ -287,15 +319,96 @@ def limpiar(texto: str, nombres: list[str] | None = None) -> tuple[str, list[str
             continue
         mascara = _enmascarar(linea)
         buenas = []
-        for m in _FRASE.finditer(mascara):
-            original = linea[m.start():m.end()]
-            evaluable = re.sub(r"\]\(x*\)", "]", m.group(0))
+        for ini, fin in _unidades(mascara):
+            original = linea[ini:fin]
+            evaluable = re.sub(r"\]\(x*\)", "]", mascara[ini:fin])
             if _METATEXTO.search(evaluable) or _culpa(evaluable, nombres):
                 quitadas.append(original.strip())
             else:
                 buenas.append(original)
         lineas.append("".join(buenas).strip())
     limpio = re.sub(r"\n{3,}", "\n\n", "\n".join(lineas)).strip()
+    return limpio, quitadas
+
+
+# Frases con las que un texto admite no saber. Vivían solo en `augment_deep`
+# (06-2026: «Miembros de Los Niños de los Ojos Rojos» decía dentro «no se detalla
+# los nombres»). El 10-11-2026 aparecieron en las fichas nuevas de `generate_deep` y
+# en un borrador del blog: «No hay información sobre otras bandas…», «El material no
+# detalla el programa…». Una frase que confiesa no saber no informa a nadie.
+CONFESIONES = (
+    "no se detalla", "no se especifica", "no hay confirmación", "no hay constancia",
+    "no se conocen", "se desconoce", "no está documentado", "no se menciona",
+    "no se dispone", "no hay información", "no se ha confirmado", "sin confirmación",
+    "no se precisa", "no consta", "no se sabe", "no hay datos",
+    "no detalla", "no precisa", "no documenta", "no aporta", "no concreta",
+    "no establecen ninguna relación", "no establece ninguna relación",
+    "resultados de búsqueda", "no está confirmado",
+    # Aniversario de «Destrozares» (18-11-2026): «las fuentes no ofrecen análisis…».
+    "las fuentes no ",
+    # Reescrituras del 18-11-2026 (#417 y otras): hablar del material es hablar del
+    # proceso, no del tema.
+    "el material confirma", "el material no ", "el material disponible", "el material sitúa",
+    "el material indica", "no dejó una explicación documentada",
+    "no una interpretación confirmada por robe",
+    # Análisis de canción (01-12-2026, #505, #576, #595): el juez los tumbó por «enumerar
+    # lo que la letra no aclara» y «cautela repetida». Es narrar lo que falta.
+    "la letra no aclara", "la letra no explica", "la letra no identifica",
+    "la letra no dice", "la canción no aclara", "la canción no explica",
+    # Noticias (02-12-2026, #567): «La noticia no explica la elección de esos títulos ni
+    # informa de que el Ayuntamiento haya aprobado la propuesta». Contar lo que la fuente
+    # no dice es lo mismo con otro sujeto.
+    "la noticia no ", "el artículo no ", "la información no ", "la nota no ",
+)
+_CITA = re.compile(r"«[^»]*»|\"[^\"]*\"")
+
+
+def confiesa(frase: str) -> str | None:
+    """La fórmula de confesión de la frase, sin contar lo que va entre comillas
+    (un verso o una cita literal pueden decir «no se sabe» sin ser metatexto)."""
+    fuera = _CITA.sub(" ", (frase or "")).lower()
+    return next((c for c in CONFESIONES if c in fuera), None)
+
+
+def quitar_confesiones(texto: str) -> tuple[str, list[str]]:
+    """Quita las frases que confiesan no saber y las secciones que se quedan vacías.
+
+    Determinista y frase a frase, como `limpiar`: un párrafo con una frase mala no
+    se lleva las buenas. Un heading cuya sección queda sin texto se quita con ella:
+    una sección que promete y se desdice es peor que no tenerla.
+    """
+    quitadas: list[str] = []
+    lineas: list[str] = []
+    for linea in (texto or "").split("\n"):
+        if linea.lstrip().startswith("#") or not linea.strip():
+            lineas.append(linea)
+            continue
+        mascara = _enmascarar(linea)
+        buenas = []
+        for ini, fin in _unidades(mascara):
+            original = linea[ini:fin]
+            if confiesa(original):
+                quitadas.append(original.strip())
+            else:
+                buenas.append(original)
+        lineas.append("".join(buenas).strip())
+    # Secciones vacías: heading seguido solo de líneas en blanco hasta el siguiente.
+    salida: list[str] = []
+    i = 0
+    while i < len(lineas):
+        linea = lineas[i]
+        if re.match(r"^#{2,4}\s", linea):
+            j = i + 1
+            while j < len(lineas) and not lineas[j].strip():
+                j += 1
+            if j >= len(lineas) or re.match(r"^#{1,4}\s", lineas[j]):
+                if quitadas:  # solo se quita lo que vació esta limpieza
+                    quitadas.append(linea.strip())
+                    i = j
+                    continue
+        salida.append(linea)
+        i += 1
+    limpio = re.sub(r"\n{3,}", "\n\n", "\n".join(salida)).strip()
     return limpio, quitadas
 
 

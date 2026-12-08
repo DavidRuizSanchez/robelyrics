@@ -85,7 +85,7 @@ export default function PublicHeader() {
       </Link>
 
       {/* === DESKTOP === */}
-      <nav className="hidden lg:flex items-center gap-6 font-mono text-[10px] tracking-[2.5px] uppercase">
+      <nav className="hidden lg:flex items-center gap-6 font-mono text-[12px] tracking-[1.5px] uppercase">
         <ArtistDropdown slug="extremoduro" label="Extremoduro" />
         <ArtistDropdown slug="robe" label="Los Robe" />
         <Link href="/blog" data-cursor="hover" className={linkCls} title="De manera urgente · noticias y memoria">De manera urgente</Link>
@@ -95,14 +95,14 @@ export default function PublicHeader() {
         <ForSession
           anon={<Link href="/blog#suscribete" data-cursor="hover" className="border border-accent/60 text-accent hover:bg-accent hover:text-white px-3 py-1.5 transition-colors" title="Suscríbete al diario">Suscríbete</Link>}
         />
-        <Link href="/biblioteca/donar" data-cursor="hover" className={linkCls} title="Echar una mano para que esto siga vivo">Apoyar</Link>
+        <Link href="/apoyar" data-cursor="hover" className={linkCls} title="Echar una mano para que esto siga vivo">Apoyar</Link>
         <InstagramLink size={18} className="text-ink-dim hover:text-accent transition-colors" />
         <ForSession
           anon={<Link href="/login" data-cursor="hover" className="border border-accent/60 text-accent hover:bg-accent hover:text-white px-4 py-2 transition-colors">acceder</Link>}
           admin={<Link href="/biblioteca/admin" data-cursor="hover" className={linkCls}>Admin</Link>}
           member={
             <form action="/logout" method="post" className="inline">
-              <button type="submit" data-cursor="hover" className="text-ink-faint hover:text-ink transition-colors font-mono uppercase tracking-[2.5px]">salir</button>
+              <button type="submit" data-cursor="hover" className="text-ink-faint hover:text-ink transition-colors font-mono uppercase tracking-[1.5px]">salir</button>
             </form>
           }
         />
@@ -119,7 +119,7 @@ export default function PublicHeader() {
             <line x1="19" y1="5" x2="5" y2="19" className="hidden group-open:block" />
           </svg>
         </summary>
-        <nav className="absolute top-full left-0 right-0 bg-bg border-b border-divider px-5 py-5 flex flex-col gap-5 font-mono text-[11px] tracking-[2.5px] uppercase max-h-[80vh] overflow-y-auto">
+        <nav className="absolute top-full left-0 right-0 bg-bg border-b border-divider px-5 py-5 flex flex-col gap-5 font-mono text-[13px] tracking-[1.5px] uppercase max-h-[80vh] overflow-y-auto">
           <ArtistAccordion slug="extremoduro" label="Extremoduro" />
           <ArtistAccordion slug="robe" label="Los Robe" />
           <Link href="/blog" className={linkCls} title="De manera urgente · noticias y memoria">De manera urgente</Link>
@@ -129,11 +129,11 @@ export default function PublicHeader() {
           <ForSession
             anon={<Link href="/blog#suscribete" className="text-accent hover:text-ink transition-colors">Suscríbete al diario</Link>}
           />
-          <Link href="/biblioteca/donar" className={linkCls}>Apoyar el proyecto</Link>
+          <Link href="/apoyar" className={linkCls}>Apoyar el proyecto</Link>
           <ForSession
             anon={<Link href="/login" className="text-accent hover:text-ink transition-colors">acceder</Link>}
             admin={<Link href="/biblioteca/admin" className={linkCls}>Admin</Link>}
-            member={<form action="/logout" method="post"><button type="submit" className="text-ink-faint hover:text-ink transition-colors font-mono uppercase tracking-[2.5px]">salir</button></form>}
+            member={<form action="/logout" method="post"><button type="submit" className="text-ink-faint hover:text-ink transition-colors font-mono uppercase tracking-[1.5px]">salir</button></form>}
           />
           <InstagramLink showHandle className="text-ink-dim hover:text-accent transition-colors pt-2 border-t border-divider/60" />
         </nav>

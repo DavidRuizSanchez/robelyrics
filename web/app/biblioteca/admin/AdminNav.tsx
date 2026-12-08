@@ -29,6 +29,7 @@ const GRUPOS: { titulo: string; items: Item[] }[] = [
     titulo: "Audiencia",
     items: [
       { href: "/biblioteca/admin/uso", label: "Uso" },
+      { href: "/biblioteca/admin/accesos", label: "Logs" },
       { href: "/biblioteca/admin/users", label: "Usuarios" },
       { href: "/biblioteca/admin/subscribers", label: "Suscriptores" },
     ],

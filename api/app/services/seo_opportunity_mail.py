@@ -57,21 +57,17 @@ def _etiqueta(texto: str) -> str:
 
 
 def _marco(titulo: str, subtitulo: str, cuerpo: str, pie: str = "") -> str:
-    return f"""\
-<!doctype html>
-<html lang="es">
-<body style="margin:0;padding:32px;background:#0d0b0a;color:{_PAPEL};font-family:Georgia,serif;">
-  <div style="max-width:660px;margin:0 auto;padding:32px;border:1px solid rgba(237,228,211,0.08);background:rgba(237,228,211,0.02);">
-    <p style="font-family:{_MONO};font-size:10px;letter-spacing:3px;text-transform:uppercase;color:{_ACCENT};margin:0 0 12px;">
-      entre interiores · oportunidades seo
-    </p>
-    <h1 style="font-family:Georgia,serif;font-size:25px;color:{_PAPEL};margin:0 0 8px;line-height:1.25;">{titulo}</h1>
-    <p style="font-family:Georgia,serif;font-style:italic;color:rgba(237,228,211,0.6);font-size:14px;margin:0 0 8px;line-height:1.6;">{subtitulo}</p>
-    {cuerpo}
-    {pie}
-  </div>
-</body>
-</html>"""
+    """El armazón común de los correos (`correo_marco`), que blinda lo de dentro."""
+    from app.services.correo_marco import marco
+
+    return marco(
+        cuerpo + pie,
+        titular=titulo,
+        etiqueta_superior="entre interiores · oportunidades seo",
+        entradilla=subtitulo,
+        preheader=subtitulo,
+        ancho=660,
+    )
 
 
 def _fila_queries(queries: list[dict], n: int = 4) -> str:
@@ -365,6 +361,14 @@ def _cerrada(o) -> bool:
     return o.action == "merge" and bool((o.draft_notes or {}).get("cerrada"))
 
 
+def _motivo(o) -> str:
+    """El motivo entero de por qué no salió, recortado sin partir palabra. A 150 se
+    cortaba justo el porqué del editor jefe, que va detrás de la nota."""
+    from app.services.seo_style import clean_to_len
+
+    return clean_to_len(o.error or "sin material", 320)
+
+
 def send_drafted(opps: list, *, sin_material: list | None = None) -> bool:
     """Correo con el antes/después de cada borrador y el botón que publica.
 
@@ -417,7 +421,7 @@ def send_drafted(opps: list, *, sin_material: list | None = None) -> bool:
     if sin_material:
         lis = "".join(
             f'<li style="font-family:Georgia,serif;font-size:13px;color:rgba(237,228,211,0.5);margin:0 0 4px;">'
-            f'{_html.escape(o.path)} — {_html.escape((o.error or "sin material")[:150])}'
+            f'{_html.escape(o.path)} — {_html.escape(_motivo(o))}'
             + (f'<br><span style="color:rgba(237,228,211,0.4);font-style:italic;">'
                f'{_html.escape(_CIERRE)}</span>' if _cerrada(o) else "")
             + "</li>"
@@ -456,7 +460,7 @@ def send_drafted(opps: list, *, sin_material: list | None = None) -> bool:
             heads = ", ".join((o.draft_notes or {}).get("added_headings") or [])
             texto.append(f"    secciones nuevas: {heads}")
     for o in sin_material or []:
-        texto.append(f"· (sin material) {o.path}: {(o.error or '')[:150]}")
+        texto.append(f"· (no salió) {o.path}: {_motivo(o)}")
         if _cerrada(o):
             texto.append(f"    {_CIERRE}")
     if todos:

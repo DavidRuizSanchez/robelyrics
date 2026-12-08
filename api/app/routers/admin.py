@@ -45,6 +45,7 @@ from app.db.models import (
 )
 from app.db.session import get_db
 from app.services import content_placement as _placement
+from app.services import seo_style
 from app.services.auth import get_current_admin
 from app.services.rate_limit import limiter
 from app.services.seo_templates import render_with_context, resolve_all
@@ -1383,6 +1384,13 @@ class AdminProposalItem(BaseModel):
     placement_groups: list[dict] = []
     merge_target: str | None = None
     merge_opportunity_id: int | None = None
+    # Juicio al preparar (`draft_generator.juzgar_borrador`): pasa | retenida, con su
+    # nota y sus motivos ({bloquea, motivos, faltan_datos}). Y el rastro del descarte.
+    review_verdict: str | None = None
+    review_score: int | None = None
+    review_reasons: dict | None = None
+    discard_reason: str | None = None
+    discarded_by: str | None = None
     created_at: datetime
 
 
@@ -1525,6 +1533,11 @@ def _proposal_to_item(p: _Proposal) -> AdminProposalItem:
         source_url=p.source_url,
         source_name=p.source_name,
         has_body=bool(p.body_md),
+        review_verdict=getattr(p, "review_verdict", None),
+        review_score=getattr(p, "review_score", None),
+        review_reasons=getattr(p, "review_reasons", None),
+        discard_reason=getattr(p, "discard_reason", None),
+        discarded_by=getattr(p, "discarded_by", None),
         keywords=kws,
         # Solo suman las activas: una keyword desactivada no es demanda de esta pieza.
         keyword_volume=sum(int(k.get("volume") or 0) for k in kws
@@ -1612,6 +1625,53 @@ def admin_corpus_queue_decidir(
         return decidir(db, item_id, accion)
     except LookupError as e:
         raise HTTPException(status_code=404, detail="vídeo no encontrado") from e
+    except AccionNoValida as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+
+
+@router.get("/entidades")
+def admin_entidades(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
+) -> dict:
+    """Relaciones pendientes y entidades propuestas (plan de relaciones, 18-11-2026)."""
+    from app.services.entity_queue import listar
+
+    return listar(db)
+
+
+@router.post("/entidades/propuesta/{item_id}/{accion}")
+def admin_entidades_propuesta(
+    item_id: int,
+    accion: Literal["aprobar", "descartar", "recuperar"],
+    db: Session = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
+) -> dict:
+    """Aprobar (se le hará ficha), descartar o recuperar una entidad propuesta."""
+    from app.services.entity_queue import AccionNoValida, decidir_propuesta
+
+    try:
+        return decidir_propuesta(db, item_id, accion, quien=_admin.email or "admin")
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail="propuesta no encontrada") from e
+    except AccionNoValida as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+
+
+@router.post("/entidades/relacion/{item_id}/{accion}")
+def admin_entidades_relacion(
+    item_id: int,
+    accion: Literal["aprobar", "rechazar"],
+    db: Session = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
+) -> dict:
+    """Dar por verificada (con quien decide) o rechazar una relación pendiente."""
+    from app.services.entity_queue import AccionNoValida, decidir_relacion
+
+    try:
+        return decidir_relacion(db, item_id, accion, quien="david")
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail="relación no encontrada") from e
     except AccionNoValida as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
 
@@ -2029,10 +2089,19 @@ def admin_proposals_auto_schedule(
         q = q.filter(_Proposal.status == "approved")
     candidates = q.all()
 
+    from app.services.publishing import sale_sola
+
     result = BulkScheduleResult()
     valid = [p for p in candidates if p.status in ("proposed", "approved")]
+    # Lo que el juez retuvo se caería el día D: programarlo es programar un día sin
+    # post (#576 y #595 volvieron al calendario horas después de retenerse, 01-12-2026).
+    # Sale de aquí cuando pase el juicio o David la fuerce.
+    retenidas = [p for p in valid if not sale_sola(p)]
+    valid = [p for p in valid if sale_sola(p)]
+    for p in retenidas:
+        result.skipped.append({"id": p.id, "reason": "retenida por el juez"})
     if payload.ids:
-        valid_ids = {p.id for p in valid}
+        valid_ids = {p.id for p in valid} | {p.id for p in retenidas}
         for p in candidates:
             if p.id not in valid_ids:
                 result.skipped.append({"id": p.id, "reason": p.status})
@@ -2127,6 +2196,38 @@ def admin_proposal_unschedule(
     return _proposal_to_item(p)
 
 
+class RedraftIn(BaseModel):
+    nota: str | None = None
+
+
+@router.post("/proposals/{proposal_id}/redraft", response_model=AdminProposalItem)
+def admin_proposal_redraft(
+    proposal_id: int,
+    payload: RedraftIn | None = None,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
+) -> AdminProposalItem:
+    """Reescribir una propuesta (la retenida por el juez, o cualquiera aprobada).
+
+    Vacía el borrador y el veredicto; el cron de cada 5 minutos lo vuelve a escribir y a
+    juzgar. La `nota` (opcional) le llega al redactor como corrección, igual que los
+    motivos del juez en las reescrituras automáticas."""
+    p = db.query(_Proposal).filter(_Proposal.id == proposal_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="proposal not found")
+    if p.status not in ("approved", "scheduled"):
+        raise HTTPException(status_code=409, detail="solo se reescribe lo aprobado")
+    nota = ((payload.nota if payload else None) or "").strip()[:1500]
+    p.body_md = None
+    p.review_verdict = None
+    p.review_score = None
+    p.review_reasons = {"nota": nota} if nota else None
+    p.reviewed_at = None
+    db.commit()
+    db.refresh(p)
+    return _proposal_to_item(p)
+
+
 @router.post("/proposals/{proposal_id}/discard", response_model=AdminProposalItem)
 def admin_proposal_discard(
     proposal_id: int,
@@ -2139,6 +2240,10 @@ def admin_proposal_discard(
     if p.status == "used":
         raise HTTPException(status_code=409, detail="propuesta ya usada")
     p.status = "discarded"
+    # Quién y cuándo: hasta el 18-11-2026 un descarte no dejaba rastro en la BD.
+    p.discarded_by = (getattr(_admin, "email", None) or "admin")[:32]
+    p.discarded_at = datetime.now(timezone.utc)
+    p.discard_reason = p.discard_reason or "descartada en el panel"
     p.scheduled_for = None
     db.commit()
     db.refresh(p)
@@ -2247,7 +2352,14 @@ def admin_proposal_set_title(
 
     if payload.meta_title is not None:
         meta = (enforce_name_policy(strip_ai_tells(payload.meta_title)) or "").strip()
-        p.meta_title = (meta or title)[:60]
+        # Nunca se corta (`seo_style`): el `[:60]` de aquí partía palabras a mitad.
+        # Sin meta propio, el titular si cabe entero; si no, NULL y la plantilla.
+        if meta and seo_style.fit_or_none(meta, seo_style.TITLE_HARD_MAX) is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"el meta title pasa de {seo_style.TITLE_HARD_MAX} caracteres",
+            )
+        p.meta_title = meta or seo_style.fit_or_none(title, seo_style.TITLE_HARD_MAX)
 
     db.commit()
     db.refresh(p)

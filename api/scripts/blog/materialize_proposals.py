@@ -28,7 +28,7 @@ import argparse
 import logging
 import re
 import unicodedata
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy import select
 
@@ -48,6 +48,37 @@ logger = logging.getLogger(__name__)
 # día con el gate exigente vaciaría la cola entera de una sentada.
 BACKFILL_MAX = 3
 
+# Hasta aquí, las noticias se redactaban SIN su artículo: los enlaces de Google
+# News no se resolvían y `fetch_article_text` devolvía el banner de cookies de
+# Google (arreglado en 825aebc, 22-09-2026). Un borrador de antes de esta fecha
+# no se publica tal cual: se vuelve a escribir con el artículo delante. Así salió
+# el cartel inventado de Flores Amarillas 2027 (post #65), escrito el 14-09 y
+# publicado el 12-10 con el cuerpo de entonces.
+NEWS_GROUNDING_SINCE = datetime(2026, 9, 23, tzinfo=UTC)
+
+
+def _descartar(p: ContentProposal, motivo: str) -> None:
+    """Descarta dejando rastro: el motivo y quién (antes solo iba en un correo)."""
+    p.status = "discarded"
+    p.discard_reason = motivo[:2000]
+    p.discarded_by = "sistema"
+    p.discarded_at = datetime.now(UTC)
+
+
+def _retener(p: ContentProposal, bloquea: str, motivos: list[str], score: int | None) -> None:
+    """La pieza no pasa hoy, pero NO se tira (David, 18-11-2026: que pase; retener es el
+    último recurso). Vuelve a aprobadas sin fecha, con el motivo a la vista en el panel,
+    y el hueco del día lo tapa la repesca."""
+    p.status = "approved"
+    p.scheduled_for = None
+    p.review_verdict = "retenida"
+    p.review_score = score
+    from app.services.draft_generator import con_nota
+    p.review_reasons = con_nota({"pasa": False, "bloquea": bloquea, "motivos": motivos[:6],
+                                 "score": score, "faltan_datos": []},
+                                getattr(p, "review_reasons", None))
+    p.reviewed_at = datetime.now(UTC)
+
 
 def _notify_admin(subject: str, text: str) -> None:
     """Aviso best-effort al admin (p.ej. publicación caducada cancelada)."""
@@ -58,9 +89,12 @@ def _notify_admin(subject: str, text: str) -> None:
         logger.info("ADMIN: %s — %s", subject, text)
         return
     try:
+        from app.services.correo_marco import marco_texto
         from app.services.email import send_email
         send_email(to=admin_email, subject=subject,
-                   html=f"<pre style='font-family:monospace'>{text}</pre>", text=text)
+                   html=marco_texto(text, titular=subject,
+                                    etiqueta_superior="entre interiores · blog"),
+                   text=text)
     except Exception as exc:  # noqa: BLE001
         logger.warning("aviso admin falló (%s); %s", exc, text)
 
@@ -117,7 +151,7 @@ def _handle_expired(db, p: ContentProposal, today, *, dry_run: bool) -> str:
         logger.info("  ↪ reconvertida a CRÓNICA en pasado")
         return "rewritten"
     # Sin crónica: no se publica nada caducado.
-    p.status = "discarded"
+    _descartar(p, f"evento caducado ({p.event_date}) sin crónica posible")
     db.commit()
     _notify_admin(
         f"🗑 Publicación caducada cancelada: {p.title}",
@@ -144,6 +178,46 @@ def _unique_slug(db, base: str) -> str:
     return slug
 
 
+def _articulo_de_propuesta(db, p: ContentProposal) -> str:
+    """El texto con el que se comprueba una noticia (`noticia_prep.articulo_de_propuesta`):
+    el pegado en el alta por URL o el artículo re-descargado. Nunca el resumen del RSS."""
+    from app.services.noticia_prep import articulo_de_propuesta
+
+    return articulo_de_propuesta(db, p).texto
+
+
+# Días que se aplaza una noticia cuyo artículo falla por algo PASAJERO (red, Google News
+# que no resuelve a rachas) antes de darla por perdida. El 02-12-2026 la #574 se descartó
+# para siempre por un fallo de un segundo.
+MAX_DIAS_SIN_ARTICULO = 3
+
+
+def _reescribir_noticia_vieja(db, p: ContentProposal, articulo: str, today) -> bool:
+    """Vuelve a escribir con el motor actual una noticia redactada sin artículo."""
+    from app.services.news_research import research_and_write
+
+    created = p.created_at if p.created_at.tzinfo else p.created_at.replace(tzinfo=UTC)
+    if created >= NEWS_GROUNDING_SINCE:
+        return True
+    logger.info("  ⚠ borrador de noticia anterior al %s → se reescribe con su artículo",
+                NEWS_GROUNDING_SINCE.date())
+    rw = research_and_write(
+        db=db, headline=p.title, source_excerpt=articulo,
+        matched_term=(p.target_keyword or p.title), today=today,
+    )
+    if not rw.get("is_relevant", True) or len((rw.get("body_md") or "").strip()) < 300:
+        return False
+    p.title = (rw.get("title") or p.title)[:240]
+    p.body_md = rw["body_md"]
+    p.excerpt = (rw.get("excerpt") or p.excerpt or "")[:200] or None
+    if rw.get("meta_title"):
+        p.meta_title = rw["meta_title"][:60]
+    if rw.get("meta_description"):
+        p.meta_description = rw["meta_description"][:155]
+    db.commit()
+    return True
+
+
 def _materialize_one(db, p: ContentProposal, today) -> str:
     """Pasa UNA propuesta por toda la cascada de gates y, si los supera, la publica.
 
@@ -159,6 +233,74 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
     if caducada and _handle_expired(db, p, today, dry_run=False) == "cancelled":
         return "discarded"
 
+    # 0b. UNA NOTICIA SE COMPRUEBA CON SU ARTÍCULO. Sin artículo no hay post (ni
+    #     con force_publish: es veracidad, no gusto). Y un borrador escrito antes
+    #     de que se pudieran leer los artículos se vuelve a escribir.
+    fuente_noticia = ""
+    reescrita_hoy = False
+    if p.kind == "news":
+        from app.services.noticia_prep import PASAJEROS, ultimo_estado
+
+        fuente_noticia = _articulo_de_propuesta(db, p)
+        estado = ultimo_estado(p.id) or "desconocido"
+        rr = p.review_reasons if isinstance(p.review_reasons, dict) else {}
+        fallos = int(rr.get("fallos_articulo") or 0)
+        if not fuente_noticia and estado in PASAJEROS and fallos + 1 < MAX_DIAS_SIN_ARTICULO:
+            # Pasajero: se aparta al día siguiente sin descartarla. Cuenta como caída de
+            # hoy (la repesca tapa el hueco), no como pérdida de la pieza.
+            p.review_reasons = {**rr, "fallos_articulo": fallos + 1}
+            p.scheduled_for = today + timedelta(days=1)
+            db.commit()
+            logger.info("  ↷ artículo no disponible (%s, %d/%d): se reintenta mañana",
+                        estado, fallos + 1, MAX_DIAS_SIN_ARTICULO)
+            return "skipped"
+        if not fuente_noticia:
+            _descartar(p, "noticia sin artículo descargable ni texto pegado")
+            db.commit()
+            _notify_admin(
+                f"🗑 Noticia sin artículo: {p.title}",
+                f"La propuesta #{p.id} no tiene artículo descargable ({p.source_url}) "
+                "ni texto pegado, así que no hay con qué comprobar lo que afirma. "
+                "No se publica. Si el medio bloquea la descarga, el alta por URL "
+                "del panel deja pegar el cuerpo del artículo.",
+            )
+            logger.info("  ✗ DESCARTADA: noticia sin artículo con el que comprobarla")
+            return "discarded"
+        creada = p.created_at if p.created_at.tzinfo else p.created_at.replace(tzinfo=UTC)
+        reescrita_hoy = creada < NEWS_GROUNDING_SINCE
+        if not _reescribir_noticia_vieja(db, p, fuente_noticia, today):
+            _descartar(p, "noticia vieja: la reescritura con su artículo no dio cuerpo")
+            db.commit()
+            _notify_admin(
+                f"🗑 Noticia vieja sin cuerpo publicable: {p.title}",
+                f"La propuesta #{p.id} se redactó antes del {NEWS_GROUNDING_SINCE.date()} "
+                "sin leer su artículo, y al reescribirla con él no ha salido un cuerpo "
+                "publicable. No se publica.",
+            )
+            logger.info("  ✗ DESCARTADA: la reescritura con el artículo no dio cuerpo")
+            return "discarded"
+
+    # 0c. NOTICIA SIN JUZGAR: se prepara ahora como se habría preparado días antes
+    #     (`noticia_prep`: reescritura con su artículo si es del motor viejo, tres tiradas
+    #     del juez con el artículo delante y hasta dos reescrituras con sus motivos).
+    if p.kind == "news" and p.review_verdict is None and not p.force_publish and p.body_md:
+        from app.services.blog_gates import JuezCaido
+        from app.services.noticia_prep import preparar_noticia
+
+        try:
+            preparar_noticia(db, p, hoy=today, articulo=fuente_noticia,
+                             ya_reescrita=reescrita_hoy)
+            db.commit()
+        except JuezCaido as exc:
+            db.rollback()
+            logger.warning("  juez caído al preparar la noticia (%s): sigue el camino de "
+                           "siempre", exc)
+        except Exception:  # noqa: BLE001 — si la preparación falla, el juez de siempre
+            db.rollback()
+            logger.exception("  falló la preparación de la noticia: sigue el camino de "
+                             "siempre")
+        # Si quedó retenida, la para el paso 1a como a cualquier pieza juzgada al preparar.
+
     # 1. Asegurar borrador (normalmente ya hecho al aprobar).
     if not p.body_md:
         logger.info("  sin borrador, generando ahora (red de seguridad)")
@@ -172,11 +314,15 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
     #   (one-shot flaco → "paja"). Se REGENERA antes de los gates. Las noticias
     #   conservan el cuerpo del scraper (no hay entidad que profundizar): solo
     #   se les backfillea el score. El override del admin lo salta.
+    #   Una noticia que ya tiene veredicto no se vuelve a juzgar aquí: el juicio de
+    #   `noticia_prep` la REESCRIBE si la cree del redactor viejo, y así el 03 y el
+    #   04-12-2026 salieron textos distintos de los que David había aprobado.
     if not p.force_publish and p.quality_tier is None:
         logger.info("  ⚠ sin quality_tier (motor viejo) → regeneración con pipeline nuevo")
         if p.kind != "news":
             p.body_md = None  # fuerza cuerpo por el motor profundo
-        if not generate_proposal_draft(db, p):
+        ya_juzgada = p.kind == "news" and p.review_verdict is not None
+        if not generate_proposal_draft(db, p, juzgar=not ya_juzgada):
             _notify_admin(
                 f"⏸ No publicada (regen falló): {p.title}",
                 f"La propuesta #{p.id} no tenía quality_tier (motor viejo) y la "
@@ -187,13 +333,33 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
             return "discarded"
         logger.info("  ↪ regenerada (tier %s)", p.quality_tier)
 
+    # 1a. JUZGADA AL PREPARAR (plan del blog, 18-11-2026): la cascada ya corrió días
+    #     antes (`draft_generator.juzgar_borrador`). Lo retenido no sale; lo que pasó no
+    #     vuelve a tirar los dados del foco y del juez (tienen varianza medida). Citas,
+    #     hechos y voz sí se vuelven a mirar abajo: son deterministas o baratos.
+    if p.review_verdict in ("retenida", "para_tu_lectura") and not p.force_publish:
+        motivos = (p.review_reasons or {}).get("motivos") or []
+        _retener(p, (p.review_reasons or {}).get("bloquea") or "rigor", motivos, p.review_score)
+        db.commit()
+        logger.info("  ⏸ RETENIDA al preparar: %s", "; ".join(motivos)[:200])
+        return "discarded"
+    ya_juzgada = p.review_verdict == "pasa"
+
     # 1b. GATE DE FOCO: nada se publica desviado del tema (relleno sobre
     #     el lugar/sede/contexto ajeno). Si se puede recortar limpio, se
     #     recorta; si no, va a revisión humana.
     review_focus = False
     subject = (p.target_keyword or p.title or "").strip()
-    freport = check_focus(p.body_md, subject)
-    if not freport.ok:
+    # Ya juzgada, o publicada «tal cual» por una persona que la ha leído: el foco no
+    # recorta el texto que se aprobó.
+    # Tampoco en una noticia del redactor por historias: su cuerpo es el hecho y, debajo,
+    # el contexto de casa. El foco tomaba «Otros reconocimientos a Robe» por desvío y lo
+    # recortaba (medido el 23-11-2026 con el cuadro: foco 65, recorte de la sección).
+    from app.services.news_research import NOTICIAS_POR_HISTORIAS
+    por_historias = p.kind == "news" and NOTICIAS_POR_HISTORIAS.get()
+    freport = (check_focus(p.body_md, subject)
+               if not (ya_juzgada or p.force_publish or por_historias) else None)
+    if freport is not None and not freport.ok:
         if freport.trimmed_body_md:
             p.body_md = freport.trimmed_body_md
             db.commit()
@@ -211,22 +377,28 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
     if p.force_publish:
         review_focus = False  # el admin fuerza: no bloquear por calidad
         logger.info("  ⚡ force_publish: se salta el gate de calidad")
+    elif ya_juzgada:
+        logger.info("  ✓ rigor ya juzgado al preparar (score %s)", p.review_score)
     else:
         when = None
         if p.event_date:
             when = "past" if p.event_date < today else "future"
+        # Una noticia, con su artículo delante: sin él el juez no sabe qué datos trae.
         verdict = editorial_review(p.body_md, kind=p.kind, subject=subject,
-                                   event_when=when)
+                                   event_when=when, material=fuente_noticia[:4000] or None)
         if verdict.verdict == "reject":
-            p.status = "discarded"
+            # Ya no se tira: vuelve a aprobadas con el motivo (la de «Destrozares» murió
+            # aquí el 18-11-2026 sin reintento). Para el día cuenta como caída.
+            _retener(p, "rigor", verdict.reasons, verdict.score)
             db.commit()
             _notify_admin(
-                f"🗑 Descartada por rigor: {p.title}",
-                f"La propuesta #{p.id} no llega al listón editorial (score "
+                f"⏸ Retenida por rigor: {p.title}",
+                f"La propuesta #{p.id} no llega hoy al listón editorial (score "
                 f"{verdict.score}): {'; '.join(verdict.reasons) or 'genérica/relleno'}. "
-                "No se publica por falta de sustancia/especificidad.",
+                "No se publica, pero no se descarta: vuelve a aprobadas, con el motivo, "
+                "en /biblioteca/admin/blog.",
             )
-            logger.info("  ✗ DESCARTADA por rigor (score %d): %s",
+            logger.info("  ⏸ RETENIDA por rigor (score %d): %s",
                         verdict.score, "; ".join(verdict.reasons))
             return "discarded"
         if verdict.verdict == "revise" and verdict.tightened_body_md:
@@ -278,7 +450,26 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
     #    canónicas de BD (canción↔álbum↔año); si la verificación web
     #    detecta algo dudoso (to_review), el post NO se auto-publica: va a
     #    revisión humana. Solo lo que pasa LIMPIO se publica solo.
-    report = check_body(db, post.body_md, use_web=True)
+    # Con el MISMO material que el juicio al preparar (datos duros + material propio): sin
+    # él, un dato de la casa que la web no encuentra («n.º 1 sus dos primeras semanas»)
+    # mandaba a revisión una pieza que el juicio previo ya había dado por buena (19-11-2026).
+    casa_noticia = ""
+    try:
+        from app.services.draft_generator import hechos_de_propuesta, material_propio_de_propuesta
+        # En una noticia, también su artículo (o el texto pegado): es la fuente con la
+        # que se escribió, y sin él «un valor postal de 5 euros» iba a la web.
+        # Y el material de casa con el que se le dio contexto (fichas y noticias ya
+        # publicadas): se reúne igual que al escribirla.
+        if fuente_noticia:
+            from app.services.news_research import material_de_casa
+            casa_noticia = material_de_casa(db, f"{post.title}\n{fuente_noticia[:6000]}")
+        material_dia_d = "\n\n".join(x for x in (fuente_noticia, casa_noticia,
+                                                   hechos_de_propuesta(db, p),
+                                                   material_propio_de_propuesta(db, p)) if x)
+    except Exception:  # noqa: BLE001 — sin material, la web como siempre
+        logger.exception("  no se pudo reunir el material de la propuesta %s", p.id)
+        material_dia_d = ""
+    report = check_body(db, post.body_md, use_web=True, material=material_dia_d)
     skipped: list = []
     if report.autofixes:
         fixed, skipped = correct_body(db, post.body_md, report)
@@ -297,7 +488,8 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
     lyric_report = check_lyrics(db, post.body_md)
     if lyric_report.blocking:
         db.delete(post)
-        p.status = "discarded"
+        _descartar(p, "cita de letra no veraz: " + "; ".join(
+            f"«{v.quote[:60]}» → {v.reason}" for v in lyric_report.blocking)[:1500])
         db.commit()
         detalle = "; ".join(f"«{v.quote[:60]}» → {v.reason}"
                             for v in lyric_report.blocking)
@@ -323,7 +515,38 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
     #     concierto será el 5 de junio» se llevaría el dato por delante.
     from app.services.source_guard import fuentes_nombradas, nombres_de_fuentes
     fuentes = fuentes_nombradas(post.body_md, nombres_de_fuentes(db))
-    if needs_review or lyric_review or review_focus or fuentes:
+    # 3d. Lo que la noticia no dice no se afirma (post #65, 12-10-2026). Va a
+    #     revisión, no se recorta solo: aquí ya hay un post y lo decide una persona.
+    grounding = None
+    if p.kind == "news":
+        from app.services import source_grounding
+        from app.services.news_research import entity_dossiers, noticias_de_casa
+        # Lo propio (fichas, formación, créditos, y las noticias que ya publicamos, que
+        # dan el contexto) se puede nombrar aunque la noticia no lo traiga; lo que no
+        # vale es ponerlo en un cartel. Con el material de casa entero, que es de donde
+        # sale el contexto: sin la lista de reconocimientos, «Teatro de Rojas de Toledo»
+        # mandaba a revisión la noticia del cuadro (medido el 23-11-2026).
+        try:
+            propio = "\n\n".join([
+                entity_dossiers(db, " ".join([p.title or "", fuente_noticia[:4000]])),
+                casa_noticia, noticias_de_casa(db)])
+        except Exception as exc:  # noqa: BLE001 — sin dossier, más estricto, no menos
+            logger.warning("  dossier para la noticia falló (%s): se comprueba sin él", exc)
+            db.rollback()
+            propio = ""
+        # Con el año que el artículo determina sin escribirlo («sábado 15 de mayo»), o
+        # la frase que lo lleva se toma por no dicha.
+        from app.services.historias_disco import anios_de_fechas, nota_de_fechas
+        nota = nota_de_fechas(anios_de_fechas(f"{p.title}\n{fuente_noticia}", today))
+        grounding = source_grounding.revisar(
+            post.body_md, f"{nota}\n\n{fuente_noticia}".strip(),
+            casa=source_grounding.nombres_de_casa(db), propio=propio or "",
+        )
+        if grounding.ok:
+            grounding = None
+        else:
+            logger.info("  noticia REVISAR: %s", grounding.motivo())
+    if needs_review or lyric_review or review_focus or fuentes or grounding:
         for v in needs_review:
             logger.info("  fact-check REVISAR: %s · %s", v.claim.type, v.claim.subject)
         for v in lyric_review:
@@ -337,6 +560,8 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
             from app.services.publishing import _motivo_citas
             propose_for_review(db, post, blocked_by="lyrics",
                                reason=_motivo_citas(lyric_report))
+        elif grounding:
+            propose_for_review(db, post, blocked_by="noticia", reason=grounding.motivo())
         elif fuentes:
             propose_for_review(
                 db, post, blocked_by="fuentes",
@@ -382,8 +607,9 @@ def _backfill(db, today, caidas: list[ContentProposal]) -> str:
     día y se prueba el siguiente, hasta `BACKFILL_MAX`. Devuelve el resultado del
     que cubrió el hueco, o 'none' si el día se queda sin post.
     """
-    perdidas = "; ".join(f"«{c.title}» (#{c.id})" for c in caidas)
-    candidatos = backfill_candidates(db, today, limit=BACKFILL_MAX)
+    perdidas = "; ".join(f"«{c.title}» (#{c.id}, {_que_paso(c)})" for c in caidas)
+    # Se piden de más: una noticia sin artículo se salta sin gastar intento.
+    candidatos = backfill_candidates(db, today, limit=BACKFILL_MAX * 3)
     if not candidatos:
         logger.info("Repesca: no hay ninguna propuesta adelantable en la cola")
         _notify_admin(
@@ -397,17 +623,29 @@ def _backfill(db, today, caidas: list[ContentProposal]) -> str:
 
     logger.info("Repesca: %d candidato(s) adelantable(s)", len(candidatos))
     probados: list[str] = []
+    saltadas: list[str] = []
     for cand in candidatos:
+        if len(probados) >= BACKFILL_MAX:
+            break
         origen = cand.scheduled_for
+        if cand.kind == "news" and not cand.force_publish and not _articulo_de_propuesta(db, cand):
+            # Sin artículo, `_materialize_one` la DESCARTARÍA y gastaría el intento: así
+            # murió la #568 el 01-12-2026. Se queda en su sitio y el aviso lo cuenta.
+            logger.info("[news] %s: sin artículo descargable, no se adelanta", cand.title)
+            saltadas.append(f"«{cand.title}» (#{cand.id}, del {origen}): noticia sin artículo "
+                            "descargable; pega el texto en el panel o no saldrá en su día")
+            continue
         logger.info("[%s] %s (programada %s → ADELANTADA a hoy)",
                     cand.kind, cand.title, origen)
         # La fecha se mueve ANTES de materializar: así queda la traza del día en
         # que salió de verdad. Su hueco futuro se queda libre; recolocarlo es
         # cosa del panel, no de este cron.
         cand.scheduled_for = today
+        cand.status = "scheduled"  # una aprobada sin fecha también puede tapar el hueco
         db.commit()
         resultado = _materialize_one(db, cand, today)
-        probados.append(f"«{cand.title}» (#{cand.id}, era del {origen}) → {resultado}")
+        probados.append(f"«{cand.title}» (#{cand.id}, era del {origen}) → "
+                        f"{resultado if resultado in ('published', 'review') else _que_paso(cand)}")
         if resultado in ("published", "review"):
             _notify_admin(
                 f"✅ Hueco cubierto: se adelantó «{cand.title}»",
@@ -420,16 +658,32 @@ def _backfill(db, today, caidas: list[ContentProposal]) -> str:
             )
             return resultado
 
-    detalle = "\n".join(f"- {t}" for t in probados)
+    detalle = "\n".join(f"- {t}" for t in probados) or "- (ninguna se pudo probar)"
+    extra = ("\n\nSaltadas sin gastar intento:\n" + "\n".join(f"- {t}" for t in saltadas)
+             if saltadas else "")
     logger.info("Repesca agotada: %d candidato(s) probado(s), ninguno pasó", len(probados))
     _notify_admin(
         f"⚠️ Hoy no se publica ({len(probados)} recambio(s) probado(s))",
         f"Lo programado para hoy se cayó: {perdidas}.\n\n"
         f"Se intentó taparlo con {len(probados)} propuesta(s) de la cola y ninguna "
-        f"pasó los gates:\n{detalle}\n\nTope por run: {BACKFILL_MAX}."
+        f"pasó los gates:\n{detalle}{extra}\n\nTope por run: {BACKFILL_MAX}."
         + _cola_de_aprobacion(db),
     )
     return "none"
+
+
+def _que_paso(p: ContentProposal) -> str:
+    """Lo que de verdad le pasó a una pieza caída, con su motivo. El correo decía
+    «discarded» de todas, y dos de las tres del 01-12-2026 seguían vivas (retenidas)."""
+    if p.status == "discarded":
+        return f"descartada: {(p.discard_reason or 'sin motivo')[:200]}"
+    if p.review_verdict in ("retenida", "para_tu_lectura"):
+        rr = p.review_reasons if isinstance(p.review_reasons, dict) else {}
+        motivo = "; ".join(rr.get("motivos") or [])[:200] or "sin motivo"
+        nota = f", nota {p.review_score}" if p.review_score is not None else ""
+        return (f"retenida por {rr.get('bloquea') or 'el juez'}{nota}, vuelve a aprobadas "
+                f"sin fecha: {motivo}")
+    return p.status
 
 
 def _publicado_hoy(db, today) -> bool:

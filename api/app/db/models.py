@@ -16,6 +16,7 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     ARRAY,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -26,6 +27,7 @@ from sqlalchemy import (
     Integer,
     JSON,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -889,6 +891,9 @@ class RelatedVideo(Base):
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     kind: Mapped[str] = mapped_column(String(20), nullable=False)  # collaboration|interview|official|live
     upload_date: Mapped[date | None] = mapped_column(Date)
+    # La subida con hora y zona (`snippet.publishedAt`), que es lo que pide Google en
+    # `VideoObject.uploadDate`. Ver `scripts.seo.backfill_video_dates`.
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -1416,12 +1421,28 @@ class ContentProposal(Base):
     # `content_placement.analyze` con la evidencia de cada candidato (GSC, entidad,
     # similitud). Estructura en `content_placement.Placement.to_dict`.
     placement: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # Ficha de una idea de TEMA (`ideas_temas.Tema`: términos, consultas, web, cluster…).
+    # El borrador lee lo mismo con lo que la puerta midió su material (04-12-2026).
+    tema: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     # Destino elegido al fusionar («ficha:<seo_content_id>» | «post:<id>») y la
     # oportunidad que lleva el borrador del antes/después.
     merge_target: Mapped[str | None] = mapped_column(String(80), nullable=True)
     # Sin FK a propósito: los tests del blog montan `content_proposals` sola en
     # SQLite (`to_metadata`) y una FK a `seo_opportunities` no resolvería.
     merge_opportunity_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Juicio de la cascada en seco (`blog_gates`) al preparar el borrador, días antes
+    # de publicar. `review_verdict`: pasa | retenida. `review_reasons`: {bloquea,
+    # motivos, faltan_datos}. Migración `blogjuez2026_01`.
+    review_verdict: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    review_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    review_reasons: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0"))
+    # Quién descarta y por qué (antes solo iba en un correo: 419 descartes sin motivo).
+    discard_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    discarded_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    discarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -1882,7 +1903,8 @@ class EntityEdge(Base):
     los JSONB (Person.other_bands, SeoContent/Post.entities). Consultable en
     ambos sentidos (índices en src y dst). `edge_type` ∈ {song_of_album,
     album_of_artist, song_theme, song_place, song_concept, member_of,
-    other_band, video_of, mentions, lyrics_by, music_by, adapted_from}.
+    other_band, video_of, mentions, lyrics_by, music_by, adapted_from,
+    vocals_by}. `vocals_by` (coros/voces de la grabación) también sale de `SongCredit`.
 
     Los tres últimos (autoría) los genera `build_graph.py` desde `SongCredit`:
     conectan una canción con la persona que firma su letra/música o el poema
@@ -1911,6 +1933,104 @@ class EntityEdge(Base):
     weight: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     meta: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class EntityRelation(Base):
+    """Una relación entre entidades que sale en el JSON-LD, CON SU FUENTE.
+
+    Plan de datos estructurados, fase 1 (13-11-2026). A diferencia de
+    `entity_edges` (derivado, se reconstruye cada noche), esto es la fuente de verdad
+    de lo que no tiene otra autoridad: `band_memberships` manda en la formación de
+    Extremoduro y Robe, `song_credits` en los créditos y `album_tracks` en las pistas,
+    y eso NO se carga aquí (lo rechaza `relations.validar`).
+
+    Cada hecho se guarda UNA vez y en un sentido; la inversa (`member` ↔ `memberOf`)
+    se deriva al servir. Solo se emite lo `verificada`. Las identidades acreditadas
+    (Wikidata, MusicBrainz…) son filas `sameAs` con `object_literal` = la URL.
+
+    `clave` es derivada y no nula: Postgres trata los NULL como distintos, así que una
+    restricción única sobre columnas que pueden ser NULL no evitaría duplicados.
+    """
+
+    __tablename__ = "entity_relations"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('verificada', 'pendiente', 'rechazada')",
+            name="ck_entity_relations_status",
+        ),
+        CheckConstraint(
+            "(object_id IS NOT NULL) <> (object_literal IS NOT NULL)",
+            name="ck_entity_relations_objeto",
+        ),
+        Index("ix_entity_relations_subject", "subject_type", "subject_id"),
+        Index("ix_entity_relations_object", "object_type", "object_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clave: Mapped[str] = mapped_column(String(600), unique=True, nullable=False)
+    subject_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    subject_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    predicate: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_type: Mapped[str | None] = mapped_column(String(16))
+    object_id: Mapped[int | None] = mapped_column(Integer)
+    # Nodo externo sin página propia ({"@type": "MusicGroup", "name": "Ciclonautas"})
+    # o, en `sameAs`, la URL de la identidad.
+    # none_as_null: sin él SQLAlchemy guarda None como el JSON `null`, que NO es NULL, y
+    # la restricción «id o literal» rechazaría toda relación con objeto por id.
+    object_literal: Mapped[dict | str | None] = mapped_column(JSONB(none_as_null=True))
+    role_name: Mapped[str | None] = mapped_column(String(120))
+    start_date: Mapped[str | None] = mapped_column(String(10))   # «1993», «1993-05» o fecha
+    end_date: Mapped[str | None] = mapped_column(String(10))
+    # [{"kind": "musicbrainz|wikidata|creditos_disco|prensa|…", "tier": "T1|T2|T3",
+    #   "url": str, "evidencia": str}] — al menos una.
+    fuentes: Mapped[list] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="pendiente")
+    verified_by: Mapped[str | None] = mapped_column(String(64))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class EntityProposal(Base):
+    """Una entidad sin página que sale de las relaciones verificadas, para decidir si se
+    crea (plan de relaciones, 18-11-2026). No se crea nada sola: `propuesta` →
+    `aprobada` (se le hará ficha) → `publicada`, o `descartada`."""
+
+    __tablename__ = "entity_proposals"
+    __table_args__ = (
+        CheckConstraint("estado IN ('propuesta', 'aprobada', 'publicada', 'descartada')",
+                        name="ck_entity_proposals_estado"),
+        Index("ix_entity_proposals_estado", "estado"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # `qid:Q…` si tiene Q-ID; si no, `tipo:nombre normalizado` (una ciudad de un concierto).
+    clave: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
+    tipo: Mapped[str] = mapped_column(String(40), nullable=False)
+    nombre: Mapped[str] = mapped_column(String(300), nullable=False)
+    qid: Mapped[str | None] = mapped_column(String(20))
+    # [{"desde": "person:joaquin-sabina", "predicado": "alumniOf", "fuente": url}, …]
+    relaciones: Mapped[list] = mapped_column(_JSON, default=list, nullable=False)
+    # Fuentes del corpus que la nombran (con qué escribir su ficha sin inventar).
+    material: Mapped[int | None] = mapped_column(Integer)
+    demanda: Mapped[dict | None] = mapped_column(_JSON)
+    estado: Mapped[str] = mapped_column(String(12), default="propuesta",
+                                        server_default="propuesta", nullable=False)
+    nota: Mapped[str | None] = mapped_column(Text)
+    decidida_por: Mapped[str | None] = mapped_column(String(64))
+    decidida_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
@@ -1994,6 +2114,10 @@ class ErrataReport(Base):
     reported_wrong: Mapped[str | None] = mapped_column(Text)
     suggested_right: Mapped[str | None] = mapped_column(Text)
     reporter: Mapped[str | None] = mapped_column(String(120))
+    # A quién contestar (formulario público, 08-12-2026). Se guardan hasta que la
+    # persona pida borrarlos, como el email de la newsletter (David, 08-12-2026).
+    contact_email: Mapped[str | None] = mapped_column(String(254))
+    contact_name: Mapped[str | None] = mapped_column(String(120))
     note: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default="pending", server_default="pending"
@@ -2383,6 +2507,208 @@ class PageChange(Base):
 
 
 # --------------------------------------------------------------------------- #
+# Logs de acceso de Caddy (`app/services/accesos/`, 02-12-2026)
+#
+# Tamaño controlado por diseño (petición de David): el detalle por petición
+# (`access_log`, con la IP) vive 30 días, que es lo que permite la política de
+# privacidad, y lo que queda para siempre son los resúmenes diarios sin IP.
+# --------------------------------------------------------------------------- #
+class UserAgent(Base):
+    """Diccionario de user-agents: cada uno se guarda una vez y se sabe cuándo
+    apareció por primera vez (así se detecta un agente nuevo)."""
+
+    __tablename__ = "user_agents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ua_hash: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
+    ua: Mapped[str] = mapped_column(Text, nullable=False)
+    agent_class: Mapped[str] = mapped_column(String(24), nullable=False)
+    agent_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    operador: Mapped[str | None] = mapped_column(String(64))
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AccessLog(Base):
+    """Una petición. 30 días y se borra (`resumenes.purgar`)."""
+
+    __tablename__ = "access_log"
+    __table_args__ = (
+        Index("ix_access_log_class_ts", "agent_class", "ts"),
+        Index("ix_access_log_path", "path"),
+        Index("ix_access_log_ip", "ip"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"),
+                                    primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    method: Mapped[str] = mapped_column(String(8), nullable=False, default="")
+    path: Mapped[str] = mapped_column(String(1000), nullable=False)
+    query: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    status: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    ua_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("user_agents.id", ondelete="SET NULL")
+    )
+    ip: Mapped[str | None] = mapped_column(String(64))
+    country: Mapped[str | None] = mapped_column(String(2))
+    via_cloudflare: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    referer: Mapped[str | None] = mapped_column(String(500))
+    referer_host: Mapped[str | None] = mapped_column(String(255))
+    ai_referral: Mapped[str | None] = mapped_column(String(32))
+    resource_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    page_type: Mapped[str | None] = mapped_column(String(16))
+    agent_class: Mapped[str] = mapped_column(String(24), nullable=False)
+    agent_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    verification: Mapped[str | None] = mapped_column(String(16))
+    signature_agent: Mapped[str | None] = mapped_column(String(255))
+    next_cache: Mapped[str | None] = mapped_column(String(8))
+    cf_ray: Mapped[str | None] = mapped_column(String(32))
+    line_hash: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
+
+
+class AccessDaily(Base):
+    """Resumen diario para siempre, sin IP: lo que pintan las tendencias."""
+
+    __tablename__ = "access_daily"
+    __table_args__ = (
+        UniqueConstraint("day", "agent_class", "agent_name", "verification", "resource_type",
+                         "status_class", "country", "ai_referral", name="uq_access_daily"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    agent_class: Mapped[str] = mapped_column(String(24), nullable=False)
+    agent_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    verification: Mapped[str] = mapped_column(String(16), nullable=False, default="")
+    resource_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    status_class: Mapped[str] = mapped_column(String(3), nullable=False)
+    country: Mapped[str] = mapped_column(String(2), nullable=False, default="")
+    ai_referral: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    bytes: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"),
+                                       nullable=False, default=0)
+    ips: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    paths: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    duration_ms_sum: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"),
+                                                 nullable=False, default=0)
+
+
+class AccessPageDaily(Base):
+    """Por página y día, solo lo que sirve para posicionar: páginas HTML, robots.txt,
+    sitemaps y llms.txt, pedidos por buscadores, IA, agentes y personas."""
+
+    __tablename__ = "access_page_daily"
+    __table_args__ = (
+        UniqueConstraint("day", "path", "agent_class", "agent_name", name="uq_access_page_daily"),
+        Index("ix_access_page_daily_path", "path"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    path: Mapped[str] = mapped_column(String(1000), nullable=False)
+    page_type: Mapped[str | None] = mapped_column(String(16))
+    agent_class: Mapped[str] = mapped_column(String(24), nullable=False)
+    agent_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    hits_2xx: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    hits_3xx: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    hits_4xx: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    hits_5xx: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    verificados: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_ts: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class BotIpRange(Base):
+    """Rangos de IP que publica cada operador (`data/agentes.yaml` → `fuentes_ip`)."""
+
+    __tablename__ = "bot_ip_ranges"
+    __table_args__ = (Index("ix_bot_ip_ranges_fuente", "fuente"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fuente: Mapped[str] = mapped_column(String(32), nullable=False)
+    cidr: Mapped[str] = mapped_column(String(64), nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class GscPageDaily(Base):
+    """Search Console por página y día, para cruzarlo con el rastreo (02-12-2026).
+
+    `day` es el día de GSC (hora del Pacífico), no el UTC de los logs. Lo baja la Mac,
+    que es donde vive el token (`scripts/accesos/gsc_diario.py`)."""
+
+    __tablename__ = "gsc_page_daily"
+    __table_args__ = (UniqueConstraint("day", "path", name="uq_gsc_page_daily"),
+                      Index("ix_gsc_page_daily_path", "path"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    path: Mapped[str] = mapped_column(String(1000), nullable=False)
+    clicks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    impressions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    position: Mapped[float] = mapped_column(Float, nullable=False, default=0)
+
+
+class Ga4PageDaily(Base):
+    """GA4 por página de entrada, día y fuente (02-12-2026). Lo baja la Mac, donde vive el
+    token (`scripts/accesos/ga4_diario.py`). `asistente` se calcula al cargar con
+    `recursos.referencia_ia`, el mismo criterio que los logs. GA4 solo ve a quien acepta
+    las cookies."""
+
+    __tablename__ = "ga4_page_daily"
+    __table_args__ = (UniqueConstraint("day", "path", "source", "medium",
+                                       name="uq_ga4_page_daily"),
+                      Index("ix_ga4_page_daily_path", "path"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    path: Mapped[str] = mapped_column(String(1000), nullable=False)
+    source: Mapped[str] = mapped_column(String(255), nullable=False)
+    medium: Mapped[str] = mapped_column(String(64), nullable=False)
+    asistente: Mapped[str | None] = mapped_column(String(32))
+    sessions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    engaged_sessions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class CrawlPage(Base):
+    """Último rastreo propio de cada URL (`app/services/accesos/rastreo.py`, 02-12-2026).
+    Se sustituye entera en cada pasada."""
+
+    __tablename__ = "crawl_pages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    path: Mapped[str] = mapped_column(String(1000), nullable=False, unique=True)
+    depth: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    redirect_to: Mapped[str | None] = mapped_column(String(1000))
+    noindex: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    in_sitemap: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    inlinks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    inlinks_main: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    ejemplo_origen: Mapped[str | None] = mapped_column(String(1000))
+    crawled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class LogIngestRun(Base):
+    """Una pasada de ingesta: cuánto se leyó, cuánto entró y por qué se descartó el resto."""
+
+    __tablename__ = "log_ingest_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fuente: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    leidas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    insertadas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    repetidas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    antiguas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    invalidas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+# --------------------------------------------------------------------------- #
 # Política de nombre (REGLA DURA): la forma "Robe Iniesta" NUNCA debe persistir
 # en contenido (a él no le gustaba). Listeners a nivel ORM → cualquier escritura
 # (scripts, cron, API, manual) sobre estas tablas la convierte en "Robe". No
@@ -2390,20 +2716,32 @@ class PageChange(Base):
 # --------------------------------------------------------------------------- #
 from sqlalchemy import event as _event  # noqa: E402
 from app.services.text_sanitizer import enforce_name_policy as _fix_name  # noqa: E402
+from app.services.text_sanitizer import quitar_rayas as _sin_rayas  # noqa: E402
 
 
-def _make_name_policy_listener(fields: tuple[str, ...]):
+def _make_name_policy_listener(fields: tuple[str, ...], *, rayas: tuple[str, ...] = (),
+                               rayas_titulo: tuple[str, ...] = ()):
+    """Política de nombre en `fields`. Además, sin raya larga (David, 12-11-2026)
+    en `rayas` (texto) y `rayas_titulo` (títulos de vídeo: « - »)."""
+    def _limpia(f: str, s: str) -> str:
+        s = _fix_name(s) if f in fields else s
+        if f in rayas or f in rayas_titulo:
+            s = _sin_rayas(s, titulo=f in rayas_titulo)
+        return s
+
     def _listener(mapper, connection, target):  # noqa: ANN001
         import json as _json
-        for f in fields:
+        for f in dict.fromkeys(fields + rayas + rayas_titulo):
             v = getattr(target, f, None)
             if isinstance(v, str) and v:
-                setattr(target, f, _fix_name(v))
+                clean = _limpia(f, v)
+                if clean != v:
+                    setattr(target, f, clean)
             elif isinstance(v, (dict, list)) and v:
                 # Campos JSONB (p.ej. schema_jsonld): era el hueco por donde se
                 # colaba "Robe Iniesta". Se sanea el JSON serializado.
                 raw = _json.dumps(v, ensure_ascii=False)
-                clean = _fix_name(raw)
+                clean = _limpia(f, raw)
                 if clean != raw:
                     setattr(target, f, _json.loads(clean))
     return _listener
@@ -2413,15 +2751,40 @@ def _make_name_policy_listener(fields: tuple[str, ...]):
 # entidades (Person/Artist/Album/Band), que antes quedaban fuera. Ojo: para
 # persons.full_name lo correcto es "Roberto Iniesta"; la política solo actúa si
 # aparece literalmente "Robe Iniesta" (previene la violación, no toca "Roberto").
-for _model, _fields in (
-    (SeoContent, ("body_md", "meta_title", "meta_description", "h1", "schema_jsonld", "entities")),
-    (Post, ("body_md", "title", "excerpt", "meta_title", "meta_description")),
-    (InstagramQueueItem, ("caption",)),
-    (Person, ("full_name", "stage_name", "bio_short", "bio_long")),
-    (Artist, ("name",)),
-    (Album, ("title",)),
-    (Band, ("name",)),
+# Los nombres (full_name, stage_name, títulos de disco, grupos) solo pasan por la
+# política de nombre: la raya se quita del TEXTO que se publica.
+_SEO = ("body_md", "meta_title", "meta_description", "h1", "schema_jsonld", "entities")
+_POST = ("body_md", "title", "excerpt", "meta_title", "meta_description")
+for _model, _fields, _rayas, _rayas_titulo in (
+    (SeoContent, _SEO, _SEO, ()),
+    (Post, _POST, _POST, ()),
+    (InstagramQueueItem, ("caption",), ("caption",), ()),
+    (Person, ("full_name", "stage_name", "bio_short", "bio_long"), ("bio_short", "bio_long"), ()),
+    (Artist, ("name",), (), ()),
+    (Album, ("title",), (), ()),
+    (Band, ("name",), (), ()),
+    (RelatedVideo, (), (), ("title",)),
+    (Song, (), (), ("youtube_title",)),
 ):
-    _lst = _make_name_policy_listener(_fields)
+    _lst = _make_name_policy_listener(_fields, rayas=_rayas, rayas_titulo=_rayas_titulo)
     _event.listen(_model, "before_insert", _lst)
     _event.listen(_model, "before_update", _lst)
+
+
+# El título de un post (su H1 y sus tarjetas) con mayúsculas españolas y «»
+# (12-11-2026): los posts se crean desde ocho sitios y salían en Title Case de
+# molde. Solo cuando el título es nuevo o cambia: lo publicado no se reescribe solo.
+def _titulo_post_listener(mapper, connection, target):  # noqa: ANN001
+    from sqlalchemy import inspect as _inspect
+
+    from app.services.seo_style import titulo_post_a_la_espanola
+
+    estado = _inspect(target)
+    if estado.persistent and not estado.attrs.title.history.has_changes():
+        return
+    if target.title and target.body_md:
+        target.title = titulo_post_a_la_espanola(target.title, target.body_md)
+
+
+_event.listen(Post, "before_insert", _titulo_post_listener)
+_event.listen(Post, "before_update", _titulo_post_listener)

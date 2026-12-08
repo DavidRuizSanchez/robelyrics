@@ -13,8 +13,10 @@ import type { PublicAlbumOut, PublicArtistDetail } from "@/lib/types";
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://entreinteriores.com";
 
 export const revalidate = 3600;
-// Solo los dos artistas del corpus: cualquier otro slug es 404, no una página vacía.
-export const dynamicParams = false;
+// Solo los dos artistas del corpus: cualquier otro slug es 404 (`notFound()` en la
+// página), no una página vacía. NO volver a poner `dynamicParams = false`: con él,
+// un `revalidatePath("/", "layout")` deja las dos discografías en 404
+// (NoFallbackError) hasta reiniciar el contenedor. Pasó el 12-11-2026.
 
 // Cada discografía tiene URL, contenido y metadata PROPIOS. Antes vivían como
 // `/discografia?artist=X`: mismo H1, mismo cuerpo y canónica al hub, así que
@@ -240,7 +242,7 @@ export default async function DiscografiaArtistaPage({
         />
 
         <header className="mb-12">
-          <p className="font-mono text-[10px] tracking-[3px] uppercase text-accent mb-3">
+          <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
             {kicker}
           </p>
           <h1 className="font-serif text-5xl md:text-[68px] text-ink leading-[0.95] tracking-[-2px] m-0">
@@ -265,7 +267,7 @@ export default async function DiscografiaArtistaPage({
             { k: "último", v: String(s.hasta) },
           ].map((item) => (
             <div key={item.k} className="bg-bg px-5 py-4">
-              <dt className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
+              <dt className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
                 {item.k}
               </dt>
               <dd className="font-serif text-3xl text-ink mt-1 m-0">{item.v}</dd>
@@ -292,7 +294,7 @@ export default async function DiscografiaArtistaPage({
                     <p className="mt-3 font-serif text-[17px] md:text-lg text-ink leading-[1.25] transition-colors group-hover:text-accent">
                       {alb.title}
                     </p>
-                    <p className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint mt-1">
+                    <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint mt-1">
                       {alb.year} · {KIND_LABEL[alb.kind] || alb.kind}
                     </p>
                   </Link>
@@ -320,7 +322,7 @@ export default async function DiscografiaArtistaPage({
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="font-mono text-[10px] tracking-[2px] uppercase text-ink-faint">
+                      <tr className="font-mono text-[12px] tracking-[1px] uppercase text-ink-faint">
                         <th className="py-3 pr-4 font-normal border-b border-divider">Año</th>
                         <th className="py-3 pr-4 font-normal border-b border-divider">Disco</th>
                         <th className="py-3 font-normal border-b border-divider">Formato</th>
@@ -332,16 +334,12 @@ export default async function DiscografiaArtistaPage({
                           <td className="py-3 pr-4 font-mono text-[13px] text-ink-faint align-top">
                             {alb.year}
                           </td>
+                          {/* Sin enlace: la cuadrícula de arriba ya enlaza cada disco
+                              (1 enlace por destino, lib/enlazado.ts). */}
                           <td className="py-3 pr-4 font-serif text-[17px] text-ink align-top">
-                            <Link
-                              href={`/${artist}/${alb.slug}`}
-                              data-cursor="hover"
-                              className="hover:text-accent"
-                            >
-                              {alb.title}
-                            </Link>
+                            {alb.title}
                           </td>
-                          <td className="py-3 font-mono text-[11px] tracking-[1px] uppercase text-ink-faint align-top">
+                          <td className="py-3 font-mono text-[13px] tracking-[1px] uppercase text-ink-faint align-top">
                             {KIND_LABEL[alb.kind] || alb.kind}
                           </td>
                         </tr>
@@ -367,7 +365,7 @@ export default async function DiscografiaArtistaPage({
           </dl>
         </section>
 
-        <nav className="border-t border-divider pt-8 flex flex-wrap gap-x-8 gap-y-3 font-mono text-[11px] tracking-[2px] uppercase">
+        <nav className="border-t border-divider pt-8 flex flex-wrap gap-x-8 gap-y-3 font-mono text-[13px] tracking-[1px] uppercase">
           <Link href={`/discografia/${otro}`} data-cursor="hover" className="text-accent hover:text-ink">
             Discografía de {otroNombre}
           </Link>
