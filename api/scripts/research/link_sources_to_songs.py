@@ -33,7 +33,13 @@ def main() -> None:
         log(f"songs en catálogo: {len(all_titles)}")
 
         # Cargar sources con content_clean
-        q = db.query(InterpretationSource).filter(InterpretationSource.content_clean.isnot(None))
+        # Los libros íntegros (`import_book`) se vinculan solo por los títulos que el
+        # libro cita entre «»: sobre la prosa, «Salir» o «Sucede» casan con palabras
+        # corrientes. Este barrido, que corre cada semana, los pisaría.
+        q = db.query(InterpretationSource).filter(
+            InterpretationSource.content_clean.isnot(None),
+            InterpretationSource.kind != "book",
+        )
         sources = q.all()
         log(f"sources con contenido: {len(sources)}")
 
