@@ -122,6 +122,12 @@ en `notification_digests`, recordatorio cada 14 días). `verification_records.ap
 distingue lo aplicado de verdad de lo re-verificado: `checked_at` se re-sella cada
 noche y por eso el correo repetía siempre las mismas "auto-correcciones".
 
+**Una errata con email se resuelve entera con la skill `errata-lector`** (David, 09-12-2026):
+se comprueba en fuentes online. Si se confirma, se corrige directamente y salen dos correos, uno a
+David y otro al lector ("ya está corregido"). Si no, no se toca, se avisa a David y al lector se le
+deja un BORRADOR en Gmail pidiéndole la fuente. Herramienta: `api/scripts/errata/lector.py` (host,
+`--yes` para actuar). El "ya está corregido" solo sale de una errata `applied`.
+
 ## Alta manual de noticias: en segundo plano, y con el editor jefe delante
 
 Pegar una URL en `/biblioteca/admin/blog` **no** genera nada en la petición: crea un
