@@ -181,3 +181,54 @@ quotes:
     date: null
     tags: [rock, espana]
     verified: true
+
+  # Diario de Mallorca, hemeroteca (PDF enviados por la redacción el 09-12-2026), cotejadas
+  # palabra por palabra con la página.
+  - text: "He metido canciones viejas porque no tenía ninguna nueva ni ganas de ponerme a escribirlas."
+    source: "Diario de Mallorca, 4-6-1997, p. 56 (Gabriel Rodas), sobre «Iros todos a tomar por culo»"
+    url: null
+    date: "1997-06-04"
+    tags: [directo, discos, composicion]
+    verified: true
+
+  - text: "Es como cuando pides una caña y te ponen el pincho de tortilla sin pedirlo. Los premios están bien, pero hace unos años nos hubieran ido mejor."
+    source: "Diario de Mallorca, 4-6-1997, p. 56 (Gabriel Rodas), sobre el premio al mejor vídeo"
+    url: null
+    date: "1997-06-04"
+    tags: [premios, reconocimiento, humor]
+    verified: true
+
+  - text: "No trabajo para aprender cosas, sino para sorprenderme. Creo que para sorprender a los demás primero tienes que sorprenderte a ti mismo."
+    source: "Entrevista de Víctor Forés, Diario de Mallorca, 6-7-2017, p. 49"
+    url: null
+    date: "2017-07-06"
+    tags: [composicion, creatividad]
+    verified: true
+
+  - text: "No sé si es rock, porque después de todos estos años ya no sé qué es el rock, pero sé que lo que hago sí es transgresivo."
+    source: "Entrevista de Víctor Forés, Diario de Mallorca, 6-7-2017, p. 49"
+    url: null
+    date: "2017-07-06"
+    tags: [rock, transgresivo, estilo]
+    verified: true
+
+  - text: "Y que hay que vivir en el ahora. El viento, como metáfora del cambio, de que todo va pasando."
+    source: "Entrevista de Jordi Bianciotto, Diario de Mallorca, 10-10-2024, p. 42, sobre «Se nos lleva el aire»"
+    url: null
+    date: "2024-10-10"
+    tags: [viento, tiempo, presente, se-nos-lleva-el-aire]
+    verified: true
+
+  - text: "Lo que el autor estuviera pensando al hacerla es secundario. A cada uno, la canción le dice lo que le dice."
+    source: "Entrevista de Jordi Bianciotto, Diario de Mallorca, 10-10-2024, p. 42"
+    url: null
+    date: "2024-10-10"
+    tags: [significado, interpretacion, canciones]
+    verified: true
+
+  - text: "A la gente le doy mi obra, y mi vida personal queda para mi familia y para mis amigos."
+    source: "Entrevista de Jordi Bianciotto, Diario de Mallorca, 10-10-2024, p. 42"
+    url: null
+    date: "2024-10-10"
+    tags: [intimidad, vida-personal]
+    verified: true
