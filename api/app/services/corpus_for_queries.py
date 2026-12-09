@@ -70,6 +70,9 @@ _ATRIBUCION = {
     # Entrevista en texto a una voz de casa (`corpus_prensa`, Fase 4.1): propia,
     # no se cita. Sin entrada aquí se descartaría en silencio.
     "press_interview": "entrevista de {autor} a alguien del entorno de Robe",
+    # Texto íntegro de un libro (`import_book`). Es FONDO: el análisis de un tercero
+    # orienta y no se cita. Sin entrada aquí, sus pasajes se descartaban en silencio.
+    "book": "un libro de {autor}",
 }
 
 

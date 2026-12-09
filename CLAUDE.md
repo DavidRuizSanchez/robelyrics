@@ -175,6 +175,14 @@ erratas (Whisper escribe «Robben y Niesta»): sirven de fondo, no como dato ni 
 vuelva: cuenta por kind qué fuentes alcanza cada camino y lista las que no alcanza
 ninguno. `audit_embeddings` cuenta puntos; este dice si sirven.
 
+**Los libros entran íntegros, por secciones** (`scripts/research/import_book.py`,
+09-12-2026). Hasta ese día las fuentes `libro` eran resúmenes de la web, y no había
+una frase literal de ningún libro. `kind="book"` es una fuente por sección (h2/h3,
+partida a 8.000 caracteres), vinculada solo a las canciones que el libro cita entre
+«», y es FONDO: no se nombra ni se cita. **El texto no entra en el repo** (es
+público): el epub se copia al contenedor, se importa y se borra. Dentro: *De
+profundis* (ed. 2013, 159 secciones).
+
 ## Un post de noticia no se escribe con el titular
 
 El 17-09-2026 salió publicado un post sobre el Día de Extremadura con **fotos de
