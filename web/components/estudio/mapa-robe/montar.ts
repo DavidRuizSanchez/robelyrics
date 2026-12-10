@@ -502,7 +502,8 @@ export function montar(D: Datos): () => void {
   if (!estrecho()) ($("leyenda-caja") as HTMLDetailsElement).open = true;
   $("pie").append(
     "Ilustraciones de Entre Interiores. Contornos: Natural Earth (dominio público) y provincias de click_that_hood. ",
-    "Parte de los conciertos procede de ", el("a", { href: "https://www.setlist.fm/", target: "_blank", rel: "noopener" }, "setlist.fm"), ".");
+    "Parte de los conciertos procede de ", el("a", { href: "https://www.setlist.fm/", target: "_blank", rel: "noopener" }, "setlist.fm"), ". ",
+    "Lo que han contado los medios del homenaje, en ", el("a", { href: "/en-los-medios" }, "En los medios"), ".");
   pintar();
 
   return () => {

@@ -183,6 +183,13 @@ export default async function EnlacesPage() {
                 </li>
               ))}
             </ul>
+            <Link
+              href="/en-los-medios"
+              data-cursor="hover"
+              className="inline-block mt-5 font-mono text-[12px] tracking-[1px] uppercase text-accent hover:underline underline-offset-4"
+            >
+              Todas las apariciones →
+            </Link>
           </section>
         )}
       </main>
