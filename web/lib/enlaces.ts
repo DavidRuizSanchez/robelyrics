@@ -39,7 +39,7 @@ export const EXTERNOS: Externo[] = [
     medio: "Metalcry",
     formato: "Artículo",
     titulo: "El mapa de Robe, en Metalcry",
-    nota: "Los 76 momentos y los 244 lugares del homenaje, de Plasencia al otro lado del charco",
+    nota: "Los 76 momentos y los 245 lugares del homenaje, de Plasencia al otro lado del charco",
   },
   {
     url: "https://www.laganzua.net/entrevistas/entrevista-david-ruiz-entre-interiores-338",
