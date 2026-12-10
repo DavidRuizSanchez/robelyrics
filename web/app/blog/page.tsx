@@ -14,6 +14,9 @@ const SITE_URL =
 
 export const revalidate = 600;
 
+// Entradas que se pintan antes de los bloques de cuenta y newsletter.
+const POSTS_ARRIBA = 3;
+
 export const metadata: Metadata = {
   title: "De manera urgente · Noticias y memoria de Robe y Extremoduro · Entre Interiores",
   description:
@@ -34,6 +37,30 @@ function formatDate(iso: string): string {
     month: "long",
     year: "numeric",
   });
+}
+
+function renderPost(p: PublicPostListItem) {
+  return (
+    <li key={p.slug}>
+      <Link
+        href={`/blog/${p.slug}`}
+        data-cursor="hover"
+        className="block py-8 group"
+      >
+        <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
+          {KIND_LABEL[p.kind] || p.kind} · {formatDate(p.published_at)}
+        </p>
+        <h2 className="font-serif text-2xl md:text-[34px] text-ink group-hover:text-accent transition-colors leading-tight">
+          {p.title}
+        </h2>
+        {p.excerpt && (
+          <p className="mt-3 font-serif text-lg text-ink-dim leading-relaxed max-w-[680px]">
+            {p.excerpt}
+          </p>
+        )}
+      </Link>
+    </li>
+  );
 }
 
 export default async function BlogPage() {
@@ -87,6 +114,18 @@ export default async function BlogPage() {
           </p>
         </header>
 
+        {/* Lo último va arriba: con las dos promos delante, el primer post empezaba a
+            unos 1.200 px en escritorio y 1.640 en móvil (medido el 08-12-2026). */}
+        {posts.length === 0 ? (
+          <p className="font-serif italic text-lg text-ink-dim mb-14">
+            Aún no hay entradas publicadas. Vuelve pronto.
+          </p>
+        ) : (
+          <ul className="divide-y divide-divider mb-14 border-b border-divider">
+            {posts.slice(0, POSTS_ARRIBA).map(renderPost)}
+          </ul>
+        )}
+
         {/* Explainer: qué te llevas al registrarte (premium gratis) */}
         <section id="suscribete" className="scroll-mt-24 mb-12">
           <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-3">
@@ -131,33 +170,9 @@ export default async function BlogPage() {
           <NewsletterForm source="blog" variant="block" />
         </section>
 
-        {posts.length === 0 ? (
-          <p className="font-serif italic text-lg text-ink-dim">
-            Aún no hay entradas publicadas. Vuelve pronto.
-          </p>
-        ) : (
+        {posts.length > POSTS_ARRIBA && (
           <ul className="divide-y divide-divider">
-            {posts.map((p) => (
-              <li key={p.slug}>
-                <Link
-                  href={`/blog/${p.slug}`}
-                  data-cursor="hover"
-                  className="block py-8 group"
-                >
-                  <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-2">
-                    {KIND_LABEL[p.kind] || p.kind} · {formatDate(p.published_at)}
-                  </p>
-                  <h2 className="font-serif text-2xl md:text-[34px] text-ink group-hover:text-accent transition-colors leading-tight">
-                    {p.title}
-                  </h2>
-                  {p.excerpt && (
-                    <p className="mt-3 font-serif text-lg text-ink-dim leading-relaxed max-w-[680px]">
-                      {p.excerpt}
-                    </p>
-                  )}
-                </Link>
-              </li>
-            ))}
+            {posts.slice(POSTS_ARRIBA).map(renderPost)}
           </ul>
         )}
 
