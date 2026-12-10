@@ -63,6 +63,13 @@ export default function PrensaMapaRobe() {
             >
               Créditos en texto
             </a>
+            <Link
+              href="/en-los-medios"
+              data-cursor="hover"
+              className="border border-divider hover:border-accent px-5 py-3 font-serif text-[17px] text-ink"
+            >
+              Lo que han publicado los medios →
+            </Link>
           </div>
         </header>
 

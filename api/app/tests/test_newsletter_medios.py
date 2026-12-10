@@ -22,11 +22,17 @@ def _medios():
 
 
 def test_cada_pieza_sale_una_vez():
-    # El correo de ese domingo salió a las 12:00: las dos piezas van al siguiente.
-    assert len(en_los_medios.pendientes_desde(datetime(2026, 11, 29, 12, 0, tzinfo=UTC))) == 2
-    # Y a quien ya las recibió no le vuelven a llegar.
-    assert en_los_medios.pendientes_desde(datetime(2026, 12, 6, 12, 0, tzinfo=UTC)) == []
-    assert en_los_medios.pendientes_desde(ALTA) == []
+    # El correo de ese domingo salió a las 12:00: las dos piezas de noviembre van al
+    # siguiente, y las cinco del aniversario (dadas de alta el 10-12) también.
+    assert len(en_los_medios.pendientes_desde(datetime(2026, 11, 29, 12, 0, tzinfo=UTC))) == 7
+    # A quien ya recibió las de noviembre solo le llegan las del aniversario...
+    aniversario = en_los_medios.pendientes_desde(datetime(2026, 12, 6, 12, 0, tzinfo=UTC))
+    assert {p.medio for p in aniversario} == {
+        "Cadena SER", "Metalcry", "Telecinco", "Diario de Mallorca", "El Periódico de Extremadura",
+    }
+    assert len(en_los_medios.pendientes_desde(ALTA)) == 5
+    # ...y una vez recibidas, ya no vuelven.
+    assert en_los_medios.pendientes_desde(datetime(2026, 12, 13, 12, 0, tzinfo=UTC)) == []
 
 
 def test_suscriptor_nuevo_las_recibe_todas():

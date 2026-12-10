@@ -49,6 +49,9 @@ export default function PublicFooter() {
           <Link href="/sobre" data-cursor="hover" className={linkCls}>
             Quién ha montado esto
           </Link>
+          <Link href="/en-los-medios" data-cursor="hover" className={linkCls} title="Entrevistas y reportajes">
+            En los medios
+          </Link>
           <a href="mailto:hola@entreinteriores.com" data-cursor="hover" className={linkCls}>
             Escríbeme
           </a>
