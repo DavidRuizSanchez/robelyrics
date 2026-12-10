@@ -15,6 +15,28 @@ const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || "https://entreinteriores.com";
 const BASE = "/prensa/mapa-de-robe";
 
+// Lo que ya se ha publicado o emitido sobre el homenaje. Sin `url` se lista sin
+// enlace: la SER emitió la entrevista el 10-12-2026 y aún no ha colgado el podcast.
+type Aparicion = {
+  medio: string;
+  programa?: string;
+  fecha: string;
+  formato: string;
+  resumen: string;
+  url?: string;
+};
+
+const EN_LOS_MEDIOS: Aparicion[] = [
+  {
+    medio: "Cadena SER",
+    programa: "Hoy por Hoy · SER Extremadura",
+    fecha: "10 de diciembre de 2026",
+    formato: "Entrevista en la radio",
+    resumen:
+      "El día del primer aniversario, David Ruiz cuenta cómo nació el mapa de la vida de Robe, el estudio de sus conciertos y lo que viene.",
+  },
+];
+
 export const metadata: Metadata = {
   title: "Prensa · Homenaje a Robe: el mapa de su vida · Entre Interiores",
   description:
@@ -65,6 +87,35 @@ export default function PrensaMapaRobe() {
             </a>
           </div>
         </header>
+
+        <section aria-labelledby="en-los-medios" className="mb-14 max-w-[760px]">
+          <h2 id="en-los-medios" className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-dim mb-5">
+            En los medios
+          </h2>
+          <ul className="space-y-4">
+            {EN_LOS_MEDIOS.map((a) => (
+              <li key={`${a.medio}-${a.fecha}`} className="border border-divider px-4 py-3">
+                <p className="font-mono text-[12px] tracking-[1px] uppercase text-ink-dim m-0">
+                  {a.formato} · {a.fecha}
+                </p>
+                <p className="mt-1 font-serif text-[18px] text-ink leading-snug m-0">
+                  {a.url ? (
+                    <a href={a.url} data-cursor="hover" className="hover:text-accent underline-offset-4 hover:underline">
+                      {a.medio}
+                      {a.programa ? `, ${a.programa}` : ""}
+                    </a>
+                  ) : (
+                    <>
+                      {a.medio}
+                      {a.programa ? `, ${a.programa}` : ""}
+                    </>
+                  )}
+                </p>
+                <p className="mt-1 font-serif text-[16px] text-ink-dim leading-snug m-0">{a.resumen}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
 
         <section aria-labelledby="mapas" className="mb-14">
           <h2 id="mapas" className="font-mono text-[12px] tracking-[1.5px] uppercase text-ink-dim mb-2">
