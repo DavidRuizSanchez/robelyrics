@@ -33,6 +33,8 @@ def _sin_formacion(monkeypatch):
 
     monkeypatch.setattr(publisher, "contexto_formacion", lambda db: ([], []))
 
+    monkeypatch.setattr(publisher, "contexto_titulos", lambda db: (set(), set()))
+
 @pytest.fixture()
 def db():
     engine = create_engine("sqlite://")
