@@ -76,6 +76,80 @@ _ATRIBUCION = {
 }
 
 
+# Obras de terceros FIABLES (David, 11-12-2026: «material suficiente y fiable»): se
+# AFIRMAN como lo propio, pero siguen sin nombrarse ni citarse (`source_guard`). Solo la
+# biografía AUTORIZADA del grupo, que ya entraba como propia en sus hechos curados
+# (`data/reference`, «De Profundis»); desde el 09-12 está entera en el corpus y caía al
+# fondo. Medido el 11-12: la mitad de lo que se descartaba en los análisis de canción
+# salía de ella. Una obra nueva entra aquí a mano: (kind, comienzo del título).
+OBRAS_AUTORIZADAS = (("book", "De profundis"),)
+
+
+def es_obra_autorizada(kind: str | None, title: str | None) -> bool:
+    return any((kind or "") == k and (title or "").startswith(t) for k, t in OBRAS_AUTORIZADAS)
+
+
+def pasajes_autorizados(db, titulo: str, *, song_id: int | None = None, ventana: int = 700,
+                        maximo: int = 4000) -> str:
+    """Lo que la biografía autorizada cuenta de una canción o un disco, en tramos
+    alrededor de cada mención. Es material PROPIO: el redactor lo afirma y el juez tiene
+    que verlo, o tachará como «no consta» lo que sí consta (Batiz y Javi Isasi en
+    «Menamoro», 11-12-2026).
+
+    Las secciones NO se eligen buscando el título en la prosa: «Salir», «Puta» o
+    «Sucede» casan con frases corrientes y meterían como autorizado lo que no habla de
+    la canción. Una canción usa `referenced_song_ids` (el título citado ENTERO entre
+    «», ver `import_book.canciones_citadas`) y la mención se busca entre «»; un disco,
+    las secciones cuyo encabezado lo nombra."""
+    from sqlalchemy import or_, select
+
+    from app.db.models import InterpretationSource
+
+    titulo = (titulo or "").strip()
+    if len(titulo) < 3:
+        return ""
+    filtros = [(InterpretationSource.kind == k) & InterpretationSource.title.startswith(t)
+               for k, t in OBRAS_AUTORIZADAS]
+    filas = db.execute(select(InterpretationSource.title, InterpretationSource.content_clean,
+                              InterpretationSource.referenced_song_ids)
+                       .where(or_(*filtros))).all()
+    return tramos_autorizados([tuple(f) for f in filas], titulo, song_id=song_id,
+                              ventana=ventana, maximo=maximo)
+
+
+def tramos_autorizados(filas: list[tuple], titulo: str, *, song_id: int | None = None,
+                       ventana: int = 700, maximo: int = 4000) -> str:
+    """El trabajo de `pasajes_autorizados` sobre filas (título, texto, song_ids) de la
+    obra autorizada, sin BD."""
+    titulo = (titulo or "").strip()
+    if len(titulo) < 3:
+        return ""
+    if song_id is not None:
+        elegidas = [c for _t, c, ids in filas if song_id in (ids or [])]
+        patron = re.compile(r"«\s*" + re.escape(titulo) + r"\s*»", re.I)
+    else:
+        elegidas = [c for t, c, _ids in filas
+                    if re.search(re.escape(titulo), (t or "").split(" · ", 1)[-1], re.I)]
+        patron = re.compile(re.escape(titulo), re.I)
+    tramos: list[str] = []
+    total = 0
+    for contenido in elegidas:
+        for m in patron.finditer(contenido or ""):
+            tramo = contenido[max(0, m.start() - ventana):m.end() + ventana].strip()
+            if any(tramo[:200] in t for t in tramos):
+                continue
+            tramos.append(tramo)
+            total += len(tramo)
+            if total >= maximo:
+                break
+        if total >= maximo:
+            break
+    if not tramos:
+        return ""
+    return ("[BIOGRAFÍA AUTORIZADA: se afirma, no se nombra]\n"
+            + "\n…\n".join(tramos))[:maximo + 200]
+
+
 def _embed(texto: str) -> list[float] | None:
     from app.services.embeddings import get_embedder
 

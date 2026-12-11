@@ -149,6 +149,7 @@ def test_una_busqueda_fallida_no_se_cachea(monkeypatch):
         return ""
 
     monkeypatch.setattr(web_verify, "_gather_evidence", caida)
+    monkeypatch.setattr(web_verify, "ESPERA_REINTENTO_S", 0)
     r = web_verify.classify_fact("Destrozares se grabó en Berriz", query="x")
     assert r["verdict"] == "not_found" and r.get("sin_red") is True
     assert guardado == {}

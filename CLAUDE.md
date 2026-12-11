@@ -189,6 +189,23 @@ partida a 8.000 caracteres), vinculada solo a las canciones que el libro cita en
 público): el epub se copia al contenedor, se importa y se borra. Dentro: *De
 profundis* (ed. 2013, 159 secciones).
 
+**La biografía autorizada se AFIRMA** (11-12-2026, `corpus_for_queries.OBRAS_AUTORIZADAS`):
+*De profundis* deja de ser un tercero que hay que corroborar. Lo que cuenta se escribe en
+nuestra voz, en el blog y también en fichas, ampliaciones y fusiones (lleva la etiqueta
+`[BIOGRAFÍA AUTORIZADA]`, que no es de fondo). Sigue sin nombrarse ni citarse, y lo vigila
+`source_guard`. El juez de una canción o un disco ve sus pasajes (`pasajes_autorizados`),
+elegidos por `referenced_song_ids` y nunca por el título en la prosa: «Salir» casa con
+cualquier frase. Un libro en papel entra por OCR (`ocr_vision.swift` → `libro_a_texto.py`
+→ `import_book --texto`).
+
+**Un análisis de canción tiene material musical propio** (`song_facts`): quién toca en la
+grabación, dónde y cuándo se grabó y quién la produjo (MusicBrainz por pista; si la pista
+no tiene músicos, el personal del disco de Wikipedia, dicho como del disco), y la
+estructura de su letra sincronizada (`lines.start_seconds`, de LRCLIB: estrofas, la que se
+repite, cuándo entra la voz, tramos largos sin verso nuevo). Un hueco no dice qué suena:
+nunca «un solo de guitarra». La duración va truncada, como en las tiendas (3:09, no 3:10:
+el fact-check lo tumbaba).
+
 ## Un post de noticia no se escribe con el titular
 
 El 17-09-2026 salió publicado un post sobre el Día de Extremadura con **fotos de

@@ -367,6 +367,17 @@ def _hard_facts(db: Session, entity_type: str, entity, subject: str) -> str:
                 f"«{entity.title}» es una canción de {art.name if art else 'Extremoduro'}"
                 + (f", del disco «{al.title}» ({al.year})" if al else "") + "."
             )
+            if al is not None and entity.track_number:
+                total = db.query(Song).filter(Song.album_id == al.id).count()
+                facts.append(f"Lugar en el disco: pista {entity.track_number} de {total}.")
+            # Quién toca qué y dónde se grabó (MusicBrainz por pista; si no, el personal
+            # del disco). Sin esto los análisis caían por «no habla de la música» y los
+            # datos duros de una canción eran una línea (11-12-2026).
+            try:
+                from app.services.song_facts import datos_de_cancion
+                facts.extend(d.linea() for d in datos_de_cancion(db, entity))
+            except Exception as exc:  # noqa: BLE001 — sin datos de grabación, sigue
+                logger.warning("[deep] datos de grabación de %s: %s", entity.title, exc)
         else:
             # Una grabación en directo NO es el contexto de la canción: el
             # 09-10-2026 se publicó «De Acero» situada en «Iros… (1992)».
@@ -443,6 +454,13 @@ def gather_entity_dossier(db: Session, entity_type: str, entity) -> Dossier:
             return (f"[ENTREVISTA A ROBE TRANSCRITA · {title}] (lo que Robe cuenta aquí se "
                     "puede AFIRMAR; PROHIBIDO entrecomillar sus palabras: la transcripción "
                     "automática trae erratas)" + (f" — FUENTE: {ext}" if ext else ""))
+        from app.services.corpus_for_queries import es_obra_autorizada
+        if es_obra_autorizada(kind, title):
+            # Biografía autorizada: propia para afirmar (`separar_material` no la manda al
+            # fondo), pero no se nombra ni se cita (11-12-2026).
+            return (f"[BIOGRAFÍA AUTORIZADA · {title}] (lo que cuenta se puede AFIRMAR en "
+                    "nuestra voz; PROHIBIDO nombrar el libro o a su autor y entrecomillarlo)"
+                    + (f" — FUENTE: {ext}" if ext else ""))
         if "transcript" in kind or kind in ("youtube", "directo", "concierto"):
             return (f"[TRANSCRIPCIÓN de audio/vídeo · {title}] (contiene LETRAS de canciones "
                     "cantadas y ruido de transcripción; NO es una entrevista: prohibido citar "

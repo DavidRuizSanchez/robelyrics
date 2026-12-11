@@ -922,3 +922,51 @@ def test_un_verso_literal_de_la_cancion_no_pide_quien_lo_dice():
     # Un verso inventado no se salva por ir en una sección de letra.
     assert hd.citas_que_fallan("Y entonces: «Te llevaré a tu casa para ver el río».",
                                letra, [], versos=letra)
+
+
+LIBRO = {"P9": {"kind": "book", "title": "De profundis",
+                "fragmento": "Al final grabaron Standby en La Casa de Iñaki durante el invierno."}}
+
+
+def test_la_biografia_autorizada_es_afirmable_sin_corroborar(monkeypatch):
+    """11-12-2026: De profundis es la biografía autorizada; no es un tercero."""
+    monkeypatch.setattr(hd, "corroborado_en_otra_fuente",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("no se pregunta")))
+    h = hd._validar(None, {"ancla": "grabacion", "fuente": "P9",
+                           "tramo": "grabaron Standby en La Casa de Iñaki durante el invierno"},
+                    LIBRO, "", usar_web=False)
+    assert h is not None and h.afirmable and not h.citable
+    assert "biografía autorizada" in h.motivo
+
+
+def test_otro_libro_sigue_siendo_un_tercero(monkeypatch):
+    monkeypatch.setattr(hd, "corroborado_en_otra_fuente", lambda *a, **k: None)
+    por_id = {"P9": {**LIBRO["P9"], "title": "Otro libro cualquiera"}}
+    h = hd._validar(None, {"ancla": "grabacion", "fuente": "P9",
+                           "tramo": "grabaron Standby en La Casa de Iñaki durante el invierno"},
+                    por_id, "", usar_web=False)
+    assert h is not None and not h.afirmable
+
+
+def test_un_tercero_lo_confirman_los_datos_duros(monkeypatch):
+    monkeypatch.setattr(hd, "corroborado_en_otra_fuente", lambda *a, **k: None)
+    def juez(claim: str, evidence: str) -> str:
+        # Mismo contrato que el real: la evidencia es TEXTO (con una lista reventaba).
+        assert isinstance(evidence, str) and "La Casa de Iñaki" in evidence
+        return "supported"
+
+    monkeypatch.setattr("app.services.web_verify.classify_with_evidence", juez)
+    por_id = {"P3": {"kind": "blog", "title": "Un blog",
+                     "fragmento": "Dicen que Standby se grabó en La Casa de Iñaki en 2001."}}
+    hechos = "Grabación de la canción: La Casa de Iñaki, de octubre de 2001 a enero de 2002."
+    h = hd._validar(None, {"ancla": "grabacion", "fuente": "P3",
+                           "tramo": "Standby se grabó en La Casa de Iñaki en 2001"},
+                    por_id, hechos, usar_web=False)
+    assert h.afirmable and h.motivo == "lo confirman los datos duros"
+
+
+def test_los_hechos_sin_claves_comunes_no_se_consultan(monkeypatch):
+    monkeypatch.setattr("app.services.web_verify.classify_with_evidence",
+                        lambda *a: (_ for _ in ()).throw(AssertionError("sobra la llamada")))
+    assert not hd._lo_dicen_los_hechos("Batiz puso el slide en Standby",
+                                       "Duración de la canción: 3:30.")

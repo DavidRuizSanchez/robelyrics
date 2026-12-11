@@ -337,6 +337,28 @@ CONSULTAS_AMPLIAS_CANCION = (
 # 01-12-2026 rondaban 2.250-3.500 caracteres y el juez les pedía unas 250 palabras de
 # sustancia, no el largo de un disco.
 MIN_CUERPO_POR_TIPO = {"song-analysis": 1800}
+
+# Lo que el juez tumbaba en los análisis de canción cuando ya tenían material (medido el
+# 11-12-2026 sobre 8 canciones, tres juicios cada una): la formación y la grabación
+# repetidas en dos secciones, la estructura soltada como lista, lecturas que se
+# escudaban en «no tiene un sentido preciso», comparaciones sin el rasgo que comparten y
+# el orden de OTRAS pistas del disco (falso en «Viajando por el interior»). El listón no
+# cambia: esto es cómo usar el material que ya hay.
+ENCARGO_ANALISIS_CANCION = (
+    " CÓMO USAR EL MATERIAL: (1) Cada dato UNA sola vez en todo el texto: quién toca, "
+    "dónde y cuándo se grabó y quién produjo van juntos en un único párrafo, dentro de la "
+    "sección sobre cómo está hecha la canción. (2) La estructura (estrofas, la que se "
+    "repite, cuándo entra la voz, los tramos sin verso nuevo) no se enumera: úsala para "
+    "la lectura, p. ej. qué estrofa vuelve y qué peso le da volver, o qué queda entre dos "
+    "bloques. De un tramo sin verso no digas qué suena ni quién lo toca: no lo sabes. "
+    "(3) Comprométete con una lectura: di qué construyen los versos que citas. Interpretar "
+    "está permitido si sale de los versos citados; NO escribas «no tiene un sentido "
+    "preciso», «no hay un sentido único», «sugiere un límite o un paso» ni cautelas por el "
+    "estilo. (4) No compares con otras canciones salvo que digas el rasgo concreto que "
+    "comparten, con un verso de cada una. (5) No digas qué canción va antes o después en "
+    "el disco salvo que lo traiga el material tal cual. (6) Sin repetir la misma idea en "
+    "dos secciones: cada sección aporta algo nuevo."
+)
 # Lo que es central para la web (un disco, la efeméride de Robe) y no se tira por una
 # tirada del juez en la frontera: va a la lectura de David.
 PIEZAS_CENTRALES = frozenset({"album-anniversary", "anniversary"})
@@ -576,10 +598,19 @@ def material_musical(db, song) -> tuple[int, str]:
     if fondo:
         client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
         verificados, _ = corroborar(client, fondo, hechos, consultas, db=db)
+    # Los datos de la grabación y la estructura (MusicBrainz, Wikipedia, letra
+    # sincronizada) también son material musical afirmable (11-12-2026).
+    try:
+        from app.services.song_facts import datos_de_cancion
+        grabacion = [d for d in datos_de_cancion(db, song)
+                     if d.campo in ("musicos", "grabacion", "estructura")]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[draft] datos de la grabación de «%s»: %s", song.title, exc)
+        grabacion = []
     detalle = (f"{len(propios)} de Robe o su entorno, {len(verificados)} corroborado(s) de "
-               f"{len(web)} pasaje(s) web")
+               f"{len(web)} pasaje(s) web, {len(grabacion)} de la grabación o la estructura")
     logger.info("[draft] material musical de «%s»: %s", song.title, detalle)
-    return len(propios) + len(verificados), detalle
+    return len(propios) + len(verificados) + len(grabacion), detalle
 
 
 def _primary_keyword(p: ContentProposal) -> str:
@@ -724,6 +755,7 @@ def generate_body(db, p: ContentProposal) -> dict | None:
                 "verso), explica su significado, la música y su contexto. Nada genérico. "
                 "Nunca enumeres lo que la letra NO dice, NO aclara o NO explica: di lo que "
                 "sí dice y lo que significa."
+                + ENCARGO_ANALISIS_CANCION
             ),
             tier=_tier, serp_guidance=_serp, tipo_pieza="song-analysis",
         )
@@ -1166,6 +1198,18 @@ def hechos_de_propuesta(db, p: ContentProposal) -> str:
         return ""
 
 
+def _biografia(db, titulo: str, song_id: int | None = None) -> str:
+    """Lo que la biografía autorizada cuenta del título: material propio que el juez
+    tiene que ver (Batiz y Javi Isasi en «Menamoro», 11-12-2026)."""
+    from app.services.corpus_for_queries import pasajes_autorizados
+
+    try:
+        return pasajes_autorizados(db, titulo, song_id=song_id)
+    except Exception as exc:  # noqa: BLE001 — sin libro, el resto sigue
+        logger.warning("draft: biografía autorizada de «%s»: %s", titulo, exc)
+        return ""
+
+
 def material_propio_de_propuesta(db, p: ContentProposal) -> str:
     """Fichas publicadas y letras de la entidad de la propuesta (lo que el fact-check
     puede dar por bueno sin ir a la web)."""
@@ -1178,15 +1222,16 @@ def material_propio_de_propuesta(db, p: ContentProposal) -> str:
         al = db.get(Album, p.source_id)
         if al:
             return "\n\n".join(x for x in (_fichas_propias(db, "album", al),
-                                            _letras_del_disco(db, "album", al)) if x)
-    if cat is not None and cat[0] == "song" and p.source_id:
+                                            _letras_del_disco(db, "album", al),
+                                            _biografia(db, al.title)) if x)
+    es_cancion = (cat is not None and cat[0] == "song") or (
+        p.kind == "spotlight" and p.source_type == "song")
+    if es_cancion and p.source_id:
         so = db.get(Song, p.source_id)
         if so:
-            return _fichas_propias(db, "song", so) + "\n\n" + (so.lyrics_clean or "")
-    if p.kind == "spotlight" and p.source_type == "song" and p.source_id:
-        so = db.get(Song, p.source_id)
-        if so:
-            return _fichas_propias(db, "song", so) + "\n\n" + (so.lyrics_clean or "")
+            return "\n\n".join(x for x in (_fichas_propias(db, "song", so),
+                                            so.lyrics_clean or "",
+                                            _biografia(db, so.title, so.id)) if x)
     if p.source_type == "tema" and getattr(p, "tema", None):
         return hechos_de_propuesta(db, p)
     return ""
