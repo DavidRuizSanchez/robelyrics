@@ -1198,13 +1198,22 @@ def hechos_de_propuesta(db, p: ContentProposal) -> str:
         return ""
 
 
+# Sin el tope de 4.000 de `pasajes_autorizados`: este material solo lo lee el fact-check,
+# que manda al modelo los tramos donde salen las claves de cada afirmación (`tramos_con`),
+# nunca el texto entero. Con el tope, una canción que el libro cita en muchas secciones
+# («Jesucristo García») se quedaba con las tres primeras, y su actuación en Plàstic o su
+# grabación en M-20 salían «sin confirmar» (11-12-2026).
+MAX_BIOGRAFIA_FACT_CHECK = 60_000
+
+
 def _biografia(db, titulo: str, song_id: int | None = None) -> str:
     """Lo que la biografía autorizada cuenta del título: material propio que el juez
     tiene que ver (Batiz y Javi Isasi en «Menamoro», 11-12-2026)."""
     from app.services.corpus_for_queries import pasajes_autorizados
 
     try:
-        return pasajes_autorizados(db, titulo, song_id=song_id)
+        return pasajes_autorizados(db, titulo, song_id=song_id,
+                                   maximo=MAX_BIOGRAFIA_FACT_CHECK)
     except Exception as exc:  # noqa: BLE001 — sin libro, el resto sigue
         logger.warning("draft: biografía autorizada de «%s»: %s", titulo, exc)
         return ""
