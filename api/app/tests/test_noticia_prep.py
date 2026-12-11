@@ -232,8 +232,11 @@ def test_una_retenida_que_no_se_reescribio_se_manda_a_reescribir(db):  # noqa: F
     assert rev.reescritas and not [a for a in rev.avisos if a.tipo == "retenida_para_ti"]
 
 
-def test_sin_boton_si_lo_que_frena_no_lo_salta(db):  # noqa: F811
+def test_sin_boton_si_lo_que_frena_no_lo_salta(db, monkeypatch):  # noqa: F811
+    from app.services import publishing
     from app.services.calendario_blog import revisar
+
+    monkeypatch.setattr(publishing, "EN_PAUSA", frozenset({"spotlight"}))
 
     _prop(db, "Con un verso ajeno", dias=0, kind="news", status="approved", scheduled_for=None,
           review_verdict="retenida", review_reasons={"bloquea": "lyrics", "motivos": ["verso"],

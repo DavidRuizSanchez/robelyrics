@@ -39,7 +39,8 @@ from datetime import date, timedelta
 from sqlalchemy.orm import Session
 
 from app.db.models import ContentProposal
-from app.services.publishing import EN_PAUSA, fecha_atada, sale_sola
+from app.services import publishing
+from app.services.publishing import fecha_atada, sale_sola
 
 logger = logging.getLogger(__name__)
 
@@ -189,7 +190,7 @@ def _retenidas_del_banco(db: Session, hoy: date, rev: Revision, *, aplicar: bool
         .filter(ContentProposal.review_verdict.in_(("retenida", "para_tu_lectura")))
         .filter(ContentProposal.force_publish.is_(False))
         .filter(ContentProposal.body_md.isnot(None))
-        .filter(~ContentProposal.kind.in_(tuple(EN_PAUSA)))
+        .filter(~ContentProposal.kind.in_(tuple(publishing.EN_PAUSA)))
         .order_by(ContentProposal.scheduled_for.nulls_last(), ContentProposal.reviewed_at)
         .all()
     )
