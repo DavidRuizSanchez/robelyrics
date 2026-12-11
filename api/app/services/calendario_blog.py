@@ -39,7 +39,7 @@ from datetime import date, timedelta
 from sqlalchemy.orm import Session
 
 from app.db.models import ContentProposal
-from app.services.publishing import fecha_atada, sale_sola
+from app.services.publishing import EN_PAUSA, fecha_atada, sale_sola
 
 logger = logging.getLogger(__name__)
 
@@ -50,8 +50,6 @@ REESCRIBIR_POR_DIA = 3
 # Lo que «Publicar tal cual» salta (`force_publish`): el juicio de estilo. Lo demás
 # (citas, hechos, fuentes, artículo) frena igual, así que con eso no se ofrece.
 BLOQUEOS_DE_ESTILO = ("rigor", "foco")
-# Los análisis de canción están en pausa hasta rehacer su redactor (01-12-2026).
-_EN_PAUSA = ("spotlight",)
 
 
 @dataclass
@@ -191,7 +189,7 @@ def _retenidas_del_banco(db: Session, hoy: date, rev: Revision, *, aplicar: bool
         .filter(ContentProposal.review_verdict.in_(("retenida", "para_tu_lectura")))
         .filter(ContentProposal.force_publish.is_(False))
         .filter(ContentProposal.body_md.isnot(None))
-        .filter(~ContentProposal.kind.in_(_EN_PAUSA))
+        .filter(~ContentProposal.kind.in_(tuple(EN_PAUSA)))
         .order_by(ContentProposal.scheduled_for.nulls_last(), ContentProposal.reviewed_at)
         .all()
     )

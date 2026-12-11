@@ -117,7 +117,10 @@ SPOTLIGHT_MEDIDAS_MAX = 4
 # juez ni con material. «So payaso», con 3 datos musicales corroborados, sacó 38: el
 # texto no llevaba ninguno y estaba lleno de cautelas. Vuelve cuando se rehaga «por
 # historias», como los discos y las noticias. El filtro de material ya queda puesto.
-SPOTLIGHTS_EN_PAUSA = True
+# La pausa vive en `publishing.EN_PAUSA` (una sola lista para proponer y programar).
+from app.services.publishing import en_pausa  # noqa: E402
+
+SPOTLIGHTS_EN_PAUSA = en_pausa("spotlight")
 
 
 def _insert(db, rows: list[dict]) -> int:

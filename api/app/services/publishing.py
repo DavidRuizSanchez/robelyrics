@@ -57,13 +57,24 @@ CAP_EXEMPT_KINDS = {"anniversary", "album-anniversary"}
 # intentos en dos retenidas y una noticia sin artículo.
 VEREDICTOS_QUE_NO_SALEN = ("retenida", "para_tu_lectura")
 
+# Kinds en pausa: no se proponen, no se programan y no salen solos el día D. Es la ÚNICA
+# lista: el 05-12-2026 el autoprogramador del panel volvió a meter dos análisis de canción
+# en el calendario (#595 y #522) porque la pausa vivía en dos sitios que él no leía.
+EN_PAUSA: frozenset[str] = frozenset({"spotlight"})
+
+
+def en_pausa(kind: str | None) -> bool:
+    return (kind or "") in EN_PAUSA
+
 
 def sale_sola(p) -> bool:
     """¿Puede publicarse esta propuesta el día D sin que nadie la toque?
 
     No, si el juicio al preparar la retuvo o la dejó para que la lea David, salvo que
-    él la haya forzado («publicar tal cual»)."""
-    return bool(p.force_publish) or (p.review_verdict not in VEREDICTOS_QUE_NO_SALEN)
+    él la haya forzado («publicar tal cual»). Tampoco si su kind está en pausa."""
+    if p.force_publish:
+        return True
+    return not en_pausa(getattr(p, "kind", None)) and p.review_verdict not in VEREDICTOS_QUE_NO_SALEN
 
 
 def fecha_atada(p) -> bool:
