@@ -2098,9 +2098,19 @@ def admin_proposals_auto_schedule(
     # Sale de aquí cuando pase el juicio o David la fuerce.
     retenidas = [p for p in valid if not sale_sola(p)]
     valid = [p for p in valid if sale_sola(p)]
-    from app.services.publishing import en_pausa
+    from app.services.publishing import (
+        PISO_POR_KIND,
+        VEREDICTOS_QUE_NO_SALEN,
+        en_pausa,
+        por_debajo_del_piso,
+    )
     for p in retenidas:
-        motivo = "en pausa" if en_pausa(p.kind) and not p.force_publish else "retenida por el juez"
+        if en_pausa(p.kind) and not p.force_publish:
+            motivo = "en pausa"
+        elif por_debajo_del_piso(p) and p.review_verdict not in VEREDICTOS_QUE_NO_SALEN:
+            motivo = f"nota por debajo de {PISO_POR_KIND[p.kind]}"
+        else:
+            motivo = "retenida por el juez"
         result.skipped.append({"id": p.id, "reason": motivo})
     if payload.ids:
         valid_ids = {p.id for p in valid} | {p.id for p in retenidas}
