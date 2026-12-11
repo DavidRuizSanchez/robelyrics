@@ -486,6 +486,22 @@ def _in_external(quote_norm: str) -> bool:
               for v in _external_verses())
 
 
+_ABRE_TITULO = "«\"“[*_"
+
+
+def _nombra_la_obra(body_md: str, pos: int | None) -> bool:
+    """¿La mención en `pos` (posición en el texto ORIGINAL) nombra una obra y no es
+    una frase corriente? Un título se escribe con mayúscula o entre comillas, cursiva o
+    enlace. «la carrera arranca con…» en minúscula no es la canción «La carrera», y
+    atribuía a ella un verso de «Correcaminos» (#490, 11-12-2026: retenida con 72-78)."""
+    if pos is None or pos >= len(body_md):
+        return True
+    if body_md[pos].isupper():
+        return True
+    previo = body_md[:pos].rstrip()
+    return bool(previo) and previo[-1] in _ABRE_TITULO
+
+
 def check_lyrics(db, body_md: str) -> LyricGuardReport:
     """Verifica todas las citas de letra del cuerpo contra el corpus real.
 
@@ -529,7 +545,8 @@ def check_lyrics(db, body_md: str) -> LyricGuardReport:
         body_md, body_norm, orig_to_norm,
         [a for a in {normalize(s.album) for s in songs if s.album} if a not in by_title])
     title_occ = [(p, t) for (p, t) in _title_occurrences(body_norm, titles_norm)
-                 if not _is_album_mention(p, t, body_norm, album_spans)]
+                 if not _is_album_mention(p, t, body_norm, album_spans)
+                 and _nombra_la_obra(body_md, norm_map[p] if p < len(norm_map) else None)]
 
     report = LyricGuardReport()
     for quote, start in extract_quotes(body_md):
