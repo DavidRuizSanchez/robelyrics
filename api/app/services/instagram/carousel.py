@@ -325,7 +325,8 @@ def render(topic: dict, specs: list[dict], slot: int = 1) -> tuple[list[str], bo
 
     for i, spec in enumerate(specs[1:], start=1):
         img = _slide(topic, spec, i, total, seed)
-        ruta = os.path.join(config.IMAGES_DIR, f"post_{seed}_{slot}_{i:02d}.jpg")
+        ruta = os.path.join(config.IMAGES_DIR,
+                            f"{imaging.prefijo_fichero(topic, seed)}_{slot}_{i:02d}.jpg")
         img.save(ruta, "JPEG", quality=92)
         rutas.append(ruta)
 

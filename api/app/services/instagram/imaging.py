@@ -205,6 +205,19 @@ _AI_STYLES = (
 )
 
 
+def prefijo_fichero(topic: dict, seed: int) -> str:
+    """Nombre en disco de las imágenes de un post: lleva el id del item.
+
+    Antes era solo `post_{seed}`, y la semilla sale del titular: dos versos de la
+    misma canción (el titular es la canción) escribían en los MISMOS ficheros. El
+    que se preparaba después pisaba al otro, y el primero salía con las slides
+    ajenas. Medido el 11-12-2026: el #264 salió con las del #273 y el #387 con las
+    del #403; en cola, el #607 llevaba las del #608 («Guerrero» sobre otro verso).
+    """
+    item_id = topic.get("item_id")
+    return f"post_{item_id}_{seed}" if item_id else f"post_{seed}"
+
+
 def _ai_prompt(subject: str, seed: int) -> str:
     """Prompt FIGURATIVO y temático (no manchas abstractas). Describe una escena u
     objeto simbólico CONCRETO que representa el tema real del post, con la paleta de
@@ -449,7 +462,7 @@ def generate(topic: dict, slot: int = 1) -> tuple[str, bool]:
         ty += line_h
 
     os.makedirs(config.IMAGES_DIR, exist_ok=True)
-    path = os.path.join(config.IMAGES_DIR, f"post_{seed}_{slot}.jpg")
+    path = os.path.join(config.IMAGES_DIR, f"{prefijo_fichero(topic, seed)}_{slot}.jpg")
     img.convert("RGB").save(path, "JPEG", quality=92)
     logger.info("[IMG] Imagen generada: %s (foto_real=%s)", path, used_photo)
     return path, used_photo
