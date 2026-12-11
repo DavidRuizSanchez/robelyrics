@@ -30,7 +30,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-VERSION_CACHE = 1
+VERSION_CACHE = 2
 MAX_EDICIONES = 6
 
 # Instrumentos de MusicBrainz (inglés) → como se dicen aquí. Lo que no está en la lista
@@ -174,7 +174,9 @@ def datos_de_pista(recording: dict, nombres: dict[str, str]) -> list[DatoCancion
 
     ms = recording.get("length")
     if isinstance(ms, int) and ms > 20_000:
-        seg = round(ms / 1000)
+        # Truncado, como lo enseñan los reproductores y las tiendas: 189.586 ms es 3:09.
+        # Redondeado daba 3:10 y el fact-check lo tumbaba contra la web (11-12-2026).
+        seg = ms // 1000
         out.append(DatoCancion("duracion", f"{seg // 60}:{seg % 60:02d}", fuente))
     return out
 
@@ -373,8 +375,11 @@ def estructura(lineas: list[tuple[int, str, int | None]], duracion: int | None
             partes.append("pasa mucho más tiempo del habitual sin un verso nuevo "
                           + _y(huecos) + " (de un arranque de verso al siguiente)")
         if duracion and duracion - tiempos[-1][1] >= MIN_CIERRE_S:
-            partes.append(f"el último verso arranca en el {_mmss(tiempos[-1][1])} y la "
-                          f"canción dura {_mmss(duracion)}")
+            # «Unos N s» y no la duración exacta: la de la letra sincronizada no es la
+            # de las tiendas, y un segundo de diferencia lo tumba el fact-check.
+            resto = int(round((duracion - tiempos[-1][1]) / 5) * 5)
+            partes.append(f"tras el último verso (arranca en el {_mmss(tiempos[-1][1])}) "
+                          f"quedan unos {resto} segundos de canción")
     if len(partes) < 2:
         return None
     return DatoCancion("estructura", "; ".join(partes),

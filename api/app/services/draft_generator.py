@@ -1175,6 +1175,18 @@ def hechos_de_propuesta(db, p: ContentProposal) -> str:
         return ""
 
 
+def _biografia(db, titulo: str) -> str:
+    """Lo que la biografía autorizada cuenta del título: material propio que el juez
+    tiene que ver (Batiz y Javi Isasi en «Menamoro», 11-12-2026)."""
+    from app.services.corpus_for_queries import pasajes_autorizados
+
+    try:
+        return pasajes_autorizados(db, titulo)
+    except Exception as exc:  # noqa: BLE001 — sin libro, el resto sigue
+        logger.warning("draft: biografía autorizada de «%s»: %s", titulo, exc)
+        return ""
+
+
 def material_propio_de_propuesta(db, p: ContentProposal) -> str:
     """Fichas publicadas y letras de la entidad de la propuesta (lo que el fact-check
     puede dar por bueno sin ir a la web)."""
@@ -1187,20 +1199,16 @@ def material_propio_de_propuesta(db, p: ContentProposal) -> str:
         al = db.get(Album, p.source_id)
         if al:
             return "\n\n".join(x for x in (_fichas_propias(db, "album", al),
-                                            _letras_del_disco(db, "album", al)) if x)
+                                            _letras_del_disco(db, "album", al),
+                                            _biografia(db, al.title)) if x)
     es_cancion = (cat is not None and cat[0] == "song") or (
         p.kind == "spotlight" and p.source_type == "song")
     if es_cancion and p.source_id:
         so = db.get(Song, p.source_id)
         if so:
-            from app.services.corpus_for_queries import pasajes_autorizados
-            try:
-                libro = pasajes_autorizados(db, so.title)
-            except Exception as exc:  # noqa: BLE001 — sin libro, el resto sigue
-                logger.warning("draft: biografía autorizada de «%s»: %s", so.title, exc)
-                libro = ""
             return "\n\n".join(x for x in (_fichas_propias(db, "song", so),
-                                            so.lyrics_clean or "", libro) if x)
+                                            so.lyrics_clean or "",
+                                            _biografia(db, so.title)) if x)
     if p.source_type == "tema" and getattr(p, "tema", None):
         return hechos_de_propuesta(db, p)
     return ""

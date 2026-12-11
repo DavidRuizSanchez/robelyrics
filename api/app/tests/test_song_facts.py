@@ -33,7 +33,7 @@ def test_una_pista_da_musicos_grabacion_y_duracion():
     assert lineas[1] == ("Grabación de la canción: grabada en La Casa de Iñaki (entre octubre "
                          "de 2001 y enero de 2002); mezclada en La Casa de Iñaki (enero de "
                          "2002); producción de Uoho.")
-    assert lineas[2] == "Duración de la canción: 3:10."
+    assert lineas[2] == "Duración de la canción: 3:09."  # truncado, como en las tiendas
 
 
 def test_sin_relaciones_no_inventa_nada():
@@ -135,3 +135,8 @@ def test_sin_tiempos_no_se_inventa_el_ritmo():
     assert "voz entra" not in v and "sin un verso nuevo" not in v
     assert "se repite entera" in v
     assert sf.estructura(sin[:3], 190) is None
+
+
+def test_el_cierre_se_dice_aproximado():
+    v = sf.estructura(MENAMORO_LINEAS, 230).valor
+    assert "tras el último verso (arranca en el 2:58) quedan unos 50 segundos" in v
