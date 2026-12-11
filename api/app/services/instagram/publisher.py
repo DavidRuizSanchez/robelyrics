@@ -323,6 +323,9 @@ def _topic_from_item(db: Session, item: InstagramQueueItem) -> dict:
         # Semilla estable de la rotación de moldes del caption: re-preparar un
         # item no debe cambiarle el texto por sorpresa.
         "content_key": item.content_key or "",
+        # Para el nombre de las imágenes en disco: sin él, dos posts con el mismo
+        # titular se pisaban los ficheros (`imaging.prefijo_fichero`).
+        "item_id": item.id,
     }
     if item.blog_post_id:
         post = db.get(Post, item.blog_post_id)
