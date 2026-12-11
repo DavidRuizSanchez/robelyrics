@@ -356,11 +356,17 @@ def estructura(lineas: list[tuple[int, str, int | None]], duracion: int | None
     firmas: dict[tuple[str, ...], list[int]] = {}
     for e, ls in estrofas.items():
         firmas.setdefault(tuple(ls), []).append(e)
+    orden = list(estrofas)  # estrofas en orden de aparición
     partes.append(f"{len(estrofas)} estrofas")
     for firma, cuales in firmas.items():
         if len(cuales) >= 2 and len(firma) >= 2:
-            primera = next(t for e, t, _ in versos if e == cuales[0])
-            partes.append(f"la que empieza «{primera}» se repite entera {len(cuales)} veces")
+            # Con su número y sus DOS primeros versos: dando solo el primero, el redactor
+            # le pegaba delante el último de la estrofa anterior («Un pedacito del cielo /
+            # ¿Quién me registra…», «Y en los nenúfares me aposaré / Sucio…», 11-12-2026).
+            inicio = " / ".join(t for e, t, _ in versos if e == cuales[0])
+            inicio = " / ".join(inicio.split(" / ")[:2])
+            numeros = _y([f"la {orden.index(c) + 1}.ª" for c in cuales])
+            partes.append(f"{numeros} estrofa son la misma, la que empieza «{inicio}»")
     tiempos = [(t, s) for _, t, s in versos if s is not None]
     if len(tiempos) >= 0.7 * len(versos):
         if tiempos[0][1] >= MIN_ENTRADA_S:

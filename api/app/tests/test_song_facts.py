@@ -121,7 +121,8 @@ def test_la_estructura_sale_de_la_letra_sincronizada():
     assert d is not None and d.campo == "estructura"
     v = d.valor
     assert v.startswith("4 estrofas")  # la acotación «*Robe tosiendo*» no es estrofa
-    assert "«¿Quién me registra en los controles?» se repite entera 2 veces" in v
+    assert ("la 2.ª y la 4.ª estrofa son la misma, la que empieza «¿Quién me registra en "
+            "los controles? / ¿Dónde esta el dedo acusador?»") in v
     assert "la voz entra en el 0:33" in v
     assert "del 0:47 al 1:04" in v and "del 1:38 al 1:54" in v and "del 2:07 al 2:24" in v
     assert "solo" not in v and "guitarra" not in v  # un hueco no dice qué suena
@@ -133,7 +134,7 @@ def test_sin_tiempos_no_se_inventa_el_ritmo():
     sin = [(e, t, None) for e, t, _ in MENAMORO_LINEAS]
     v = sf.estructura(sin, 190).valor
     assert "voz entra" not in v and "sin un verso nuevo" not in v
-    assert "se repite entera" in v
+    assert "son la misma" in v
     assert sf.estructura(sin[:3], 190) is None
 
 
