@@ -30,7 +30,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-VERSION_CACHE = 2
+VERSION_CACHE = 3
 MAX_EDICIONES = 6
 
 # Instrumentos de MusicBrainz (inglés) → como se dicen aquí. Lo que no está en la lista
@@ -172,12 +172,9 @@ def datos_de_pista(recording: dict, nombres: dict[str, str]) -> list[DatoCancion
     if partes:
         out.append(DatoCancion("grabacion", "; ".join(partes), fuente))
 
-    ms = recording.get("length")
-    if isinstance(ms, int) and ms > 20_000:
-        # Truncado, como lo enseñan los reproductores y las tiendas: 189.586 ms es 3:09.
-        # Redondeado daba 3:10 y el fact-check lo tumbaba contra la web (11-12-2026).
-        seg = ms // 1000
-        out.append(DatoCancion("duracion", f"{seg // 60}:{seg % 60:02d}", fuente))
+    # La duración NO se da (11-12-2026): cada fuente la redondea a su manera (3:09 o
+    # 3:10, 2:22 o 2:23) y el fact-check tumbaba el texto por un segundo. No dice nada
+    # de cómo es la canción.
     return out
 
 

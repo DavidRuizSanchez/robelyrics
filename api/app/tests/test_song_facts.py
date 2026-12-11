@@ -25,7 +25,7 @@ MENAMORO = {
 }
 
 
-def test_una_pista_da_musicos_grabacion_y_duracion():
+def test_una_pista_da_musicos_y_grabacion_sin_duracion():
     lineas = [d.linea() for d in sf.datos_de_pista(MENAMORO, NOMBRES)]
     assert lineas[0] == ("Músicos de la grabación de la canción: Uoho (guitarra eléctrica), "
                          "Iñaki Cantera (batería), Miguel Colino (bajo eléctrico) y Robe "
@@ -33,7 +33,8 @@ def test_una_pista_da_musicos_grabacion_y_duracion():
     assert lineas[1] == ("Grabación de la canción: grabada en La Casa de Iñaki (entre octubre "
                          "de 2001 y enero de 2002); mezclada en La Casa de Iñaki (enero de "
                          "2002); producción de Uoho.")
-    assert lineas[2] == "Duración de la canción: 3:09."  # truncado, como en las tiendas
+    # Sin duración: cada fuente la redondea a su manera y el fact-check la tumbaba.
+    assert len(lineas) == 2
 
 
 def test_sin_relaciones_no_inventa_nada():
