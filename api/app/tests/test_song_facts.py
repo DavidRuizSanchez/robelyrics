@@ -25,7 +25,7 @@ MENAMORO = {
 }
 
 
-def test_una_pista_da_musicos_grabacion_y_duracion():
+def test_una_pista_da_musicos_y_grabacion_sin_duracion():
     lineas = [d.linea() for d in sf.datos_de_pista(MENAMORO, NOMBRES)]
     assert lineas[0] == ("Músicos de la grabación de la canción: Uoho (guitarra eléctrica), "
                          "Iñaki Cantera (batería), Miguel Colino (bajo eléctrico) y Robe "
@@ -33,7 +33,8 @@ def test_una_pista_da_musicos_grabacion_y_duracion():
     assert lineas[1] == ("Grabación de la canción: grabada en La Casa de Iñaki (entre octubre "
                          "de 2001 y enero de 2002); mezclada en La Casa de Iñaki (enero de "
                          "2002); producción de Uoho.")
-    assert lineas[2] == "Duración de la canción: 3:09."  # truncado, como en las tiendas
+    # Sin duración: cada fuente la redondea a su manera y el fact-check la tumbaba.
+    assert len(lineas) == 2
 
 
 def test_sin_relaciones_no_inventa_nada():
@@ -121,7 +122,8 @@ def test_la_estructura_sale_de_la_letra_sincronizada():
     assert d is not None and d.campo == "estructura"
     v = d.valor
     assert v.startswith("4 estrofas")  # la acotación «*Robe tosiendo*» no es estrofa
-    assert "«¿Quién me registra en los controles?» se repite entera 2 veces" in v
+    assert ("la 2.ª y la 4.ª estrofa son la misma, la que empieza «¿Quién me registra en "
+            "los controles? / ¿Dónde esta el dedo acusador?»") in v
     assert "la voz entra en el 0:33" in v
     assert "del 0:47 al 1:04" in v and "del 1:38 al 1:54" in v and "del 2:07 al 2:24" in v
     assert "solo" not in v and "guitarra" not in v  # un hueco no dice qué suena
@@ -133,7 +135,7 @@ def test_sin_tiempos_no_se_inventa_el_ritmo():
     sin = [(e, t, None) for e, t, _ in MENAMORO_LINEAS]
     v = sf.estructura(sin, 190).valor
     assert "voz entra" not in v and "sin un verso nuevo" not in v
-    assert "se repite entera" in v
+    assert "son la misma" in v
     assert sf.estructura(sin[:3], 190) is None
 
 

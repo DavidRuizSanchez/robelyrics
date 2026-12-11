@@ -101,6 +101,28 @@ def nombres_dudosos(db, cuerpo: str) -> list[tuple[str, str]]:
     return list(dict.fromkeys(out))
 
 
+# Lo que el foco no puede recortar: los datos que el listón exige y los de la
+# estructura y el lugar en el disco (hechos duros de una canción).
+PROTEGIDOS_DEL_FOCO = ("Estructura de la canción", "Lugar en el disco")
+
+
+def recorte_pierde_lo_exigido(original: str, recortado: str, hard_facts: str, lst) -> bool:
+    """¿El recorte del foco se lleva lo que el texto contaba de los datos exigidos?
+    Se mira por las claves (nombres y cifras) de esas líneas de los hechos duros: si el
+    original nombraba al menos una y el recorte pierde la mitad o más, sí."""
+    from app.services.corpus_for_queries import claves_de
+
+    prefijos = tuple({pre for p in (lst.exigibles if lst else []) for pre in p.cubierto_por}
+                     | set(PROTEGIDOS_DEL_FOCO))
+    lineas = [ln for ln in (hard_facts or "").splitlines() if ln.startswith(prefijos)]
+    claves = {c.lower() for ln in lineas for c in claves_de(ln.split(":", 1)[-1])}
+    antes = {c for c in claves if c in (original or "").lower()}
+    if not antes:
+        return False
+    perdidas = {c for c in antes if c not in (recortado or "").lower()}
+    return len(perdidas) * 2 >= len(antes)
+
+
 def cascada_en_seco(db, *, kind: str, subject: str, title: str, body_md: str,
                     hard_facts: str = "", tipo_pieza: str | None = None,
                     usar_web: bool = True, material_propio: str = "",
@@ -117,7 +139,13 @@ def cascada_en_seco(db, *, kind: str, subject: str, title: str, body_md: str,
     # contexto de casa, y el foco tomaba ese contexto por desvío (igual que el día D).
     f = check_focus(cuerpo, subject, focus=lst.enfoque() if lst else "") if foco else None
     if f is not None and not f.ok:
-        if f.trimmed_body_md:
+        if f.trimmed_body_md and recorte_pierde_lo_exigido(cuerpo, f.trimmed_body_md,
+                                                           hard_facts, lst):
+            # El recorte se llevaba la música (o la grabación) de un análisis de canción,
+            # y el juez de rigor decía después «no desarrolla la música» de un texto que
+            # sí la traía: 58 frente a 82 sobre el MISMO texto (#576, 11-12-2026).
+            logger.info("[gates] foco: el recorte quitaba lo que exige el listón; no se recorta")
+        elif f.trimmed_body_md:
             cuerpo = f.trimmed_body_md
         else:
             return Juicio(False, "foco", [f"deriva sin recorte limpio (foco {f.score})"],
