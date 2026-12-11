@@ -57,13 +57,43 @@ CAP_EXEMPT_KINDS = {"anniversary", "album-anniversary"}
 # intentos en dos retenidas y una noticia sin artículo.
 VEREDICTOS_QUE_NO_SALEN = ("retenida", "para_tu_lectura")
 
+# Kinds en pausa: no se proponen, no se programan y no salen solos el día D. Es la ÚNICA
+# lista: el 05-12-2026 el autoprogramador del panel volvió a meter dos análisis de canción
+# en el calendario (#595 y #522) porque la pausa vivía en dos sitios que él no leía.
+# Vacía desde el 11-12-2026: los análisis de canción vuelven, ya con material musical
+# propio (grabación, estructura, biografía autorizada) y solo sale lo que pasa el juez.
+# Para pausar un kind otra vez: frozenset({"spotlight"}).
+EN_PAUSA: frozenset[str] = frozenset()
+
+
+def en_pausa(kind: str | None) -> bool:
+    return (kind or "") in EN_PAUSA
+
+
+# Nota mínima para salir sola, por kind. Un «pasa» del juez llega desde 50 (con
+# reparos), y los análisis de canción con 58 eran correctos pero planos: «no describe
+# cómo suena», «repite la formación» (medido el 11-12-2026). Vuelven del parón con el
+# listón de un buen post, no con el de un aprobado raspado. Por debajo, solo con
+# «publicar tal cual».
+PISO_POR_KIND: dict[str, int] = {"spotlight": 70}
+
+
+def por_debajo_del_piso(p) -> bool:
+    piso = PISO_POR_KIND.get(getattr(p, "kind", None) or "")
+    return piso is not None and (getattr(p, "review_score", None) or 0) < piso
+
 
 def sale_sola(p) -> bool:
     """¿Puede publicarse esta propuesta el día D sin que nadie la toque?
 
     No, si el juicio al preparar la retuvo o la dejó para que la lea David, salvo que
-    él la haya forzado («publicar tal cual»)."""
-    return bool(p.force_publish) or (p.review_verdict not in VEREDICTOS_QUE_NO_SALEN)
+    él la haya forzado («publicar tal cual»). Tampoco si su kind está en pausa o no
+    llega a la nota mínima de su kind."""
+    if p.force_publish:
+        return True
+    return (not en_pausa(getattr(p, "kind", None))
+            and p.review_verdict not in VEREDICTOS_QUE_NO_SALEN
+            and not por_debajo_del_piso(p))
 
 
 def fecha_atada(p) -> bool:

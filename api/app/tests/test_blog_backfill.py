@@ -418,6 +418,32 @@ def test_el_autoprogramador_no_programa_lo_retenido(db):
     assert {"id": retenida.id, "reason": "retenida por el juez"} in res.skipped
 
 
+def test_el_autoprogramador_no_programa_lo_que_esta_en_pausa(db, monkeypatch):
+    """#595 y #522 (análisis de canción) volvieron al calendario el 05-12-2026 con los
+    spotlights en pausa: la pausa vivía donde el autoprogramador no miraba."""
+    from app.routers.admin import AutoScheduleIn, admin_proposals_auto_schedule
+    from app.services import publishing
+
+    monkeypatch.setattr(publishing, "EN_PAUSA", frozenset({"spotlight"}))
+    pausada = _prop(db, "Menamoro", dias=0, kind="spotlight", status="approved",
+                    scheduled_for=None, review_verdict="pasa", review_score=80)
+    res = admin_proposals_auto_schedule(AutoScheduleIn(weeks=4), db=db, _admin=None)
+    assert pausada.status == "approved" and pausada.scheduled_for is None
+    assert {"id": pausada.id, "reason": "en pausa"} in res.skipped
+
+
+def test_en_pausa_no_sale_sola_salvo_forzada(monkeypatch):
+    from app.services import publishing
+
+    monkeypatch.setattr(publishing, "EN_PAUSA", frozenset({"spotlight"}))
+    p = ContentProposal(kind="spotlight", review_verdict="pasa", force_publish=False)
+    assert not publishing.sale_sola(p)
+    p.force_publish = True
+    assert publishing.sale_sola(p)
+    assert publishing.sale_sola(ContentProposal(kind="evergreen", review_verdict="pasa",
+                                                force_publish=False))
+
+
 def _juicio_fijo(monkeypatch, juicio):
     from app.services import draft_generator as dg
 
@@ -459,3 +485,29 @@ def test_para_tu_lectura_no_sale_sola_y_si_con_tu_ok(db, gates):
     db.commit()
     mp.run(db, HOY)
     assert gates["publicados"] == ["Destrozares"]
+
+
+def test_un_analisis_de_cancion_por_debajo_de_70_no_sale_solo():
+    """11-12-2026: los análisis vuelven con el listón de un buen post. Un «pasa» con 58
+    (correcto pero plano) solo sale con «publicar tal cual»."""
+    from app.services import publishing
+
+    p = ContentProposal(kind="spotlight", review_verdict="pasa", review_score=58,
+                        force_publish=False)
+    assert not publishing.sale_sola(p)
+    p.review_score = 72
+    assert publishing.sale_sola(p)
+    p.review_score, p.force_publish = 58, True
+    assert publishing.sale_sola(p)
+    assert publishing.sale_sola(ContentProposal(kind="evergreen", review_verdict="pasa",
+                                                review_score=55, force_publish=False))
+
+
+def test_el_autoprogramador_dice_que_falta_nota(db):
+    from app.routers.admin import AutoScheduleIn, admin_proposals_auto_schedule
+
+    flojo = _prop(db, "Menamoro", dias=0, kind="spotlight", status="approved",
+                  scheduled_for=None, review_verdict="pasa", review_score=58)
+    res = admin_proposals_auto_schedule(AutoScheduleIn(weeks=4), db=db, _admin=None)
+    assert flojo.status == "approved" and flojo.scheduled_for is None
+    assert {"id": flojo.id, "reason": "nota por debajo de 70"} in res.skipped
