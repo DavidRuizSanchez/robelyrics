@@ -67,7 +67,7 @@ def _days_until(today: date, month: int, day: int) -> int:
     return (target - today).days
 
 
-def _pick_spotlight_song(db, today: date):
+def _pick_spotlight_song(db, today: date, excluir: frozenset[int] = frozenset()):
     """Elige 1 canción para "canción de la semana" con la misma rotación
     determinista que publish_song_spotlight, pero saltando las que ya tienen
     propuesta viva o post reciente (dedup por content_key, 365 días).
@@ -92,6 +92,8 @@ def _pick_spotlight_song(db, today: date):
     medidas = 0
     for offset in range(len(rows)):
         cand = rows[(idx + offset) % len(rows)]
+        if cand.id in excluir:
+            continue
         ck = content_key_for("spotlight", song_id=cand.id)
         if is_duplicate(db, ck):
             continue
@@ -113,11 +115,13 @@ def _pick_spotlight_song(db, today: date):
 
 
 SPOTLIGHT_MEDIDAS_MAX = 4
-# EN PAUSA desde el 01-12-2026 (David): el redactor de análisis de canción no pasa el
-# juez ni con material. «So payaso», con 3 datos musicales corroborados, sacó 38: el
-# texto no llevaba ninguno y estaba lleno de cautelas. Vuelve cuando se rehaga «por
-# historias», como los discos y las noticias. El filtro de material ya queda puesto.
-# La pausa vive en `publishing.EN_PAUSA` (una sola lista para proponer y programar).
+# Dos por semana desde el 11-12-2026: el banco se quedaba vacío y el calendario con
+# huecos. Solo se programa lo que pasa el juez, así que proponer de más no publica de más.
+SPOTLIGHTS_POR_SEMANA = 2
+# En pausa del 01-12 al 11-12-2026: «So payaso», con 3 datos musicales corroborados,
+# sacó 38. Volvieron con material propio (grabación de MusicBrainz y Wikipedia, la
+# estructura de la letra sincronizada, la biografía autorizada): medido en seco, 78 y
+# 58. La pausa vive en `publishing.EN_PAUSA` (una sola lista para proponer y programar).
 from app.services.publishing import en_pausa  # noqa: E402
 
 SPOTLIGHTS_EN_PAUSA = en_pausa("spotlight")
@@ -212,12 +216,18 @@ def main() -> None:
                     "recommended_date": ev,
                 })
 
-        # --- Spotlight: "canción de la semana" (1/semana, rotación) ---
-        spot = None if SPOTLIGHTS_EN_PAUSA else _pick_spotlight_song(db, today)
+        # --- Spotlight: análisis de canción (SPOTLIGHTS_POR_SEMANA, rotación) ---
+        elegidas: list = []
         if SPOTLIGHTS_EN_PAUSA:
-            print("  spotlight: en pausa (SPOTLIGHTS_EN_PAUSA)")
-        if spot:
-            song, spot_ck = spot
+            print("  spotlight: en pausa (publishing.EN_PAUSA)")
+        else:
+            for _ in range(SPOTLIGHTS_POR_SEMANA):
+                spot = _pick_spotlight_song(db, today,
+                                            frozenset(s.id for s, _ck in elegidas))
+                if not spot:
+                    break
+                elegidas.append(spot)
+        for song, spot_ck in elegidas:
             actualidad.append({
                 "kind": "spotlight",
                 "source_type": "song",

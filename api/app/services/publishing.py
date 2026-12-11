@@ -60,7 +60,10 @@ VEREDICTOS_QUE_NO_SALEN = ("retenida", "para_tu_lectura")
 # Kinds en pausa: no se proponen, no se programan y no salen solos el día D. Es la ÚNICA
 # lista: el 05-12-2026 el autoprogramador del panel volvió a meter dos análisis de canción
 # en el calendario (#595 y #522) porque la pausa vivía en dos sitios que él no leía.
-EN_PAUSA: frozenset[str] = frozenset({"spotlight"})
+# Vacía desde el 11-12-2026: los análisis de canción vuelven, ya con material musical
+# propio (grabación, estructura, biografía autorizada) y solo sale lo que pasa el juez.
+# Para pausar un kind otra vez: frozenset({"spotlight"}).
+EN_PAUSA: frozenset[str] = frozenset()
 
 
 def en_pausa(kind: str | None) -> bool:
