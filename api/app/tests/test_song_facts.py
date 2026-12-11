@@ -90,3 +90,48 @@ def test_el_liston_da_la_musica_por_cubierta_con_estos_datos():
               "(2002).\n" + sf.datos_de_pista(MENAMORO, NOMBRES)[0].linea())
     claves = [p.clave for p in liston("song-analysis", hechos).exigibles]
     assert "musica" in claves
+
+
+# Las líneas reales de «Menamoro» en `lines` (prod, 11-12-2026): (estrofa, texto, segundo).
+MENAMORO_LINEAS = [
+    (0, "Yo del aire me enamoro", 33), (0, "Y hago siempre lo que quiero", 36),
+    (0, "Vámonos de vuelta al moro", 40), (0, "Y nos llaman los culeros", 43),
+    (0, "Que traemos, dentro del culo", 45), (0, "Un pedacito del cielo", 47),
+    (1, "¿Quién me registra en los controles?", 64), (1, "¿Dónde esta el dedo acusador?", 67),
+    (1, "Jefe, ¡vengo de coger flores", 70), (1, "De una frontera del amor!", 73),
+    (1, "No vi la playa, pero sé de la espuma", 77),
+    (1, "Y un acantilado baja de tu cintura", 80),
+    (1, "¿Alguien quiere comprar algo pa' poder fumar?", 84),
+    (1, "Y toser, y toser, y toser, y esputar", 91), (1, "Y toser y toser, y toser y flipar", 98),
+    (2, "De un sitio a otro todo cambia", 114), (2, "Yo hago siempre lo que quiero", 117),
+    (2, "De Colombia hasta Tailandia", 120), (2, "Y nos llaman los culeros", 124),
+    (2, "Que traemos dentro del culo", 126), (2, "Un pedacito del cielo", 127),
+    (3, "¿Quién me registra en los controles?", 144), (3, "¿Dónde esta el dedo acusador?", 148),
+    (3, "Jefe, vengo de coger flores", 151), (3, "De una frontera del amor", 154),
+    (3, "No vi la playa, pero sé de la espuma", 158),
+    (3, "Y un acantilado baja de tu cintura", 161),
+    (3, "¿Alguien quiere comprar algo pa' poder fumar?", 164),
+    (3, "Y toser, y toser, y toser, y esputar", 171), (3, "Y toser y toser, y toser y flipar", 178),
+    (4, "*Robe tosiendo*", None),
+]
+
+
+def test_la_estructura_sale_de_la_letra_sincronizada():
+    d = sf.estructura(MENAMORO_LINEAS, 190)
+    assert d is not None and d.campo == "estructura"
+    v = d.valor
+    assert v.startswith("4 estrofas")  # la acotación «*Robe tosiendo*» no es estrofa
+    assert "«¿Quién me registra en los controles?» se repite entera 2 veces" in v
+    assert "la voz entra en el 0:33" in v
+    assert "del 0:47 al 1:04" in v and "del 1:38 al 1:54" in v and "del 2:07 al 2:24" in v
+    assert "solo" not in v and "guitarra" not in v  # un hueco no dice qué suena
+    assert "dura" not in v  # 12 s del último verso al final: no es un cierre que contar
+    assert d.linea().startswith("Estructura de la canción")
+
+
+def test_sin_tiempos_no_se_inventa_el_ritmo():
+    sin = [(e, t, None) for e, t, _ in MENAMORO_LINEAS]
+    v = sf.estructura(sin, 190).valor
+    assert "voz entra" not in v and "sin un verso nuevo" not in v
+    assert "se repite entera" in v
+    assert sf.estructura(sin[:3], 190) is None

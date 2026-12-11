@@ -70,7 +70,9 @@ class DatoCancion:
                   "grabacion": "Grabación de la canción",
                   "duracion": "Duración de la canción",
                   "musicos_disco": ("Músicos del disco (tocan en el disco; la fuente no "
-                                    "dice quién toca en esta canción en concreto)")}[self.campo]
+                                    "dice quién toca en esta canción en concreto)"),
+                  "estructura": ("Estructura de la canción (de los tiempos de su letra "
+                                 "sincronizada)")}[self.campo]
         return f"{rotulo}: {self.valor}."
 
 
@@ -322,14 +324,87 @@ def datos_del_disco_por_pista(db, album, *, refrescar: bool = False) -> dict:
     return pistas
 
 
+# La estructura sale de la letra sincronizada (`lines.start_seconds`, de LRCLIB): 134
+# de las 153 canciones la tienen (11-12-2026). Es el único dato de «cómo está hecha»
+# la canción que no hay que inventar: cuándo entra la voz, qué estrofa se repite y
+# dónde pasa mucho tiempo sin letra nueva. QUÉ suena en esos huecos no lo dice: un
+# hueco no es «un solo de guitarra».
+MIN_HUECO_S = 12      # segundos de más sobre el ritmo habitual entre versos
+MIN_ENTRADA_S = 8     # una voz que entra antes no es una intro que contar
+MIN_CIERRE_S = 15
+_ANOTACION = re.compile(r"^\s*[\[*(].*[\]*)]\s*$")
+
+
+def _mmss(seg: int) -> str:
+    return f"{seg // 60}:{seg % 60:02d}"
+
+
+def estructura(lineas: list[tuple[int, str, int | None]], duracion: int | None
+               ) -> DatoCancion | None:
+    """`lineas`: (estrofa, texto, segundo en que arranca) en orden. None si no hay
+    tiempos bastantes para decir nada con fundamento."""
+    versos = [(e, t.strip(), s) for e, t, s in lineas if t.strip() and not _ANOTACION.match(t)]
+    if len(versos) < 4:
+        return None
+    partes: list[str] = []
+    # Estrofas que se repiten enteras (mismo texto salvo puntuación).
+    estrofas: dict[int, list[str]] = {}
+    for e, t, _ in versos:
+        estrofas.setdefault(e, []).append(_norm(t))
+    firmas: dict[tuple[str, ...], list[int]] = {}
+    for e, ls in estrofas.items():
+        firmas.setdefault(tuple(ls), []).append(e)
+    partes.append(f"{len(estrofas)} estrofas")
+    for firma, cuales in firmas.items():
+        if len(cuales) >= 2 and len(firma) >= 2:
+            primera = next(t for e, t, _ in versos if e == cuales[0])
+            partes.append(f"la que empieza «{primera}» se repite entera {len(cuales)} veces")
+    tiempos = [(t, s) for _, t, s in versos if s is not None]
+    if len(tiempos) >= 0.7 * len(versos):
+        if tiempos[0][1] >= MIN_ENTRADA_S:
+            partes.append(f"la voz entra en el {_mmss(tiempos[0][1])}")
+        pasos = [b[1] - a[1] for a, b in zip(tiempos, tiempos[1:], strict=False)
+                 if b[1] >= a[1]]
+        habitual = sorted(pasos)[len(pasos) // 2] if pasos else 0
+        huecos = [f"del {_mmss(a[1])} al {_mmss(b[1])}"
+                  for a, b in zip(tiempos, tiempos[1:], strict=False)
+                  if b[1] - a[1] - habitual >= MIN_HUECO_S]
+        if huecos:
+            partes.append("pasa mucho más tiempo del habitual sin un verso nuevo "
+                          + _y(huecos) + " (de un arranque de verso al siguiente)")
+        if duracion and duracion - tiempos[-1][1] >= MIN_CIERRE_S:
+            partes.append(f"el último verso arranca en el {_mmss(tiempos[-1][1])} y la "
+                          f"canción dura {_mmss(duracion)}")
+    if len(partes) < 2:
+        return None
+    return DatoCancion("estructura", "; ".join(partes),
+                       [{"fuente": "LRCLIB", "dato": "letra sincronizada"}])
+
+
+def estructura_de_cancion(db, song) -> DatoCancion | None:
+    from sqlalchemy import select
+
+    from app.db.models import Line
+
+    filas = db.execute(select(Line.stanza_index, Line.text, Line.start_seconds)
+                       .where(Line.song_id == song.id).order_by(Line.line_index)).all()
+    return estructura([tuple(f) for f in filas], getattr(song, "duration_sec", None))
+
+
 def datos_de_cancion(db, song, *, refrescar: bool = False) -> list[DatoCancion]:
     """Los datos de la grabación de una canción de estudio. Si la pista no tiene músicos
-    en MusicBrainz, van los del disco, dichos como del disco."""
+    en MusicBrainz, van los del disco, dichos como del disco. Y su estructura, de la
+    letra sincronizada, en cualquier canción."""
+    propios: list[DatoCancion] = []
+    try:
+        est = estructura_de_cancion(db, song)
+    except Exception as exc:  # noqa: BLE001 — sin estructura, el resto sigue
+        logger.warning("[song_facts] estructura de «%s»: %s", song.title, exc)
+        est = None
     album = getattr(song, "album", None)
-    if album is None or album.kind not in ("studio", "ep"):
-        return []
-    pistas = datos_del_disco_por_pista(db, album, refrescar=refrescar)
-    propios = list(pistas.get(_norm(song.title)) or [])
-    if not any(d.campo == "musicos" for d in propios):
-        propios += pistas.get("__disco__") or []
-    return propios
+    if album is not None and album.kind in ("studio", "ep"):
+        pistas = datos_del_disco_por_pista(db, album, refrescar=refrescar)
+        propios = list(pistas.get(_norm(song.title)) or [])
+        if not any(d.campo == "musicos" for d in propios):
+            propios += pistas.get("__disco__") or []
+    return propios + ([est] if est else [])

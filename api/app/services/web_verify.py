@@ -15,6 +15,7 @@ import hashlib
 import json
 import logging
 import threading
+import time
 from pathlib import Path
 from urllib.parse import quote, unquote
 
@@ -25,6 +26,8 @@ logger = logging.getLogger(__name__)
 # El mount /app/data es read-only en prod → la caché va a un dir escribible.
 # /tmp persiste durante toda la vida del contenedor (cubre un batch entero).
 _CACHE_PATH = Path("/tmp/verification_cache.json")
+REINTENTOS_BUSQUEDA = 3
+ESPERA_REINTENTO_S = 3
 _LOCK = threading.Lock()
 
 _JUDGE_SYS = (
@@ -228,7 +231,16 @@ def classify_fact(claim: str, wiki_title: str = "", query: str = "") -> dict:
         if k in cache:
             return cache[k]
     estado: dict = {}
-    evidence = _gather_evidence(busqueda, [wiki_title] if wiki_title else [], estado)
+    for intento in range(REINTENTOS_BUSQUEDA):
+        # El 40101 de DataForSEO va a rachas de segundos: la #574 se resolvió a las
+        # 08:01:05 y falló a las 08:01:06. Reintentar cuando la búsqueda FALLA (no
+        # cuando no encuentra) evita retener piezas buenas por «buscador caído».
+        estado = {}
+        evidence = _gather_evidence(busqueda, [wiki_title] if wiki_title else [], estado)
+        if evidence.strip() or not estado.get("fallo"):
+            break
+        if intento + 1 < REINTENTOS_BUSQUEDA:
+            time.sleep(ESPERA_REINTENTO_S * (intento + 1))
     if not evidence.strip() and estado.get("fallo"):
         # La búsqueda no se pudo hacer: no es «no encontrado». Ni se cachea (si no, una
         # caída de DataForSEO dejaba el dato como no hallado para siempre) ni se trata

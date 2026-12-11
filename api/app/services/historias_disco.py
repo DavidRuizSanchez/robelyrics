@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import logging
 import re
-import time
 import unicodedata
 from dataclasses import asdict, dataclass, field
 
@@ -479,11 +478,7 @@ def historia_de_grabacion(hechos_duros: str) -> Historia | None:
 
 
 # La biografía autorizada se afirma como lo propio (`corpus_for_queries.OBRAS_AUTORIZADAS`).
-# Reintentos cuando la búsqueda web FALLA (no cuando no encuentra): el 40101 de
-# DataForSEO tumbaba historias buenas como «sin comprobar» (11-12-2026).
-REINTENTOS_WEB = 3
-
-
+# La biografía autorizada se afirma como lo propio (`corpus_for_queries.OBRAS_AUTORIZADAS`).
 def es_obra_autorizada(p: dict) -> bool:
     from app.services.corpus_for_queries import es_obra_autorizada as _autorizada
 
@@ -491,15 +486,10 @@ def es_obra_autorizada(p: dict) -> bool:
 
 
 def _clasificar_en_la_web(tramo: str) -> dict:
+    """`classify_fact` ya reintenta cuando la búsqueda FALLA (40101 de DataForSEO)."""
     from app.services.web_verify import classify_fact
 
-    res: dict = {}
-    for intento in range(REINTENTOS_WEB):
-        res = classify_fact(tramo) or {}
-        if not res.get("sin_red"):
-            return res
-        time.sleep(3 * (intento + 1))
-    return res
+    return classify_fact(tramo) or {}
 
 
 def _validar(db, h: dict, por_id: dict, hechos_duros: str, *, usar_web: bool

@@ -576,10 +576,19 @@ def material_musical(db, song) -> tuple[int, str]:
     if fondo:
         client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
         verificados, _ = corroborar(client, fondo, hechos, consultas, db=db)
+    # Los datos de la grabación y la estructura (MusicBrainz, Wikipedia, letra
+    # sincronizada) también son material musical afirmable (11-12-2026).
+    try:
+        from app.services.song_facts import datos_de_cancion
+        grabacion = [d for d in datos_de_cancion(db, song)
+                     if d.campo in ("musicos", "grabacion", "estructura")]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[draft] datos de la grabación de «%s»: %s", song.title, exc)
+        grabacion = []
     detalle = (f"{len(propios)} de Robe o su entorno, {len(verificados)} corroborado(s) de "
-               f"{len(web)} pasaje(s) web")
+               f"{len(web)} pasaje(s) web, {len(grabacion)} de la grabación o la estructura")
     logger.info("[draft] material musical de «%s»: %s", song.title, detalle)
-    return len(propios) + len(verificados), detalle
+    return len(propios) + len(verificados) + len(grabacion), detalle
 
 
 def _primary_keyword(p: ContentProposal) -> str:
@@ -1179,14 +1188,19 @@ def material_propio_de_propuesta(db, p: ContentProposal) -> str:
         if al:
             return "\n\n".join(x for x in (_fichas_propias(db, "album", al),
                                             _letras_del_disco(db, "album", al)) if x)
-    if cat is not None and cat[0] == "song" and p.source_id:
+    es_cancion = (cat is not None and cat[0] == "song") or (
+        p.kind == "spotlight" and p.source_type == "song")
+    if es_cancion and p.source_id:
         so = db.get(Song, p.source_id)
         if so:
-            return _fichas_propias(db, "song", so) + "\n\n" + (so.lyrics_clean or "")
-    if p.kind == "spotlight" and p.source_type == "song" and p.source_id:
-        so = db.get(Song, p.source_id)
-        if so:
-            return _fichas_propias(db, "song", so) + "\n\n" + (so.lyrics_clean or "")
+            from app.services.corpus_for_queries import pasajes_autorizados
+            try:
+                libro = pasajes_autorizados(db, so.title)
+            except Exception as exc:  # noqa: BLE001 — sin libro, el resto sigue
+                logger.warning("draft: biografía autorizada de «%s»: %s", so.title, exc)
+                libro = ""
+            return "\n\n".join(x for x in (_fichas_propias(db, "song", so),
+                                            so.lyrics_clean or "", libro) if x)
     if p.source_type == "tema" and getattr(p, "tema", None):
         return hechos_de_propuesta(db, p)
     return ""

@@ -970,16 +970,3 @@ def test_los_hechos_sin_claves_comunes_no_se_consultan(monkeypatch):
                         lambda *a: (_ for _ in ()).throw(AssertionError("sobra la llamada")))
     assert not hd._lo_dicen_los_hechos("Batiz puso el slide en Standby",
                                        "Duración de la canción: 3:30.")
-
-
-def test_la_web_se_reintenta_si_falla_la_red(monkeypatch):
-    llamadas = []
-
-    def clasificar(tramo):
-        llamadas.append(tramo)
-        return {"sin_red": True} if len(llamadas) < 2 else {"verdict": "supported"}
-
-    monkeypatch.setattr("app.services.web_verify.classify_fact", clasificar)
-    monkeypatch.setattr(hd.time, "sleep", lambda s: None)
-    assert hd._clasificar_en_la_web("algo")["verdict"] == "supported"
-    assert len(llamadas) == 2

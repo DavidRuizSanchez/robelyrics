@@ -19,6 +19,7 @@ def test_una_busqueda_fallida_no_se_cachea(monkeypatch):
         return ""
 
     monkeypatch.setattr(web_verify, "_gather_evidence", caida)
+    monkeypatch.setattr(web_verify, "ESPERA_REINTENTO_S", 0)
     r = web_verify.classify_fact("Destrozares se grabó en Berriz", query="x")
     assert r["verdict"] == "not_found" and r.get("sin_red") is True
     assert guardado == {}
@@ -80,3 +81,26 @@ def test_web_research_avisa_del_fallo(monkeypatch):
     estado: dict = {}
     assert news_research.web_research("x", estado=estado) == []
     assert estado.get("fallo") is True
+
+
+def test_una_caida_pasajera_se_reintenta(monkeypatch):
+    """El 40101 va a rachas de segundos: al segundo intento suele responder."""
+    from app.services import web_verify
+
+    monkeypatch.setattr(web_verify, "_load_cache", lambda: {})
+    monkeypatch.setattr(web_verify, "_save_cache", lambda c: None)
+    monkeypatch.setattr(web_verify, "ESPERA_REINTENTO_S", 0)
+    intentos = []
+
+    def a_rachas(query, wiki, estado=None):
+        intentos.append(1)
+        if len(intentos) == 1:
+            estado["fallo"] = True
+            return ""
+        return "Destrozares se grabó en Berriz, según la ficha."
+
+    monkeypatch.setattr(web_verify, "_gather_evidence", a_rachas)
+    monkeypatch.setattr("app.services.news_research._json",
+                        lambda *a, **k: {"verdict": "supported", "evidence": "x"})
+    r = web_verify.classify_fact("Destrozares se grabó en Berriz", query="x")
+    assert len(intentos) == 2 and not r.get("sin_red")

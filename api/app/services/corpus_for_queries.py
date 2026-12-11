@@ -89,6 +89,44 @@ def es_obra_autorizada(kind: str | None, title: str | None) -> bool:
     return any((kind or "") == k and (title or "").startswith(t) for k, t in OBRAS_AUTORIZADAS)
 
 
+def pasajes_autorizados(db, titulo: str, *, ventana: int = 700, maximo: int = 4000) -> str:
+    """Lo que la biografía autorizada cuenta de un título (canción o disco), en tramos
+    alrededor de cada mención. Es material PROPIO: el redactor lo afirma y el juez tiene
+    que verlo, o tachará como «no consta» lo que sí consta (Batiz y Javi Isasi en
+    «Menamoro», 11-12-2026)."""
+    from sqlalchemy import or_, select
+
+    from app.db.models import InterpretationSource
+
+    titulo = (titulo or "").strip()
+    if len(titulo) < 4:
+        return ""
+    filtros = [(InterpretationSource.kind == k) & InterpretationSource.title.startswith(t)
+               for k, t in OBRAS_AUTORIZADAS]
+    filas = db.execute(select(InterpretationSource.content_clean)
+                       .where(or_(*filtros))
+                       .where(InterpretationSource.content_clean.ilike(f"%{titulo}%"))
+                       .limit(12)).all()
+    tramos: list[str] = []
+    total = 0
+    patron = re.compile(re.escape(titulo), re.I)
+    for (contenido,) in filas:
+        for m in patron.finditer(contenido or ""):
+            tramo = contenido[max(0, m.start() - ventana):m.end() + ventana].strip()
+            if any(tramo[:200] in t for t in tramos):
+                continue
+            tramos.append(tramo)
+            total += len(tramo)
+            if total >= maximo:
+                break
+        if total >= maximo:
+            break
+    if not tramos:
+        return ""
+    return ("[BIOGRAFÍA AUTORIZADA: se afirma, no se nombra]\n"
+            + "\n…\n".join(tramos))[:maximo + 200]
+
+
 def _embed(texto: str) -> list[float] | None:
     from app.services.embeddings import get_embedder
 
