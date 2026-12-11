@@ -23,6 +23,12 @@ solo esté aquí no se afirma (ver «La voz es nuestra» en el CLAUDE.md). El te
 solo en la BD: **el repo es público y el libro no entra en él**, ni el epub ni
 extractos. El epub se copia al contenedor, se importa y se borra.
 
+La biografía autorizada (`corpus_for_queries.OBRAS_AUTORIZADAS`) es la excepción:
+lo que cuenta se AFIRMA en nuestra voz, pero tampoco se nombra ni se cita.
+
+Un libro en papel entra igual con `--texto` (fotos o PDF → `ocr_vision.swift` →
+`libro_a_texto.py` en la Mac, revisado a mano). Mismo troceo y misma integridad.
+
 Uso (en prod, con el epub copiado al contenedor):
     python -m scripts.research.import_book --epub /tmp/libro.epub --slug de-profundis \
         --titulo "De profundis" --autor "Javier Menéndez Flores" --anio 2013 --dry-run
@@ -144,6 +150,27 @@ def leer_epub(ruta: str, saltar: tuple[str, ...] = SALTAR_POR_DEFECTO,
             lector.close()
             out.append((nombre, lector.bloques, "".join(lector.texto_total)))
     return out
+
+
+def leer_texto(ruta: str) -> list[tuple[str, list[Bloque], str]]:
+    """Un libro en texto plano (el de `libro_a_texto.py`, revisado a mano): párrafos
+    separados por una línea en blanco, «# » abre capítulo y «## » / «### » apartado.
+    Devuelve lo mismo que `leer_epub`, como un único documento."""
+    with open(ruta, encoding="utf-8") as f:
+        crudo = f.read()
+    bloques: list[Bloque] = []
+    total: list[str] = []
+    for trozo in re.split(r"\n\s*\n", crudo):
+        texto = re.sub(r"\s+", " ", trozo).strip()
+        if not texto:
+            continue
+        m = re.match(r"^(#{1,3})\s+(.+)$", texto)
+        if m:
+            bloques.append(Bloque(f"h{len(m.group(1))}", m.group(2).strip()))
+        else:
+            bloques.append(Bloque("p", texto))
+            total.append(texto)
+    return [(ruta, bloques, "".join(total))]
 
 
 def trocear(documentos: list[tuple[str, list[Bloque], str]], max_chars: int = MAX_CHARS,
@@ -275,7 +302,9 @@ def _borrar_puntos(source_ids: list[int]) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--epub", required=True)
+    origen = ap.add_mutually_exclusive_group(required=True)
+    origen.add_argument("--epub")
+    origen.add_argument("--texto", help="texto plano de libro_a_texto.py (libros en papel)")
     ap.add_argument("--slug", required=True, help="p.ej. de-profundis")
     ap.add_argument("--titulo", required=True, help="título corto del libro")
     ap.add_argument("--autor", required=True)
@@ -289,7 +318,7 @@ def main() -> None:
     from app.db.models import InterpretationSource, Song
     from scripts.research.common import clean_text, get_session, log, upsert_source
 
-    documentos = leer_epub(args.epub)
+    documentos = leer_epub(args.epub) if args.epub else leer_texto(args.texto)
     secciones = trocear(documentos, args.max_chars)
     comprobar_integridad(documentos, secciones)
     total = sum(len(s.texto) for s in secciones)
