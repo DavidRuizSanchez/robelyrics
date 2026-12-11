@@ -164,7 +164,10 @@ def web_research(query: str, n: int = 6, *, estado: dict | None = None) -> list[
         # Medido en prod: viene por rachas, y el endpoint `regular` respondía mientras el
         # `advanced` daba 40101 con la misma consulta.
         intentos = ((consulta, _SERP), (corta, _SERP), (consulta, _SERP_REGULAR))
-        with httpx.Client(timeout=30.0) as c:
+        # El SERP en vivo tarda a veces casi 30 s (medido el 11-12-2026: 29,5 s), y con
+        # el tope en 30 un análisis perdía TODA su corroboración por timeouts en racha.
+        # Un timeout se reintenta como un 40101; el último se propaga.
+        with httpx.Client(timeout=60.0) as c:
             for i, (intento, endpoint) in enumerate(intentos):
                 if i:
                     time.sleep(2)
@@ -172,7 +175,13 @@ def web_research(query: str, n: int = 6, *, estado: dict | None = None) -> list[
                     "keyword": intento, "location_code": _LOCATION_ES,
                     "language_code": _LANG_ES, "depth": n,
                 }]
-                r = c.post(endpoint, auth=(login, pwd), json=etiquetar(payload, PROYECTO_DFS))
+                try:
+                    r = c.post(endpoint, auth=(login, pwd),
+                               json=etiquetar(payload, PROYECTO_DFS))
+                except httpx.TimeoutException:
+                    if i == len(intentos) - 1:
+                        raise
+                    continue
                 r.raise_for_status()
                 respuesta = r.json()
                 registrar(respuesta, PROYECTO_DFS)
