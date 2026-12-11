@@ -1,59 +1,36 @@
 """La biografía autorizada llega al juez del análisis de canción (11-12-2026)."""
 from __future__ import annotations
 
-import pytest
-from sqlalchemy import ARRAY as SA_ARRAY
-from sqlalchemy import JSON, MetaData, Text, create_engine
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
-from sqlalchemy.orm import Session
+from app.services.corpus_for_queries import tramos_autorizados
 
-from app.db.models import InterpretationSource
-from app.services.corpus_for_queries import pasajes_autorizados
+MENAMORO = ("De profundis · Yo, minoría absoluta",
+            "Relleno " * 200 + "el guitarrista Batiz le metió el slide a «Menamoro», en donde "
+            "Javi Isasi trompeteó." + " Más relleno" * 200, [91])
 
 
-@pytest.fixture
-def db():
-    md = MetaData()
-    t = InterpretationSource.__table__.to_metadata(md)
-    for col in t.columns:
-        if isinstance(col.type, (JSONB, ARRAY, SA_ARRAY)):
-            col.type = JSON()
-        elif isinstance(col.type, TSVECTOR):
-            col.type = Text()
-        sd = col.server_default
-        if sd is not None and "::" in str(getattr(sd, "arg", "")):
-            col.server_default = None
-    t.foreign_keys.clear()
-    for c in t.columns:
-        c.foreign_keys.clear()
-    t.constraints = {c for c in t.constraints
-                     if not c.__class__.__name__.startswith("ForeignKey")}
-    t.indexes.clear()
-    engine = create_engine("sqlite://")
-    md.create_all(engine)
-    with Session(engine) as s:
-        yield s
-
-
-def _fuente(db, kind, title, texto):
-    db.execute(InterpretationSource.__table__.insert().values(
-        kind=kind, title=title, url=f"https://x/{title}", content_raw=texto,
-        content_clean=texto))
-
-
-def test_solo_la_obra_autorizada_y_alrededor_del_titulo(db):
-    _fuente(db, "book", "De profundis · Yo, minoría absoluta",
-            "Relleno " * 200 + "En «Menamoro» Batiz puso el slide y Javi Isasi la trompeta."
-            + " Más relleno" * 200)
-    _fuente(db, "book", "Otro libro · capítulo", "En «Menamoro» tocó otro músico inventado.")
-    _fuente(db, "blog", "De profundis en un blog", "Menamoro y un dato de un tercero.")
-    out = pasajes_autorizados(db, "Menamoro", ventana=100)
+def test_una_cancion_solo_de_las_secciones_que_la_citan():
+    otra = ("De profundis · Agila", "En «Menamoro» no se dice nada aquí.", [12])
+    out = tramos_autorizados([MENAMORO, otra], "Menamoro", song_id=91, ventana=100)
     assert out.startswith("[BIOGRAFÍA AUTORIZADA")
-    assert "Javi Isasi la trompeta" in out
-    assert "inventado" not in out and "tercero" not in out
+    assert "Javi Isasi trompeteó" in out
+    assert "no se dice nada" not in out
     assert len(out) < 400  # el tramo, no la sección entera
 
 
-def test_un_titulo_cortisimo_no_busca(db):
-    _fuente(db, "book", "De profundis · x", "Uno dos tres.")
-    assert pasajes_autorizados(db, "Uno") == ""
+def test_un_titulo_corriente_en_la_prosa_no_cuenta():
+    """«Salir» casa con cualquier frase: sin cita entre «» ni vínculo, nada."""
+    filas = [("De profundis · Agila", "Tuvieron que salir de gira enseguida.", [7])]
+    assert tramos_autorizados(filas, "Salir", song_id=7) == ""
+    assert tramos_autorizados(filas, "Salir", song_id=8) == ""
+
+
+def test_un_disco_por_el_encabezado_de_su_seccion():
+    filas = [("De profundis · Yo, minoría absoluta: el brillo",
+              "Yo, minoría absoluta fue grabado en La Casa de Iñaki.", []),
+             ("De profundis · Agila", "Antes de Yo, minoría absoluta hubo Agila.", [])]
+    out = tramos_autorizados(filas, "Yo, minoría absoluta")
+    assert "La Casa de Iñaki" in out and "hubo Agila" not in out
+
+
+def test_un_titulo_cortisimo_no_busca():
+    assert tramos_autorizados([MENAMORO], "Yo") == ""

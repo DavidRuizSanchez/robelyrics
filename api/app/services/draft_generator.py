@@ -1175,13 +1175,13 @@ def hechos_de_propuesta(db, p: ContentProposal) -> str:
         return ""
 
 
-def _biografia(db, titulo: str) -> str:
+def _biografia(db, titulo: str, song_id: int | None = None) -> str:
     """Lo que la biografía autorizada cuenta del título: material propio que el juez
     tiene que ver (Batiz y Javi Isasi en «Menamoro», 11-12-2026)."""
     from app.services.corpus_for_queries import pasajes_autorizados
 
     try:
-        return pasajes_autorizados(db, titulo)
+        return pasajes_autorizados(db, titulo, song_id=song_id)
     except Exception as exc:  # noqa: BLE001 — sin libro, el resto sigue
         logger.warning("draft: biografía autorizada de «%s»: %s", titulo, exc)
         return ""
@@ -1208,7 +1208,7 @@ def material_propio_de_propuesta(db, p: ContentProposal) -> str:
         if so:
             return "\n\n".join(x for x in (_fichas_propias(db, "song", so),
                                             so.lyrics_clean or "",
-                                            _biografia(db, so.title)) if x)
+                                            _biografia(db, so.title, so.id)) if x)
     if p.source_type == "tema" and getattr(p, "tema", None):
         return hechos_de_propuesta(db, p)
     return ""
