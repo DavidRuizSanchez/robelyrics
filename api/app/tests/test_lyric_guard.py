@@ -376,3 +376,31 @@ def test_una_declaracion_que_se_parece_a_medias_a_un_verso_pasa():
             '"tu esclavo sin rechistar nunca jamás".')
     _, rep = _statuses(body)
     assert not rep.blocking and not rep.to_review
+
+
+def _corpus_carrera():
+    return _corpus() + [
+        lg._SongLyrics("La carrera", "Agila", 1996,
+                       lg.normalize("Corre, corre, que te pillo\nque te pillo en la carrera\n"), True),
+        lg._SongLyrics("Correcaminos ¡Estate al loro!", "Agila", 1996,
+                       lg.normalize("Correcaminos, yo soy un coyote\n"
+                                    "Y voy con dos cojones pisándote los talones\n"), True),
+    ]
+
+
+def test_frase_corriente_en_minuscula_no_atribuye_el_verso(monkeypatch):
+    """#490 (11-12-2026): «la carrera arranca» no es la canción «La carrera», y el
+    guardia retenía un análisis de «Correcaminos» con notas de 72-78."""
+    monkeypatch.setattr(lg, "_load_songs", lambda db: _corpus_carrera())
+    body = ("En «Correcaminos ¡Estate al loro!», la carrera arranca con el aviso. "
+            "Luego canta: «Correcaminos, yo soy un coyote».")
+    st, rep = _statuses(body)
+    assert st["Correcaminos, yo soy un coyote"] == "ok"
+    assert not rep.blocking
+
+
+def test_titulo_con_mayuscula_o_comillas_si_atribuye(monkeypatch):
+    monkeypatch.setattr(lg, "_load_songs", lambda db: _corpus_carrera())
+    body = "En «La carrera» canta: «Correcaminos, yo soy un coyote»."
+    st, _ = _statuses(body)
+    assert st["Correcaminos, yo soy un coyote"] == "misattributed"
