@@ -337,6 +337,28 @@ CONSULTAS_AMPLIAS_CANCION = (
 # 01-12-2026 rondaban 2.250-3.500 caracteres y el juez les pedía unas 250 palabras de
 # sustancia, no el largo de un disco.
 MIN_CUERPO_POR_TIPO = {"song-analysis": 1800}
+
+# Lo que el juez tumbaba en los análisis de canción cuando ya tenían material (medido el
+# 11-12-2026 sobre 8 canciones, tres juicios cada una): la formación y la grabación
+# repetidas en dos secciones, la estructura soltada como lista, lecturas que se
+# escudaban en «no tiene un sentido preciso», comparaciones sin el rasgo que comparten y
+# el orden de OTRAS pistas del disco (falso en «Viajando por el interior»). El listón no
+# cambia: esto es cómo usar el material que ya hay.
+ENCARGO_ANALISIS_CANCION = (
+    " CÓMO USAR EL MATERIAL: (1) Cada dato UNA sola vez en todo el texto: quién toca, "
+    "dónde y cuándo se grabó y quién produjo van juntos en un único párrafo, dentro de la "
+    "sección sobre cómo está hecha la canción. (2) La estructura (estrofas, la que se "
+    "repite, cuándo entra la voz, los tramos sin verso nuevo) no se enumera: úsala para "
+    "la lectura, p. ej. qué estrofa vuelve y qué peso le da volver, o qué queda entre dos "
+    "bloques. De un tramo sin verso no digas qué suena ni quién lo toca: no lo sabes. "
+    "(3) Comprométete con una lectura: di qué construyen los versos que citas. Interpretar "
+    "está permitido si sale de los versos citados; NO escribas «no tiene un sentido "
+    "preciso», «no hay un sentido único», «sugiere un límite o un paso» ni cautelas por el "
+    "estilo. (4) No compares con otras canciones salvo que digas el rasgo concreto que "
+    "comparten, con un verso de cada una. (5) No digas qué canción va antes o después en "
+    "el disco salvo que lo traiga el material tal cual. (6) Sin repetir la misma idea en "
+    "dos secciones: cada sección aporta algo nuevo."
+)
 # Lo que es central para la web (un disco, la efeméride de Robe) y no se tira por una
 # tirada del juez en la frontera: va a la lectura de David.
 PIEZAS_CENTRALES = frozenset({"album-anniversary", "anniversary"})
@@ -733,6 +755,7 @@ def generate_body(db, p: ContentProposal) -> dict | None:
                 "verso), explica su significado, la música y su contexto. Nada genérico. "
                 "Nunca enumeres lo que la letra NO dice, NO aclara o NO explica: di lo que "
                 "sí dice y lo que significa."
+                + ENCARGO_ANALISIS_CANCION
             ),
             tier=_tier, serp_guidance=_serp, tipo_pieza="song-analysis",
         )
