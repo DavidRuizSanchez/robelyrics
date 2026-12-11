@@ -152,3 +152,33 @@ def test_disco_ajeno_si_se_sigue_refutando():
     )
     v = fc._resolve_db(idx, claim)
     assert v is not None and v.status == "refuted"
+
+
+def _index_sencillo():
+    n = fc._norm
+    ref = fc._SongRef("Se nos lleva el aire", 2023, "Robe", "studio")
+    titulo = n("Se nos lleva el aire")
+    return fc.CatalogIndex(
+        songs={n("Ininteligible"): [ref]}, albums={titulo: 2023}, album_titles={titulo},
+        album_kind={titulo: "studio"}, album_url={},
+        album_display={titulo: "Se nos lleva el aire"}, book_titles=set(),
+    )
+
+
+def test_un_sencillo_anterior_al_disco_no_lo_refuta_la_bd():
+    """11-12-2026: el día D iba a cambiar el 27-05-2022 (cierto) por 2023."""
+    claim = fc.Claim(
+        text="«Ininteligible» se publicó el 27 de mayo de 2022.", type="song_year",
+        quote="se publicó el 27 de mayo de 2022.", subject="Ininteligible",
+        object="27 de mayo de 2022", risk="high",
+    )
+    assert fc._resolve_db(_index_sencillo(), claim) is None
+
+
+def test_un_anio_de_cancion_equivocado_se_sigue_refutando():
+    claim = fc.Claim(
+        text="«Ininteligible» es de 2019.", type="song_year", quote="es de 2019",
+        subject="Ininteligible", object="2019", risk="high",
+    )
+    v = fc._resolve_db(_index_sencillo(), claim)
+    assert v is not None and v.status == "refuted" and v.correct_value == "2023"
