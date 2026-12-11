@@ -76,6 +76,19 @@ _ATRIBUCION = {
 }
 
 
+# Obras de terceros FIABLES (David, 11-12-2026: «material suficiente y fiable»): se
+# AFIRMAN como lo propio, pero siguen sin nombrarse ni citarse (`source_guard`). Solo la
+# biografía AUTORIZADA del grupo, que ya entraba como propia en sus hechos curados
+# (`data/reference`, «De Profundis»); desde el 09-12 está entera en el corpus y caía al
+# fondo. Medido el 11-12: la mitad de lo que se descartaba en los análisis de canción
+# salía de ella. Una obra nueva entra aquí a mano: (kind, comienzo del título).
+OBRAS_AUTORIZADAS = (("book", "De profundis"),)
+
+
+def es_obra_autorizada(kind: str | None, title: str | None) -> bool:
+    return any((kind or "") == k and (title or "").startswith(t) for k, t in OBRAS_AUTORIZADAS)
+
+
 def _embed(texto: str) -> list[float] | None:
     from app.services.embeddings import get_embedder
 

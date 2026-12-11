@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 import unicodedata
 from dataclasses import asdict, dataclass, field
 
@@ -383,7 +384,7 @@ def gancho_fiel(h: Historia) -> Historia:
 _PRIORIDAD_ANCLA = {"declaracion": 0, "grabacion": 1, "testimonio": 2, "portada_titulo": 3,
                     "video": 4, "directo": 5, "listas": 6, "contexto": 7, "dato": 8}
 RONDAS = 3
-VERSION_INVENTARIO = 2   # 2: con material de la web (04-12-2026)
+VERSION_INVENTARIO = 3   # 3: biografía autorizada, datos duros y reintento web (11-12-2026)
 
 
 def _dir_inventario():
@@ -477,6 +478,30 @@ def historia_de_grabacion(hechos_duros: str) -> Historia | None:
                     "hechos duros", tramo[:300], "hechos", True, contexto=hechos_duros)
 
 
+# La biografía autorizada se afirma como lo propio (`corpus_for_queries.OBRAS_AUTORIZADAS`).
+# Reintentos cuando la búsqueda web FALLA (no cuando no encuentra): el 40101 de
+# DataForSEO tumbaba historias buenas como «sin comprobar» (11-12-2026).
+REINTENTOS_WEB = 3
+
+
+def es_obra_autorizada(p: dict) -> bool:
+    from app.services.corpus_for_queries import es_obra_autorizada as _autorizada
+
+    return _autorizada(p.get("kind"), p.get("title"))
+
+
+def _clasificar_en_la_web(tramo: str) -> dict:
+    from app.services.web_verify import classify_fact
+
+    res: dict = {}
+    for intento in range(REINTENTOS_WEB):
+        res = classify_fact(tramo) or {}
+        if not res.get("sin_red"):
+            return res
+        time.sleep(3 * (intento + 1))
+    return res
+
+
 def _validar(db, h: dict, por_id: dict, hechos_duros: str, *, usar_web: bool
              ) -> Historia | None:
     ancla = (h.get("ancla") or "").strip()
@@ -514,16 +539,25 @@ def _validar(db, h: dict, por_id: dict, hechos_duros: str, *, usar_web: bool
         historia.afirmable = True
         historia.citable = kind == "robe_interview" and not es_transcrita(p)
         return historia
+    if es_obra_autorizada(p):
+        historia.afirmable = True
+        historia.motivo = "biografía autorizada (fondo: no se nombra ni se cita)"
+        return historia
     # Un tercero: solo se afirma si se corrobora por otra vía. Primero, dos fuentes del
-    # corpus de autores distintos (criterio de David, 18-11-2026); después, la web.
+    # corpus de autores distintos (criterio de David, 18-11-2026); después, los datos
+    # duros (MusicBrainz, la BD: «Standby» se grabó en La Casa de Iñaki lo dicen los dos)
+    # y por último la web.
     otra = corroborado_en_otra_fuente(db, tramo, autor=p.get("author") or p.get("title"))
     if otra:
         historia.afirmable = True
         historia.motivo = f"lo dice también: {otra[:70]}"
         return historia
+    if hechos_duros and _lo_dicen_los_hechos(tramo, hechos_duros):
+        historia.afirmable = True
+        historia.motivo = "lo confirman los datos duros"
+        return historia
     if usar_web:
-        from app.services.web_verify import classify_fact
-        res = classify_fact(tramo)
+        res = _clasificar_en_la_web(tramo)
         if res.get("verdict") == "supported" and not _misma_evidencia(res, p):
             historia.afirmable = True
             historia.motivo = "corroborado en la web"
@@ -533,6 +567,23 @@ def _validar(db, h: dict, por_id: dict, hechos_duros: str, *, usar_web: bool
     else:
         historia.motivo = "un tercero, sin corroborar"
     return historia
+
+
+def _lo_dicen_los_hechos(tramo: str, hechos_duros: str) -> bool:
+    """¿Los datos duros AFIRMAN el tramo? Solo se pregunta si comparten al menos dos
+    nombres o cifras: sin eso no pueden decir lo mismo y la llamada sobra."""
+    from app.services.corpus_for_queries import claves_de
+    from app.services.web_verify import classify_with_evidence
+
+    claves = claves_de(tramo)
+    bajo = hechos_duros.lower()
+    if sum(1 for c in claves if c.lower() in bajo) < 2:
+        return False
+    try:
+        return classify_with_evidence(tramo, [hechos_duros[:4000]]) == "supported"
+    except Exception as exc:  # noqa: BLE001 — sin juez, no se corrobora
+        logger.warning("[historias] corroborar con los hechos: %s", exc)
+        return False
 
 
 def medio_de(p: dict) -> str:

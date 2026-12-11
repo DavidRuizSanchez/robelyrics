@@ -123,3 +123,13 @@ def test_una_busqueda_de_felicidad_no_es_metatexto():
     assert metatexto("Estos nombres responden a las búsquedas «integrantes de Extremoduro».")
     assert metatexto("La búsqueda «quién es Robe» la responde esta página.")
     assert metatexto("Así aparece en las búsquedas de Google.")
+
+
+def test_la_biografia_autorizada_se_afirma_pero_no_se_nombra():
+    """De profundis entra como material propio (11-12-2026): lo que cuenta se escribe en
+    nuestra voz, pero ni el libro ni su autor se nombran."""
+    for frase in ("Según De profundis, la grabación fue en La Casa de Iñaki.",
+                  "Javier Menéndez Flores cuenta en su libro que Batiz puso el slide.",
+                  "La biografía autorizada del grupo cuenta que Batiz puso el slide."):
+        assert sg.fuentes_nombradas(frase), frase
+    assert sg.fuentes_nombradas("La grabación fue en La Casa de Iñaki.") == []

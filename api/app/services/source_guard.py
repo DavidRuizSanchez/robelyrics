@@ -52,6 +52,8 @@ _ANALISTAS = (
     "genius", "reddit", "wikipedia", "juancares", "juancaraes", "tesónica", "tesonica",
     "la ley de extremoduro", "laleydeextremoduro", "javitojavierito", "noche de rock",
     "mediavida", "foro azkena",
+    # La biografía autorizada se AFIRMA pero no se nombra (11-12-2026).
+    "de profundis", "menéndez flores", "menendez flores",
 )
 
 # Fórmulas de atribución aunque el nombre no esté en ninguna lista.
@@ -61,6 +63,7 @@ _FORMULAS = re.compile(
     r"|\b(?:el|un|una|este|ese) (?:blog|canal|foro|youtuber|bloguero|comentarista)\b"
     r"|\banotaci[oó]n de genius\b|\ben (?:youtube|reddit|genius|wikipedia|un foro)\b"
     r"|\b(?:el|un) an[aá]lisis de [A-ZÁÉÍÓÚÑ]"
+    r"|\b(?:la|una|su) biograf[ií]a (?:autorizada|oficial)\b"
     r"|\bcomo (?:recoge|se[ñn]ala|apunta|explica|sostiene) (?:el|la|un|una) "
     r"(?:blog|an[aá]lisis|canal|art[ií]culo|cr[ií]tica)",
     re.I,
