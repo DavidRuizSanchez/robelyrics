@@ -169,6 +169,17 @@ def _title_matches(a: str, b: str) -> bool:
 # Contexto de un año que NO es el de lanzamiento original (grabación, composición,
 # reedición, remasterización, gira…): no debe usarse para refutar el año del disco
 # ("grabado en 2019, lanzado en 2021"; "la reedición de Rock Transgresivo en 1994").
+# Una canción puede publicarse ANTES que su disco (sencillo, adelanto): la BD solo sabe
+# el año del disco y no puede refutar esa fecha. Medido el 11-12-2026: el día D iba a
+# cambiar «"Ininteligible" se publicó el 27 de mayo de 2022» (cierto, y en los hechos
+# de la propia pieza) por «…de 2023», el año de *Se nos lleva el aire*.
+_ADELANTO_RE = re.compile(
+    r"sencillo|single|adelanto|avance|anticip|primer tema|primera canci|"
+    r"(?:vio|ver|vieron) la luz|\b\d{1,2} de (?:enero|febrero|marzo|abril|mayo|junio|julio|"
+    r"agosto|septiembre|setiembre|octubre|noviembre|diciembre)\b",
+    re.I,
+)
+
 _RECORDING_RE = re.compile(
     r"grab|compu|escrib|sesion|maquet|ensay|produc|mezcl|gest|"
     r"reedi|reedit|remaster|remasteriz|relanz|reissue|gira|directo|en vivo|aniversari",
@@ -509,6 +520,8 @@ def _resolve_db(index: CatalogIndex, claim: Claim) -> Verdict | None:
             return Verdict(claim, "confirmed", evidence=f"{claim.subject}: {claimed}", source="db")
         if _RECORDING_RE.search(claim.quote or claim.text):
             return None  # año de grabación/composición, no de lanzamiento → no refutar
+        if _ADELANTO_RE.search(f"{claim.quote or ''} {claim.text}"):
+            return None  # sencillo o fecha exacta: lo decide el material o la web
         ref = index.album_for_song(claim.subject)
         correct = str(ref.album_year) if ref and ref.album_year else None
         return Verdict(
