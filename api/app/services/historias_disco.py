@@ -579,8 +579,13 @@ def _lo_dicen_los_hechos(tramo: str, hechos_duros: str) -> bool:
     bajo = hechos_duros.lower()
     if sum(1 for c in claves if c.lower() in bajo) < 2:
         return False
+    # Las líneas que traen alguna clave, con la cabecera (de qué canción o disco son):
+    # los datos de la grabación van al final y un recorte por longitud los dejaba fuera.
+    lineas = hechos_duros.splitlines()
+    utiles = [ln for ln in lineas[1:] if any(c.lower() in ln.lower() for c in claves)]
+    evidencia = "\n".join(lineas[:1] + utiles)
     try:
-        return classify_with_evidence(tramo, [hechos_duros[:4000]]) == "supported"
+        return classify_with_evidence(tramo, evidencia) == "supported"
     except Exception as exc:  # noqa: BLE001 — sin juez, no se corrobora
         logger.warning("[historias] corroborar con los hechos: %s", exc)
         return False

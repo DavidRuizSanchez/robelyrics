@@ -950,8 +950,12 @@ def test_otro_libro_sigue_siendo_un_tercero(monkeypatch):
 
 def test_un_tercero_lo_confirman_los_datos_duros(monkeypatch):
     monkeypatch.setattr(hd, "corroborado_en_otra_fuente", lambda *a, **k: None)
-    monkeypatch.setattr("app.services.web_verify.classify_with_evidence",
-                        lambda tramo, ev: "supported")
+    def juez(claim: str, evidence: str) -> str:
+        # Mismo contrato que el real: la evidencia es TEXTO (con una lista reventaba).
+        assert isinstance(evidence, str) and "La Casa de Iñaki" in evidence
+        return "supported"
+
+    monkeypatch.setattr("app.services.web_verify.classify_with_evidence", juez)
     por_id = {"P3": {"kind": "blog", "title": "Un blog",
                      "fragmento": "Dicen que Standby se grabó en La Casa de Iñaki en 2001."}}
     hechos = "Grabación de la canción: La Casa de Iñaki, de octubre de 2001 a enero de 2002."
