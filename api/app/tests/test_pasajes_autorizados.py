@@ -11,7 +11,8 @@ MENAMORO = ("De profundis · Yo, minoría absoluta",
 def test_una_cancion_solo_de_las_secciones_que_la_citan():
     otra = ("De profundis · Agila", "En «Menamoro» no se dice nada aquí.", [12])
     out = tramos_autorizados([MENAMORO, otra], "Menamoro", song_id=91, ventana=100)
-    assert out.startswith("[BIOGRAFÍA AUTORIZADA")
+    assert out.startswith("[BIOGRAFÍAS")
+    assert "lo dijo él" in out  # marca qué es de Robe y qué cuenta el autor
     assert "Javi Isasi trompeteó" in out
     assert "no se dice nada" not in out
     assert len(out) < 400  # el tramo, no la sección entera

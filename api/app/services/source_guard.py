@@ -54,10 +54,14 @@ _ANALISTAS = (
     "mediavida", "foro azkena",
     # La biografía autorizada se AFIRMA pero no se nombra (11-12-2026).
     "de profundis", "menéndez flores", "menendez flores",
+    # *Talento innato* (Jesús Casañas), contexto verificado desde el 12-12-2026. El título
+    # es una frase corriente («su talento innato»): solo cuenta como obra (`_FORMULAS`).
+    "casañas", "casanas",
 )
 
 # Fórmulas de atribución aunque el nombre no esté en ninguna lista.
 _FORMULAS = re.compile(
+    r"[«“\"*_]Talento innato\b|\b[Ll]ibro (?:«|“|\"|\*)?Talento innato|"
     r"\bseg[uú]n (?:el|la|un|una|los|las|su) (?:blog|an[aá]lisis|canal|v[ií]deo|art[ií]culo"
     r"|cr[ií]tica|rese[ñn]a|anotaci[oó]n|web|medio|peri[oó]dico|revista|foro|fan|usuario)"
     r"|\b(?:el|un|una|este|ese) (?:blog|canal|foro|youtuber|bloguero|comentarista)\b"

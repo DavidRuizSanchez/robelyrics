@@ -445,6 +445,7 @@ def _buscar_lo_que_falta(db, client, tipo_pieza: str, dossier, subject: str
         bloque_material,
         corroborar,
         es_entrevista_transcrita,
+        es_obra_autorizada,
         material_para_consultas,
         parte_afirmable,
     )
@@ -476,11 +477,15 @@ def _buscar_lo_que_falta(db, client, tipo_pieza: str, dossier, subject: str
                 pasajes = pasajes + web
         if not pasajes:
             continue
-        propios = [x for x in pasajes if x.get("kind") in ("robe_interview", "entorno_interview")]
+        # Las biografías (De profundis, Talento innato) se afirman sin corroborar, y la novela
+        # es ficción: no se corrobora porque nada de ella se afirma (12-12-2026).
+        propios = [x for x in pasajes if x.get("kind") in ("robe_interview", "entorno_interview")
+                   or es_obra_autorizada(x.get("kind"), x.get("title"))]
         transcritas = [x for x in pasajes
                        if es_entrevista_transcrita(x.get("kind"), x.get("title"))]
         fondo = "\n\n".join(x["fragmento"] for x in pasajes
-                             if x not in propios and x not in transcritas)
+                             if x not in propios and x not in transcritas
+                             and x.get("kind") != "robe_prose")
         verificados, _ = corroborar(client, fondo, dossier.hard_facts, consultas, db=db)
         bloque = bloque_material([x for x in pasajes if x not in transcritas], verificados)
         if transcritas:

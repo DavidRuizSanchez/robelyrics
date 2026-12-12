@@ -241,13 +241,16 @@ def corpus_research(db, query: str, n: int = 4) -> list[dict]:
     try:
         from app.db.models import InterpretationSource
         rows = db.execute(
-            select(InterpretationSource.title, InterpretationSource.content_clean)
+            select(InterpretationSource.title, InterpretationSource.content_clean,
+                   InterpretationSource.kind)
             .where(InterpretationSource.content_clean.ilike(f"%{query}%"))
-            .where(InterpretationSource.kind != "robe_prose")  # su novela es ficción
             .limit(n)
         ).all()
-        for t, c in rows:
-            out.append({"title": t or "", "excerpt": (c or "")[:600]})
+        for t, c, kind in rows:
+            # Todo el corpus (David, 12-12-2026), pero la novela va rotulada como ficción.
+            rotulo = (f"NOVELA DE ROBE, FICCIÓN: no se afirma como hecho · {t}"
+                      if kind == "robe_prose" else t or "")
+            out.append({"title": rotulo, "excerpt": (c or "")[:600]})
             vistos.add(t or "")
     except Exception as exc:  # noqa: BLE001
         logger.warning("[news_research] corpus literal falló: %s", exc)
