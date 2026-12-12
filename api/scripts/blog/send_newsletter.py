@@ -22,8 +22,9 @@ import logging
 import sys
 
 from app.db.models import Subscriber
-from app.services.estudios import pendientes_desde
 from app.db.session import SessionLocal
+from app.services import en_los_medios
+from app.services.estudios import pendientes_desde
 from app.services.newsletter import (
     dispatch_to_all_confirmed,
     dispatch_to_subscriber,
@@ -58,12 +59,15 @@ def main() -> int:
             # Los estudios cuentan igual: si el dry-run solo mira posts, dice que no
             # hay nada que enviar la semana en que lo único nuevo es un estudio.
             estudios = pendientes_desde(sub.last_sent_at)
-            logger.info("Pending para %s: %d posts · %d estudios",
-                        sub.email, len(pending), len(estudios))
+            medios = en_los_medios.pendientes_desde(sub.last_sent_at)
+            logger.info("Pending para %s: %d posts · %d estudios · %d en medios",
+                        sub.email, len(pending), len(estudios), len(medios))
             for p in pending:
                 logger.info("  · %s — %s", p.kind, p.title)
             for e in estudios:
                 logger.info("  · estudio — %s", e.titulo)
+            for m in medios:
+                logger.info("  · en medios — %s", m.medio)
             if args.dry_run:
                 logger.info("dry-run: nada enviado.")
                 return 0
@@ -79,9 +83,13 @@ def main() -> int:
             for sub in db.query(Subscriber).filter(Subscriber.status == "confirmed").all():
                 pending = posts_pending_for_subscriber(db, sub)
                 estudios = pendientes_desde(sub.last_sent_at)
-                logger.info("  · %s — pending: %d posts, %d estudios%s",
-                            sub.email, len(pending), len(estudios),
-                            "" if (pending or estudios) else " (no recibe nada)")
+                # Mismo criterio que dispatch_to_subscriber: una pieza en medios
+                # dispara el envío por sí sola. Sin contarla, el dry-run decía
+                # «no recibe nada» a quien sí iba a recibir el correo.
+                medios = en_los_medios.pendientes_desde(sub.last_sent_at)
+                logger.info("  · %s — pending: %d posts, %d estudios, %d en medios%s",
+                            sub.email, len(pending), len(estudios), len(medios),
+                            "" if (pending or estudios or medios) else " (no recibe nada)")
             logger.info("dry-run: nada enviado.")
             return 0
 
