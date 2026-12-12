@@ -243,6 +243,7 @@ def corpus_research(db, query: str, n: int = 4) -> list[dict]:
         rows = db.execute(
             select(InterpretationSource.title, InterpretationSource.content_clean)
             .where(InterpretationSource.content_clean.ilike(f"%{query}%"))
+            .where(InterpretationSource.kind != "robe_prose")  # su novela es ficción
             .limit(n)
         ).all()
         for t, c in rows:

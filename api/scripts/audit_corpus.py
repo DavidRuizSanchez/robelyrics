@@ -42,7 +42,7 @@ INTERPRETATIONS = "interpretations_v1"
 ROBE_VOICE = "robe_voice_v1"
 
 # kinds que `fetch_sources_for_entity` NO mira (ver scripts/seo/common.py).
-ENTITY_EXCLUDED = {"genius_annotation"}
+ENTITY_EXCLUDED = {"genius_annotation", "robe_prose"}
 # kinds que viven en el corpus de voz y se recuperan por robe_voice_v1, no por
 # interpretations_v1: para ellos el enlace a canción es irrelevante.
 VOICE_KINDS = {"robe_quote", "robe_prose", "robe_interview", "about_robe"}

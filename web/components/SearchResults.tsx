@@ -68,7 +68,9 @@ export default async function SearchResults({
         ((result as SemanticOut).robe_says?.length ?? 0) > 0 && (
           <div className="mt-6 pt-8 border-t border-divider">
             <p className="font-mono text-[12px] tracking-[1.5px] uppercase text-accent mb-5">
-              y esto dijo Robe
+              {(result as SemanticOut).robe_says!.some((r) => r.tipo === "robe_prose")
+                ? "y esto dijo y escribió Robe"
+                : "y esto dijo Robe"}
             </p>
             <div className="space-y-6">
               {(result as SemanticOut).robe_says!.map((r, i) => (

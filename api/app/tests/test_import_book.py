@@ -120,3 +120,37 @@ def test_el_libro_es_fondo_y_no_se_descarta():
     assert bloque.startswith("FONDO")
     propio, fondo = cfq.separar_material("[book · Libro]\nTexto del libro")
     assert not propio and fondo
+
+
+def _epub_novela(tmp_path):
+    """Novela con partes en documentos sueltos (solo un h1), como El viaje íntimo de la locura."""
+    opf = """<?xml version="1.0"?><package><manifest>
+<item id="a" href="Text/primera.xhtml"/><item id="b" href="Text/p1.xhtml"/>
+<item id="c" href="Text/segunda.xhtml"/><item id="d" href="Text/s1.xhtml"/>
+<item id="e" href="Text/epilogo.xhtml"/><item id="f" href="Text/refin.xhtml"/>
+</manifest><spine><itemref idref="a"/><itemref idref="b"/><itemref idref="c"/>
+<itemref idref="d"/><itemref idref="e"/><itemref idref="f"/></spine></package>"""
+    ruta = tmp_path / "novela.epub"
+    con_titulo = lambda t, c: f"<html><head><title>{t}</title></head><body>{c}</body></html>"  # noqa: E731
+    with zipfile.ZipFile(ruta, "w") as z:
+        z.writestr("OEBPS/content.opf", opf)
+        z.writestr("OEBPS/Text/primera.xhtml", _xhtml("<h1>PRIMERA PARTE</h1>"))
+        z.writestr("OEBPS/Text/p1.xhtml", _xhtml("<h2>CAPÍTULO PRIMERO</h2><p>Uno.</p>"))
+        z.writestr("OEBPS/Text/segunda.xhtml", _xhtml("<h1>SEGUNDA PARTE</h1>"))
+        z.writestr("OEBPS/Text/s1.xhtml", _xhtml("<h2>CAPÍTULO PRIMERO</h2><p>Dos.</p>"))
+        z.writestr("OEBPS/Text/epilogo.xhtml", _xhtml("<h1>EPÍLOGO</h1><p>Fin.</p>"))
+        z.writestr("OEBPS/Text/refin.xhtml", con_titulo("Refín", "<p>Cómo que fin.</p>"))
+    return str(ruta)
+
+
+def test_la_parte_titula_sus_capitulos_y_el_epilogo_la_cierra(tmp_path):
+    docs = ib.leer_epub(_epub_novela(tmp_path))
+    secciones = ib.trocear(docs)
+    ib.comprobar_integridad(docs, secciones)
+    assert [(s.capitulo, s.apartado) for s in secciones] == [
+        ("PRIMERA PARTE", "CAPÍTULO PRIMERO"), ("SEGUNDA PARTE", "CAPÍTULO PRIMERO"),
+        ("EPÍLOGO", ""), ("Refín", "")]
+
+
+def test_la_novela_entra_como_prosa_de_robe():
+    assert "robe_prose" in ib.KINDS

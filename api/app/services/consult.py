@@ -177,6 +177,11 @@ class Passage:
     author_is_robe: bool = True
 
 
+# De su novela, como mucho estos pasajes entre los suyos: es su voz, pero si llenara los diez
+# huecos ahogaría lo que dijo en entrevistas, que es lo que responde a una pregunta.
+MAX_PROSA = 3
+
+
 def _voice_passages(query_vec: list[float], only_robe: bool, k: int) -> list[Passage]:
     qdrant = get_qdrant()
     flt = Filter(
@@ -186,18 +191,23 @@ def _voice_passages(query_vec: list[float], only_robe: bool, k: int) -> list[Pas
         resp = qdrant.query_points(
             collection_name=ROBE_VOICE_COLLECTION,
             query=query_vec,
-            limit=k,
+            limit=k + MAX_PROSA,
             query_filter=flt,
             score_threshold=0.33,
         )
     except Exception:  # noqa: BLE001
         return []
     out: list[Passage] = []
+    n_prosa = 0
     for r in resp.points:
         p = r.payload or {}
         frag = (p.get("fragmento") or "").strip()
-        if not frag:
+        if not frag or len(out) >= k:
             continue
+        if p.get("tipo") == "robe_prose":
+            if n_prosa >= MAX_PROSA:
+                continue
+            n_prosa += 1
         out.append(
             Passage(
                 tipo=p.get("tipo") or "entrevista",
@@ -250,14 +260,19 @@ def _corpus_passages(db: Session, query_vec: list[float], k: int) -> list[Passag
         hits = search_interpretations_passages(db, query_vec, k=k)
     except Exception:  # noqa: BLE001
         return []
+    from app.services.corpus_for_queries import es_obra_autorizada
+
     out: list[Passage] = []
     for h in hits:
         frag = (h.get("fragmento") or "").strip()
         if not frag:
             continue
+        # La biografía autorizada (De profundis) no es «un tercero del que no fiarse»: lo que
+        # cuenta de su vida se contó con su permiso, y puede contarlo como suyo.
+        autorizada = es_obra_autorizada(h.get("kind"), h.get("title"))
         out.append(
             Passage(
-                tipo="corpus_terceros",
+                tipo="biografia_autorizada" if autorizada else "corpus_terceros",
                 titulo=h.get("title") or h.get("author") or "análisis de un tercero",
                 fragmento=frag[:600],
                 ref=h.get("url"),
@@ -324,7 +339,16 @@ def _build_user_prompt(question: str, facts: list[str], passages: list[Passage])
             etiqueta = {
                 "robe_quote": "algo que dijiste",
                 "robe_interview": "entrevista tuya",
-                "robe_prose": "texto tuyo",
+                "robe_prose": (
+                    "de tu novela «El viaje íntimo de la locura» (FICCIÓN: es tu prosa, tu "
+                    "manera de escribir y tus ideas; lo que pasa en ella NO te pasó a ti, no lo "
+                    "cuentes como algo de tu vida)"
+                ),
+                "biografia_autorizada": (
+                    "TU BIOGRAFÍA AUTORIZADA (lo que se contó de tu vida con tu permiso: los "
+                    "hechos son fiables y puedes contarlos como tuyos, con tus palabras; no "
+                    "copies sus frases ni nombres el libro)"
+                ),
                 "letra": "verso tuyo (para tu tono e ideas, NO para copiarlo)",
                 "about_robe": "CONTEXTO de terceros (no eres tú)",
                 "corpus_terceros": (

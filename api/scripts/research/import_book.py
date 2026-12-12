@@ -26,6 +26,11 @@ extractos. El epub se copia al contenedor, se importa y se borra.
 La biografía autorizada (`corpus_for_queries.OBRAS_AUTORIZADAS`) es la excepción:
 lo que cuenta se AFIRMA en nuestra voz, pero tampoco se nombra ni se cita.
 
+Un libro DE Robe (su novela) entra con `--kind robe_prose`: va a `robe_voice_v1` con
+`embed_robe_voice`, que alimenta el consultorio y «Como lo diría Robe». Es ficción: los
+caminos que escriben fichas y posts no la ven como «lo que dijo Robe» (ver
+`retrieval.search_robe_voice`).
+
 Un libro en papel entra igual con `--texto` (fotos o PDF → `ocr_vision.swift` →
 `libro_a_texto.py` en la Mac, revisado a mano). Mismo troceo y misma integridad.
 
@@ -47,6 +52,7 @@ from datetime import UTC, datetime
 from html.parser import HTMLParser
 
 KIND = "book"
+KINDS = ("book", "robe_prose")
 URL_BASE = "https://entreinteriores.com/_ref/{slug}/texto"
 MAX_CHARS = 8000
 # Lo que no es el libro: portada, créditos de la edición, índice, dedicatoria y la
@@ -86,8 +92,12 @@ class _Lector(HTMLParser):
         self._pila: list[str] = []
         self._buf: list[str] = []
         self._en_head = False
+        self._en_title = False
+        self.titulo_doc = ""  # el <title> del xhtml: nombra la sección que no lleva encabezado
 
     def handle_starttag(self, tag, attrs):
+        if tag == "title":
+            self._en_title = True
         if tag == "head":
             self._en_head = True
         if tag in _BLOQUES:
@@ -97,12 +107,16 @@ class _Lector(HTMLParser):
             self._buf.append(" ")
 
     def handle_endtag(self, tag):
+        if tag == "title":
+            self._en_title = False
         if tag == "head":
             self._en_head = False
         if tag in _BLOQUES and self._pila:
             self._cerrar(self._pila.pop())
 
     def handle_data(self, data):
+        if self._en_title:
+            self.titulo_doc += data
         if self._en_head:
             return
         self._buf.append(data)
@@ -148,7 +162,11 @@ def leer_epub(ruta: str, saltar: tuple[str, ...] = SALTAR_POR_DEFECTO,
             lector = _Lector()
             lector.feed(z.read(nombre).decode("utf-8", "ignore"))
             lector.close()
-            out.append((nombre, lector.bloques, "".join(lector.texto_total)))
+            bloques = lector.bloques
+            titulo = re.sub(r"\s+", " ", lector.titulo_doc).strip()
+            if titulo and bloques and not any(b.tag.startswith("h") for b in bloques):
+                bloques = [Bloque("h1", titulo), *bloques]
+            out.append((nombre, bloques, "".join(lector.texto_total)))
     return out
 
 
@@ -182,8 +200,16 @@ def trocear(documentos: list[tuple[str, list[Bloque], str]], max_chars: int = MA
     solo párrafo ya lo hace.
     """
     secciones: list[Seccion] = []
+    # Un documento que es solo un h1 («PRIMERA PARTE») titula los capítulos que le siguen: sin
+    # esto, la novela tenía tres «CAPÍTULO PRIMERO» sin decir de qué parte.
+    heredado = ""
     for _nombre, bloques, _ in documentos:
-        capitulo, h2, h3 = "", "", ""
+        capitulo, h2, h3 = heredado, "", ""
+        if bloques and all(b.tag == "h1" for b in bloques):
+            heredado = " · ".join(b.texto for b in bloques)
+            continue
+        if any(b.tag == "h1" for b in bloques):
+            heredado = ""  # un capítulo con título propio (el epílogo) cierra la parte
         actual: Seccion | None = None
         for b in bloques:
             if b.tag == "h1":
@@ -283,7 +309,7 @@ def filas(secciones: list[Seccion], *, slug: str, titulo_libro: str,
     return out
 
 
-def _borrar_puntos(source_ids: list[int]) -> None:
+def _borrar_puntos(source_ids: list[int], kind: str = KIND) -> None:
     """Quita de Qdrant los trozos de estas fuentes. `embed_interpretations` no
     borra nunca: si una sección se acorta o desaparece, sus trozos viejos se
     quedarían respondiendo con un texto que ya no está."""
@@ -294,9 +320,10 @@ def _borrar_puntos(source_ids: list[int]) -> None:
 
     from app.config import get_settings
     from scripts.research.embed_interpretations import COLLECTION
+    from scripts.research.embed_robe_voice import COLLECTION as VOZ
 
     qdrant = QdrantClient(url=get_settings().qdrant_url)
-    qdrant.delete(collection_name=COLLECTION, points_selector=FilterSelector(filter=Filter(
+    qdrant.delete(collection_name=VOZ if kind == "robe_prose" else COLLECTION, points_selector=FilterSelector(filter=Filter(
         must=[FieldCondition(key="source_id", match=MatchAny(any=source_ids))])))
 
 
@@ -309,6 +336,8 @@ def main() -> None:
     ap.add_argument("--titulo", required=True, help="título corto del libro")
     ap.add_argument("--autor", required=True)
     ap.add_argument("--anio", type=int, required=True, help="año de la edición del epub")
+    ap.add_argument("--kind", choices=KINDS, default=KIND,
+                    help="book (de un tercero, FONDO) o robe_prose (escrito por Robe)")
     ap.add_argument("--max-chars", type=int, default=MAX_CHARS)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -336,7 +365,7 @@ def main() -> None:
         previas = {r.url: (r.id, r.content_clean) for r in db.execute(
             select(InterpretationSource.url, InterpretationSource.id,
                    InterpretationSource.content_clean)
-            .where(InterpretationSource.kind == KIND, InterpretationSource.url.like(base)))}
+            .where(InterpretationSource.kind == args.kind, InterpretationSource.url.like(base)))}
         urls_nuevas = {f["url"] for f in nuevas}
         sobran = [sid for url, (sid, _) in previas.items() if url not in urls_nuevas]
         cambian = [previas[f["url"]][0] for f in nuevas if f["url"] in previas
@@ -347,20 +376,23 @@ def main() -> None:
             db.rollback()
             return
 
-        _borrar_puntos(sobran + cambian)
+        _borrar_puntos(sobran + cambian, args.kind)
         if sobran:
             db.execute(delete(InterpretationSource).where(InterpretationSource.id.in_(sobran)))
         publicado = datetime(args.anio, 1, 1, tzinfo=UTC)
         for f in nuevas:
             upsert_source(
-                db, kind=KIND, url=f["url"], title=f["title"], author=args.autor,
+                db, kind=args.kind, url=f["url"], title=f["title"], author=args.autor,
                 published_at=publicado, content_raw=f["content_raw"],
                 content_clean=clean_text(f["content_raw"]),
                 # [] y no None: «procesada, sin canciones citadas». None dejaría que
                 # `link_sources_to_songs` la volviera a vincular por la prosa.
-                referenced_song_ids=f["song_ids"], quality_score=0.85, for_seo_only=True)
-    log(f"{len(nuevas)} secciones guardadas. Falta: embed_interpretations --only-missing "
-        f"--kinds {KIND}", "ok")
+                # La novela no se vincula a canciones: los fetchers por canción la leerían como fuente.
+                referenced_song_ids=f["song_ids"] if args.kind == "book" else [],
+                quality_score=0.85, for_seo_only=True)
+    siguiente = ("embed_robe_voice --kinds robe_prose" if args.kind == "robe_prose"
+                 else f"embed_interpretations --only-missing --kinds {args.kind}")
+    log(f"{len(nuevas)} secciones guardadas. Falta: {siguiente}", "ok")
 
 
 if __name__ == "__main__":

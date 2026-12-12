@@ -38,6 +38,7 @@ from scripts.research.common import get_session, log
 EMBED_MODEL = "text-embedding-3-large"
 EMBED_DIM = 3072
 COLLECTION = "interpretations_v1"
+FUERA_DEL_CORPUS = ("robe_prose",)
 CHUNK_WORDS = 250  # ~330 tokens
 CHUNK_OVERLAP_WORDS = 40
 
@@ -144,6 +145,9 @@ def main() -> None:
         )
         if kinds:
             q = q.filter(InterpretationSource.kind.in_(kinds))
+        # La novela de Robe vive solo en robe_voice_v1 (`embed_robe_voice`): aquí la leerían
+        # las fichas, el blog y el consultorio como un análisis más, y es ficción.
+        q = q.filter(InterpretationSource.kind.notin_(FUERA_DEL_CORPUS))
         sources = q.all()
         log(f"{len(sources)} fuentes con contenido")
         if ya_indexadas:

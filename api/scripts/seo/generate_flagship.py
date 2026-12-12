@@ -81,6 +81,7 @@ def _gather_material(db) -> str:
             InterpretationSource.content_clean,
             InterpretationSource.url,
         ).where(InterpretationSource.content_clean.is_not(None))
+        .where(InterpretationSource.kind != "robe_prose")  # su novela es ficción
     ).all()
 
     def sort_key(r):
