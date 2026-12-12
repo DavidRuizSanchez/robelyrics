@@ -345,6 +345,11 @@ def upsert_seo_content(
     return int(db.execute(stmt).scalar_one())
 
 
+# Lo que las fichas no leen como fuente: las anotaciones de Genius y la novela de Robe
+# (`robe_prose`), que es ficción y llega solo como fondo etiquetado (`deep_research`).
+FUERA_DE_FICHAS = ("genius_annotation", "robe_prose")
+
+
 def fetch_sources_for_song(db: Session, song_id: int) -> list[dict[str, Any]]:
     """Devuelve las fuentes (no-Genius) que mencionan a la canción, incluyendo
     las marcadas for_seo_only. Cada source en formato lite para el prompt."""
@@ -352,7 +357,7 @@ def fetch_sources_for_song(db: Session, song_id: int) -> list[dict[str, Any]]:
         db.execute(
             select(InterpretationSource)
             .where(InterpretationSource.referenced_song_ids.any(song_id))
-            .where(InterpretationSource.kind != "genius_annotation")
+            .where(InterpretationSource.kind.notin_(FUERA_DE_FICHAS))
         )
         .scalars()
         .all()
@@ -391,7 +396,7 @@ def fetch_sources_for_album(db: Session, album_id: int) -> list[dict[str, Any]]:
                     cast(song_ids, ARRAY(SAInteger))
                 )
             )
-            .where(InterpretationSource.kind != "genius_annotation")
+            .where(InterpretationSource.kind.notin_(FUERA_DE_FICHAS))
         )
         .scalars()
         .all()
@@ -436,7 +441,7 @@ def fetch_sources_for_artist(db: Session, artist_id: int) -> list[dict[str, Any]
                     cast(song_ids, ARRAY(SAInteger))
                 )
             )
-            .where(InterpretationSource.kind != "genius_annotation")
+            .where(InterpretationSource.kind.notin_(FUERA_DE_FICHAS))
             .order_by(InterpretationSource.for_seo_only.desc(), InterpretationSource.id)
             .limit(20)
         )
@@ -476,7 +481,7 @@ def fetch_sources_for_entity(
     rows = (
         db.execute(
             select(InterpretationSource)
-            .where(InterpretationSource.kind != "genius_annotation")
+            .where(InterpretationSource.kind.notin_(FUERA_DE_FICHAS))
             .where(or_(*conds))
             .order_by(InterpretationSource.for_seo_only.desc(), InterpretationSource.id)
             .limit(limit)

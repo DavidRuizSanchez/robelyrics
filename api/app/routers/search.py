@@ -148,7 +148,8 @@ def semantic(
             tipo=p["tipo"],
             url=p.get("url"),
         )
-        for p in search_robe_voice(query_vec, k=3)
+        # Con su novela (como mucho un pasaje): aquí se enseña como lo que ESCRIBIÓ, con su obra.
+        for p in search_robe_voice(query_vec, k=3, novela="con")
     ]
 
     from app.services.usage import log_feature_query

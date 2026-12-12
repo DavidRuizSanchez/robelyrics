@@ -17,20 +17,74 @@ LYRICS_FULL_COLLECTION = "lyrics_full_v1"
 ROBE_VOICE_COLLECTION = "robe_voice_v1"
 
 
+# La prosa de Robe (`robe_prose`) es sobre todo su novela, *El viaje íntimo de la locura*:
+# FICCIÓN. Es su voz y su manera de escribir, pero lo que cuenta no le pasó a él. Los caminos
+# que escriben fichas y posts tratan todo lo de esta colección como «lo que dijo Robe» y lo
+# afirman, así que la prosa solo sale cuando se pide (`novela="con"` o `"solo"`).
+PROSA_DE_ROBE = "robe_prose"
+_FRAGMENTO_MAX = 400
+
+
+def es_url_interna(url: str | None) -> bool:
+    """Las fuentes sin web propia (libros) llevan una url de referencia que no existe."""
+    return not url or "/_ref/" in url or not url.startswith("http")
+
+
+def recortar_frases(texto: str, maximo: int = _FRAGMENTO_MAX, cabecera: str = "") -> str:
+    """Un trozo de 250 palabras empieza y acaba donde cae el corte. Para enseñarlo, de la
+    primera frase entera a la última que quepa en `maximo` caracteres."""
+    import re
+
+    t = re.sub(r"\s+", " ", texto or "").strip()
+    # Fuera la cabecera (el título de la sección) que el importador pone en el primer trozo.
+    cabecera = re.sub(r"\s+", " ", cabecera or "").strip()
+    if cabecera and t.startswith(cabecera):
+        t = t[len(cabecera):].strip()
+    if t and not re.match(r"[A-ZÁÉÍÓÚÑ¿¡—«\"]", t):
+        m = re.search(r"[.!?…»]\s+(?=[A-ZÁÉÍÓÚÑ¿¡—«])", t)
+        if m and m.end() < len(t) * 0.6:
+            t = t[m.end():]
+    if len(t) <= maximo:
+        return t
+    corte = t[:maximo]
+    fin = max(corte.rfind(". "), corte.rfind("? "), corte.rfind("! "), corte.rfind("… "))
+    return corte[: fin + 1] if fin > maximo * 0.4 else corte.rsplit(" ", 1)[0] + "…"
+
+
+def titulo_prosa(titulo: str, fecha: str | None) -> str:
+    """«El viaje íntimo de la locura · CAPÍTULO PRIMERO (2)» → «Robe, en «El viaje íntimo de
+    la locura» (2009)»: quien lo lee tiene que saber que es su novela, no algo que dijo."""
+    obra = (titulo or "").split(" · ")[0].strip() or "su novela"
+    anio = f" ({fecha[:4]})" if fecha else ""
+    return f"Robe, en «{obra}»{anio}"
+
+
 def search_robe_voice(
-    query_vec: list[float], k: int = 4, score_threshold: float = 0.34
+    query_vec: list[float], k: int = 4, score_threshold: float = 0.34, *,
+    novela: str = "sin", max_novela: int = 1,
 ) -> list[dict[str, Any]]:
     """Busca en robe_voice_v1 lo que dijo Robe (entrevistas, citas, su prosa)
     relacionado con la query. Solo material de su propia voz (author_is_robe).
     Enriquece el buscador semántico: junto al verso, lo que Robe dijo del tema.
+
+    `novela`: "sin" (por defecto: lo que escribe fichas y posts no la ve), "con" (como mucho
+    `max_novela` pasajes, para que no ahogue las entrevistas) o "solo".
     """
+    from qdrant_client.http.models import MatchAny
+
     qdrant = get_qdrant()
-    flt = Filter(must=[FieldCondition(key="author_is_robe", match=MatchValue(value=True))])
+    must = [FieldCondition(key="author_is_robe", match=MatchValue(value=True))]
+    must_not = []
+    if novela == "solo":
+        must.append(FieldCondition(key="tipo", match=MatchAny(any=[PROSA_DE_ROBE])))
+    elif novela != "con":
+        must_not.append(FieldCondition(key="tipo", match=MatchAny(any=[PROSA_DE_ROBE])))
+    flt = Filter(must=must, must_not=must_not or None)
     try:
         resp = qdrant.query_points(
             collection_name=ROBE_VOICE_COLLECTION,
             query=query_vec,
-            limit=k,
+            limit=k * 3 if novela == "con" else k,
             query_filter=flt,
             score_threshold=score_threshold,
         )
@@ -38,22 +92,33 @@ def search_robe_voice(
         return []
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
+    n_novela = 0
     for r in resp.points:
         p = r.payload or {}
         frag = (p.get("fragmento") or "").strip()
         titulo = p.get("titulo") or ""
-        if not frag or titulo in seen:  # 1 pasaje por fuente
+        tipo = p.get("tipo") or "entrevista"
+        es_prosa = tipo == PROSA_DE_ROBE
+        clave = titulo.split(" · ")[0] if es_prosa else titulo
+        if not frag or clave in seen:  # 1 pasaje por fuente (por libro, en la prosa)
             continue
-        seen.add(titulo)
+        if es_prosa and novela == "con" and n_novela >= max_novela:
+            continue
+        seen.add(clave)
+        n_novela += es_prosa
+        url = p.get("url")
         out.append(
             {
-                "fragmento": frag[:400],
-                "titulo": titulo or "Robe",
-                "tipo": p.get("tipo") or "entrevista",
-                "url": p.get("url"),
+                "fragmento": (recortar_frases(frag, cabecera=titulo) if es_prosa
+                              else frag[:_FRAGMENTO_MAX]),
+                "titulo": titulo_prosa(titulo, p.get("fecha")) if es_prosa else (titulo or "Robe"),
+                "tipo": tipo,
+                "url": None if es_url_interna(url) else url,
                 "score": float(r.score),
             }
         )
+        if len(out) >= k:
+            break
     return out
 
 def search_interpretations_passages(
@@ -101,7 +166,7 @@ def search_interpretations_passages(
     # destilados, que llegan a los generadores por su propio camino
     # (`fetch_distilled_for_song`). Se descartan aquí para no gastar huecos del top-k
     # en algo que luego no se podría rehidratar de `interpretation_sources`.
-    excluded = set(exclude_kinds or ()) | {"fan_consensus"}
+    excluded = set(exclude_kinds or ()) | {"fan_consensus", PROSA_DE_ROBE}
     # Mejor hit por fuente, preservando el orden por score que ya trae Qdrant.
     best: dict[int, dict[str, Any]] = {}
     for r in resp.points:

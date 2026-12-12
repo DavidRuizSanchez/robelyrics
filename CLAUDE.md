@@ -186,8 +186,22 @@ ninguno. `audit_embeddings` cuenta puntos; este dice si sirven.
 una frase literal de ningún libro. `kind="book"` es una fuente por sección (h2/h3,
 partida a 8.000 caracteres), vinculada solo a las canciones que el libro cita entre
 «», y es FONDO: no se nombra ni se cita. **El texto no entra en el repo** (es
-público): el epub se copia al contenedor, se importa y se borra. Dentro: *De
-profundis* (ed. 2013, 159 secciones).
+público): el epub se copia al contenedor, se importa y se borra (`docker exec -u 0`:
+el usuario del api no puede borrar lo que copia `docker cp`). Dentro: *De
+profundis* (ed. 2013, 159 secciones) y *Talento innato* (Jesús Casañas, 2023, 116
+secciones, biografía NO oficial: fondo).
+
+**La novela de Robe es su voz, pero es ficción** (*El viaje íntimo de la locura*,
+2009; `import_book --kind robe_prose`, 12-12-2026). Vive SOLO en `robe_voice_v1`
+(`embed_robe_voice --kinds robe_prose`), nunca en `interpretations_v1`: los caminos que
+escriben tratan lo de esa colección como «lo que dijo Robe» y lo afirmarían. Por eso
+`search_robe_voice` la excluye salvo `novela="con"` (buscador «Como lo diría Robe», un
+pasaje, firmado «Robe, en «El viaje íntimo de la locura» (2009)») o `"solo"` (fichas,
+como bloque `[book …]` de fondo). El consultorio la recibe con la etiqueta de ficción
+y como mucho 3 pasajes. Los lectores de fuentes por nombre y por canción
+(`FUERA_DE_FICHAS`), la búsqueda literal de noticias y el vectorizado nocturno la
+saltan. En el consultorio, *De profundis* llega como «tu biografía autorizada», no como
+un tercero del que no fiarse.
 
 **La biografía autorizada se AFIRMA** (11-12-2026, `corpus_for_queries.OBRAS_AUTORIZADAS`):
 *De profundis* deja de ser un tercero que hay que corroborar. Lo que cuenta se escribe en

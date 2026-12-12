@@ -547,7 +547,7 @@ def gather_entity_dossier(db: Session, entity_type: str, entity) -> Dossier:
             srcs = db.execute(
                 select(_IS)
                 .where(_IS.referenced_song_ids.op("&&")(cast(connected_song_ids, ARRAY(SAInteger))))
-                .where(_IS.kind != "genius_annotation")
+                .where(_IS.kind.notin_(("genius_annotation", "robe_prose")))
             ).scalars().all()
             seen_url: set[str] = set()
             for r in srcs[:20]:
@@ -613,6 +613,17 @@ def gather_entity_dossier(db: Session, entity_type: str, entity) -> Dossier:
                     allowed.add(v["url"])
         except Exception as exc:  # noqa: BLE001
             logger.warning("[deep] robe_voice falló: %s", exc)
+        # Su novela, como FONDO (el «[book» lo manda al fondo en `separar_material`): orienta
+        # sobre sus temas y su manera de escribir, pero es ficción y nada de ella se afirma.
+        if entity_type in ("person", "theme", "concept"):
+            try:
+                from app.services.retrieval import search_robe_voice
+                for v in search_robe_voice(qvec, k=2, score_threshold=0.4, novela="solo"):
+                    b_voice.append(
+                        f"[book · {v['titulo']}: NOVELA, FICCIÓN. Sirve para hablar de la novela, "
+                        f"de sus temas o de cómo escribe; lo que cuenta no le pasó a él] {v['fragmento']}")
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("[deep] novela falló: %s", exc)
 
     # 4) Fuentes que mencionan a la entidad por nombre (lo que el match por canción no ve).
     for s in fetch_sources_for_entity(db, names, limit=24):

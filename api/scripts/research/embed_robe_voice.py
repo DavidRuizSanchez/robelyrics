@@ -58,6 +58,8 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--kinds", nargs="*", default=None,
+                        help="solo estos kinds (p.ej. robe_prose tras importar la novela)")
     args = parser.parse_args()
 
     settings = get_settings()
@@ -75,7 +77,8 @@ def main() -> None:
         sources = (
             db.query(InterpretationSource)
             .filter(
-                InterpretationSource.kind.in_(VOICE_KINDS),
+                InterpretationSource.kind.in_(
+                    [k for k in VOICE_KINDS if not args.kinds or k in args.kinds]),
                 InterpretationSource.content_clean.isnot(None),
             )
             .all()
