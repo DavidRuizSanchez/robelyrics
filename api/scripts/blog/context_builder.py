@@ -244,6 +244,8 @@ def _format_voice_block(passages: list[dict[str, Any]]) -> str:
             continue
         tipo = p.get("tipo") or "entrevista"
         titulo = p.get("titulo") or "Robe"
+        if tipo == "robe_quote":
+            tipo = "cita literal de Robe"
         out.append(f"[{tipo} · {titulo}] «{frag}»")
     return "\n".join(out)
 
@@ -290,6 +292,12 @@ def tour_context(db: Session, tour: dict[str, Any]) -> str:
 
         qvec = get_embedder().embed_one(f"{title}. {base_ctx}")
         voice_block = _format_voice_block(search_robe_voice(qvec, k=6))
+        # Su novela (12-12-2026, «acceso a todo el corpus»), rotulada como ficción.
+        novela = search_robe_voice(qvec, k=1, score_threshold=0.4, novela="solo")
+        if novela:
+            voice_block += "\n" + "\n".join(
+                f"[NOVELA DE ROBE, FICCIÓN: lo que cuenta no le pasó a él · {p['titulo']}] "
+                f"{p['fragmento']}" for p in novela)
         corpus_block = "\n".join(
             f"[{p['kind']} · {p['title'] or p['author'] or 'fuente'}] {p['fragmento']}"
             for p in search_interpretations_passages(db, qvec, k=4)

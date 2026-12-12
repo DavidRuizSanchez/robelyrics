@@ -300,6 +300,7 @@ def reunir_material(db, client, destino: Destino, consultas: list[str]) -> Mater
     from app.services.corpus_for_queries import (
         bloque_material,
         corroborar,
+        es_obra_autorizada,
         material_para_consultas,
         separar_material,
     )
@@ -321,8 +322,10 @@ def reunir_material(db, client, destino: Destino, consultas: list[str]) -> Mater
         hard = f"{hard}\n\n{form}".strip()
 
     pasajes = material_para_consultas(db, consultas)
-    robe = [p for p in pasajes if p.get("kind") == "robe_interview"]
-    ajenos = [p for p in pasajes if p.get("kind") != "robe_interview"]
+    # Lo de Robe y las biografías se afirma; la novela es ficción y no se corrobora.
+    robe = [p for p in pasajes if p.get("kind") == "robe_interview"
+            or es_obra_autorizada(p.get("kind"), p.get("title"))]
+    ajenos = [p for p in pasajes if p not in robe and p.get("kind") != "robe_prose"]
     fondo_total = "\n\n----\n\n".join(
         x for x in ("\n\n".join(p.get("fragmento") or "" for p in ajenos), fondo) if x.strip())
     propio_total = "\n\n".join(x for x in (hard, propio,

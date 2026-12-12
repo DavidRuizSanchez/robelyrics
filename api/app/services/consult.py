@@ -260,7 +260,7 @@ def _corpus_passages(db: Session, query_vec: list[float], k: int) -> list[Passag
         hits = search_interpretations_passages(db, query_vec, k=k)
     except Exception:  # noqa: BLE001
         return []
-    from app.services.corpus_for_queries import es_obra_autorizada
+    from app.services.corpus_for_queries import es_biografia_autorizada, es_obra_autorizada
 
     out: list[Passage] = []
     for h in hits:
@@ -269,10 +269,12 @@ def _corpus_passages(db: Session, query_vec: list[float], k: int) -> list[Passag
             continue
         # La biografía autorizada (De profundis) no es «un tercero del que no fiarse»: lo que
         # cuenta de su vida se contó con su permiso, y puede contarlo como suyo.
-        autorizada = es_obra_autorizada(h.get("kind"), h.get("title"))
+        kind, titulo = h.get("kind"), h.get("title")
+        tipo = ("biografia_autorizada" if es_biografia_autorizada(kind, titulo)
+                else "biografia" if es_obra_autorizada(kind, titulo) else "corpus_terceros")
         out.append(
             Passage(
-                tipo="biografia_autorizada" if autorizada else "corpus_terceros",
+                tipo=tipo,
                 titulo=h.get("title") or h.get("author") or "análisis de un tercero",
                 fragmento=frag[:600],
                 ref=h.get("url"),
@@ -348,6 +350,11 @@ def _build_user_prompt(question: str, facts: list[str], passages: list[Passage])
                     "TU BIOGRAFÍA AUTORIZADA (lo que se contó de tu vida con tu permiso: los "
                     "hechos son fiables y puedes contarlos como tuyos, con tus palabras; no "
                     "copies sus frases ni nombres el libro)"
+                ),
+                "biografia": (
+                    "UN LIBRO SOBRE TU VIDA (contexto verificado: los hechos son fiables y "
+                    "puedes contarlos como tuyos; lo que pone entre comillas y te atribuye lo "
+                    "dijiste tú, el resto lo cuenta su autor; no nombres el libro)"
                 ),
                 "letra": "verso tuyo (para tu tono e ideas, NO para copiarlo)",
                 "about_robe": "CONTEXTO de terceros (no eres tú)",

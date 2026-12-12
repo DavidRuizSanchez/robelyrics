@@ -73,6 +73,8 @@ _ATRIBUCION = {
     # Texto íntegro de un libro (`import_book`). Es FONDO: el análisis de un tercero
     # orienta y no se cita. Sin entrada aquí, sus pasajes se descartaban en silencio.
     "book": "un libro de {autor}",
+    # La novela de Robe: FICCIÓN. Orienta sobre sus temas y su manera de escribir.
+    "robe_prose": "la novela de Robe (ficción)",
 }
 
 
@@ -82,11 +84,26 @@ _ATRIBUCION = {
 # (`data/reference`, «De Profundis»); desde el 09-12 está entera en el corpus y caía al
 # fondo. Medido el 11-12: la mitad de lo que se descartaba en los análisis de canción
 # salía de ella. Una obra nueva entra aquí a mano: (kind, comienzo del título).
-OBRAS_AUTORIZADAS = (("book", "De profundis"),)
+#
+# *Talento innato* (Jesús Casañas, 2023) entra el 12-12-2026: David, «los libros aportan
+# contexto verificado». No es autorizada, así que se rotula aparte (`es_biografia_autorizada`)
+# y en el consultorio no llega como «tu biografía», pero se afirma igual.
+OBRAS_AUTORIZADAS = (("book", "De profundis"), ("book", "Talento innato"))
+BIOGRAFIA_AUTORIZADA = "De profundis"
+
+# Lo que va en el rótulo de un pasaje de libro: qué es de Robe y qué no (David, 12-12-2026).
+QUIEN_HABLA_EN_UN_LIBRO = ("lo que el libro pone entre comillas y atribuye a Robe lo dijo "
+                           "él; el resto lo cuenta el autor")
 
 
 def es_obra_autorizada(kind: str | None, title: str | None) -> bool:
+    """Obra que se AFIRMA como lo propio (sin nombrarla). Ver `OBRAS_AUTORIZADAS`."""
     return any((kind or "") == k and (title or "").startswith(t) for k, t in OBRAS_AUTORIZADAS)
+
+
+def es_biografia_autorizada(kind: str | None, title: str | None) -> bool:
+    """Solo la biografía autorizada del grupo (la que se contó con su permiso)."""
+    return (kind or "") == "book" and (title or "").startswith(BIOGRAFIA_AUTORIZADA)
 
 
 def pasajes_autorizados(db, titulo: str, *, song_id: int | None = None, ventana: int = 700,
@@ -146,7 +163,7 @@ def tramos_autorizados(filas: list[tuple], titulo: str, *, song_id: int | None =
             break
     if not tramos:
         return ""
-    return ("[BIOGRAFÍA AUTORIZADA: se afirma, no se nombra]\n"
+    return (f"[BIOGRAFÍAS: se afirman, no se nombran; {QUIEN_HABLA_EN_UN_LIBRO}]\n"
             + "\n…\n".join(tramos))[:maximo + 200]
 
 
@@ -227,7 +244,18 @@ def material_para_consultas(
                 pasajes.append({"fragmento": v["fragmento"], "kind": "robe_interview",
                                 "author": "Robe", "title": v.get("titulo"),
                                 "url": v.get("url"), "score": v["score"],
-                                "source_id": f"voice:{v.get('titulo')}", "chunk_index": 0})
+                                "source_id": f"voice:{v.get('titulo')}:{v['fragmento'][:40]}",
+                                "chunk_index": 0})
+        except Exception:  # noqa: BLE001
+            pass
+        # Su novela (12-12-2026, «acceso a todo el corpus»): un pasaje, como ficción.
+        try:
+            for v in retrieval.search_robe_voice(vec, k=1, score_threshold=max(min_score, 0.4),
+                                                 novela="solo"):
+                pasajes.append({"fragmento": v["fragmento"], "kind": "robe_prose",
+                                "author": "Robe", "title": v.get("titulo"),
+                                "url": v.get("url"), "score": v["score"],
+                                "source_id": f"novela:{v['fragmento'][:40]}", "chunk_index": 0})
         except Exception:  # noqa: BLE001
             pass
         for p in pasajes:
@@ -258,12 +286,20 @@ def bloque_material(pasajes: list[dict], verificados: list[str] | None = None) -
     """
     if not pasajes and not verificados:
         return ""
-    robe, entorno, fondo = [], [], []
+    robe, entorno, biografia, novela, fondo = [], [], [], [], []
     for p in pasajes:
         frag = (p.get("fragmento") or "").strip()
         if p.get("kind") == "robe_interview":
             medio = (p.get("title") or "una entrevista").strip()
-            robe.append(f"[LO QUE DIJO ROBE · {medio} — se puede citar con el medio]\n{frag}")
+            if medio == "Robe":  # cita literal de una biografía sin medio original
+                robe.append(f"[LO QUE DIJO ROBE · cita literal, sin medio conocido — se puede "
+                            f"entrecomillar como suya; PROHIBIDO inventarle medio o fecha]\n{frag}")
+            else:
+                robe.append(f"[LO QUE DIJO ROBE · {medio} — se puede citar con el medio]\n{frag}")
+        elif es_obra_autorizada(p.get("kind"), p.get("title")):
+            biografia.append(f"[BIOGRAFÍA · responde a «{p.get('consulta', '')}»]\n{frag}")
+        elif p.get("kind") == "robe_prose":
+            novela.append(f"[NOVELA DE ROBE · responde a «{p.get('consulta', '')}»]\n{frag}")
         elif p.get("kind") == "entorno_interview":
             entorno.append(f"[TESTIMONIO DEL ENTORNO · responde a «{p.get('consulta', '')}»]"
                            f"\n{frag}")
@@ -279,6 +315,11 @@ def bloque_material(pasajes: list[dict], verificados: list[str] | None = None) -
         partes.append("TESTIMONIOS DEL ENTORNO DE ROBE (de primera mano: se pueden "
                       "afirmar en nuestra voz; PROHIBIDO nombrar o citar a quien lo dijo):"
                       "\n\n" + "\n\n----\n\n".join(entorno))
+    if biografia:
+        # David (11 y 12-12-2026): las biografías del grupo son contexto verificado.
+        partes.append("BIOGRAFÍAS (contexto verificado: se pueden afirmar en nuestra voz; "
+                      f"{QUIEN_HABLA_EN_UN_LIBRO}; PROHIBIDO nombrar el libro o a su autor):"
+                      "\n\n" + "\n\n----\n\n".join(biografia))
     if verificados:
         partes.append("DATOS VERIFICADOS (contrastados por otra vía; se pueden afirmar "
                       "en nuestra voz, sin decir de dónde salen):\n"
@@ -289,6 +330,12 @@ def bloque_material(pasajes: list[dict], verificados: list[str] | None = None) -
             "o citar a su autor, blog, canal o medio, y PROHIBIDO afirmar un dato que "
             "solo esté aquí; sus opiniones e hipótesis no son hechos):\n\n"
             + "\n\n----\n\n".join(fondo))
+    if novela:
+        # Empieza por FONDO a propósito: `parte_afirmable` lo deja fuera del verificador.
+        partes.append(
+            "FONDO · NOVELA DE ROBE («El viaje íntimo de la locura», 2009). Es FICCIÓN: sirve "
+            "para hablar de la novela, de sus temas o de cómo escribe Robe; lo que pasa en ella "
+            "NO le pasó a él y no se afirma como hecho:\n\n" + "\n\n----\n\n".join(novela))
     return "\n\n====\n\n".join(partes)
 
 

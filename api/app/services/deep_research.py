@@ -454,13 +454,19 @@ def gather_entity_dossier(db: Session, entity_type: str, entity) -> Dossier:
             return (f"[ENTREVISTA A ROBE TRANSCRITA · {title}] (lo que Robe cuenta aquí se "
                     "puede AFIRMAR; PROHIBIDO entrecomillar sus palabras: la transcripción "
                     "automática trae erratas)" + (f" — FUENTE: {ext}" if ext else ""))
-        from app.services.corpus_for_queries import es_obra_autorizada
+        from app.services.corpus_for_queries import (
+            QUIEN_HABLA_EN_UN_LIBRO,
+            es_biografia_autorizada,
+            es_obra_autorizada,
+        )
         if es_obra_autorizada(kind, title):
-            # Biografía autorizada: propia para afirmar (`separar_material` no la manda al
-            # fondo), pero no se nombra ni se cita (11-12-2026).
-            return (f"[BIOGRAFÍA AUTORIZADA · {title}] (lo que cuenta se puede AFIRMAR en "
-                    "nuestra voz; PROHIBIDO nombrar el libro o a su autor y entrecomillarlo)"
-                    + (f" — FUENTE: {ext}" if ext else ""))
+            # Biografías fiables: propias para afirmar (`separar_material` no las manda al
+            # fondo), pero no se nombran ni se citan (11 y 12-12-2026).
+            rotulo = ("BIOGRAFÍA AUTORIZADA" if es_biografia_autorizada(kind, title)
+                      else "BIOGRAFÍA (contexto verificado)")
+            return (f"[{rotulo} · {title}] (lo que cuenta se puede AFIRMAR en nuestra voz; "
+                    f"{QUIEN_HABLA_EN_UN_LIBRO}; PROHIBIDO nombrar el libro o a su autor y "
+                    "entrecomillar al autor)" + (f" — FUENTE: {ext}" if ext else ""))
         if "transcript" in kind or kind in ("youtube", "directo", "concierto"):
             return (f"[TRANSCRIPCIÓN de audio/vídeo · {title}] (contiene LETRAS de canciones "
                     "cantadas y ruido de transcripción; NO es una entrevista: prohibido citar "
@@ -607,7 +613,9 @@ def gather_entity_dossier(db: Session, entity_type: str, entity) -> Dossier:
             from app.services.retrieval import search_robe_voice
             voice_k = 8 if entity_type in ("person", "theme", "concept", "artist") else 4
             for v in search_robe_voice(qvec, k=voice_k):
-                b_voice.append(f"[ENTREVISTA/CITA · {v['titulo']}] {v['fragmento']}")
+                rotulo = ("CITA LITERAL DE ROBE" if v.get("tipo") == "robe_quote"
+                          else "ENTREVISTA/CITA")
+                b_voice.append(f"[{rotulo} · {v['titulo']}] {v['fragmento']}")
                 n_sources += 1
                 if v.get("url") and v["url"].startswith("http") and "entreinteriores.com" not in v["url"]:
                     allowed.add(v["url"])
@@ -615,15 +623,16 @@ def gather_entity_dossier(db: Session, entity_type: str, entity) -> Dossier:
             logger.warning("[deep] robe_voice falló: %s", exc)
         # Su novela, como FONDO (el «[book» lo manda al fondo en `separar_material`): orienta
         # sobre sus temas y su manera de escribir, pero es ficción y nada de ella se afirma.
-        if entity_type in ("person", "theme", "concept"):
-            try:
-                from app.services.retrieval import search_robe_voice
-                for v in search_robe_voice(qvec, k=2, score_threshold=0.4, novela="solo"):
-                    b_voice.append(
-                        f"[book · {v['titulo']}: NOVELA, FICCIÓN. Sirve para hablar de la novela, "
-                        f"de sus temas o de cómo escribe; lo que cuenta no le pasó a él] {v['fragmento']}")
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("[deep] novela falló: %s", exc)
+        # En todas las fichas desde el 12-12-2026 (David: «acceso a todo el corpus»); el
+        # umbral de 0.4 hace que solo entre cuando el pasaje habla de verdad del asunto.
+        try:
+            from app.services.retrieval import search_robe_voice
+            for v in search_robe_voice(qvec, k=2, score_threshold=0.4, novela="solo"):
+                b_voice.append(
+                    f"[book · {v['titulo']}: NOVELA, FICCIÓN. Sirve para hablar de la novela, "
+                    f"de sus temas o de cómo escribe; lo que cuenta no le pasó a él] {v['fragmento']}")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[deep] novela falló: %s", exc)
 
     # 4) Fuentes que mencionan a la entidad por nombre (lo que el match por canción no ve).
     for s in fetch_sources_for_entity(db, names, limit=24):

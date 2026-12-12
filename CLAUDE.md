@@ -189,7 +189,14 @@ partida a 8.000 caracteres), vinculada solo a las canciones que el libro cita en
 público): el epub se copia al contenedor, se importa y se borra (`docker exec -u 0`:
 el usuario del api no puede borrar lo que copia `docker cp`). Dentro: *De
 profundis* (ed. 2013, 159 secciones) y *Talento innato* (Jesús Casañas, 2023, 116
-secciones, biografía NO oficial: fondo).
+secciones, biografía no oficial). **Desde el 12-12-2026 las dos se AFIRMAN** (David: «los
+libros aportan contexto verificado»; `OBRAS_AUTORIZADAS`), sin nombrarse (`source_guard`
+caza a Casañas y el título como obra, no «su talento innato»). Solo *De profundis* es la
+autorizada (`es_biografia_autorizada`): en el consultorio la otra llega como «un libro
+sobre tu vida». Cada pasaje lleva `QUIEN_HABLA_EN_UN_LIBRO`: lo entrecomillado y atribuido
+a Robe es suyo, el resto lo cuenta el autor. Las **242 citas literales de Robe** de los dos
+libros están además como `robe_quote` en `robe_voice_v1`, firmadas con su entrevista
+original si el libro la da y si no solo «Robe» (el libro no se nombra).
 
 **La novela de Robe es su voz, pero es ficción** (*El viaje íntimo de la locura*,
 2009; `import_book --kind robe_prose`, 12-12-2026). Vive SOLO en `robe_voice_v1`
@@ -199,8 +206,10 @@ escriben tratan lo de esa colección como «lo que dijo Robe» y lo afirmarían.
 pasaje, firmado «Robe, en «El viaje íntimo de la locura» (2009)») o `"solo"` (fichas,
 como bloque `[book …]` de fondo). El consultorio la recibe con la etiqueta de ficción
 y como mucho 3 pasajes. Los lectores de fuentes por nombre y por canción
-(`FUERA_DE_FICHAS`), la búsqueda literal de noticias y el vectorizado nocturno la
-saltan. En el consultorio, *De profundis* llega como «tu biografía autorizada», no como
+(`FUERA_DE_FICHAS`) y el vectorizado nocturno la saltan; **los caminos que escriben la
+ven rotulada como FICCIÓN** (David, 12-12-2026: «acceso a todo el corpus»): fichas, blog
+(`bloque_material` la pone en un bloque que empieza por FONDO, fuera del verificador),
+noticias y giras. En el consultorio, *De profundis* llega como «tu biografía autorizada», no como
 un tercero del que no fiarse.
 
 **La biografía autorizada se AFIRMA** (11-12-2026, `corpus_for_queries.OBRAS_AUTORIZADAS`):
