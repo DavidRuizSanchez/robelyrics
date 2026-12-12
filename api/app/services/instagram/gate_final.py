@@ -29,6 +29,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 
 # Etiquetas literales de las notas del selector de clips y de la ingesta.
 _ETIQUETAS_PROCESO = (
@@ -228,6 +229,38 @@ def _norm_titulo(t: str) -> str:
     return re.sub(r"[^a-z0-9ñ]+", " ", s).strip()
 
 
+# Un título citado que se PARECE a uno del catálogo sin serlo es un título mal
+# escrito. El 11-12-2026 salió en una slide del carrusel del aniversario
+# «Se nos lleva el viento» por «Se nos lleva el aire», y nadie miraba los títulos
+# de un post que no fuera un clip. Una slide va quemada en la imagen: publicada,
+# no se corrige.
+PARECIDO_TITULO = 0.8
+MIN_TITULO = 6
+
+
+def titulos_deformados(texto: str, titulos: set[str], versos: set[str] = frozenset(),
+                       *, donde: str = "texto") -> list[str]:
+    """«X» entre comillas que casi es un título del catálogo («Y»): bloqueo.
+
+    `titulos` y `versos` ya normalizados con `_norm_titulo`. Lo que sale entero en un
+    verso no se juzga: los captions citan versos entre «», y «que se me lleva el aire»
+    es un verso de «El hombre pájaro», no el disco mal escrito.
+    """
+    hallados: list[str] = []
+    for citado in re.findall(r"«([^»]{2,120})»", texto or ""):
+        n = _norm_titulo(citado)
+        if len(n) < MIN_TITULO or n in titulos:
+            continue
+        if any(n in v for v in versos):
+            continue
+        for t in titulos:
+            if len(t) >= MIN_TITULO and SequenceMatcher(None, n, t).ratio() >= PARECIDO_TITULO:
+                hallados.append(f"{donde}: cita «{citado}», que parece un título mal escrito "
+                                f"(¿«{t}»?)")
+                break
+    return hallados
+
+
 def discos_del_video(video_title: str, albumes: set[str], canciones: set[str]) -> set[str]:
     """Los discos que nombra el título del propio vídeo.
 
@@ -358,6 +391,7 @@ def revisar(
     rotulo: str = "",
     clip: dict | None = None,
     formacion: tuple[list[Pertenencia], list[Disco]] | None = None,
+    titulos: tuple[set[str], set[str]] | None = None,
 ) -> VeredictoGate:
     """Veredicto sobre TODO lo que va a ver la gente.
 
@@ -382,6 +416,13 @@ def revisar(
             v.bloqueos += formacion_falsa(s, pertenencias, discos, donde=f"slide {i + 1}")
         if rotulo:
             v.bloqueos += formacion_falsa(rotulo, pertenencias, discos, donde="rótulo del vídeo")
+    if titulos:
+        catalogo, versos = titulos
+        v.bloqueos += titulos_deformados(caption, catalogo, versos, donde="caption")
+        for i, s in enumerate(slides or []):
+            v.bloqueos += titulos_deformados(s, catalogo, versos, donde=f"slide {i + 1}")
+        if rotulo:
+            v.bloqueos += titulos_deformados(rotulo, catalogo, versos, donde="rótulo del vídeo")
     if clip:
         v.bloqueos += problemas_de_clip(
             caption + ("\n" + rotulo if rotulo else ""),

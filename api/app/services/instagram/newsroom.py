@@ -194,6 +194,11 @@ def escribir(
                 "El texto habla del proceso o de lo que falta, y eso no se "
                 "reescribe: " + " · ".join(metatexto)
             )
+        # Un título casi igual a uno del catálogo es un título mal escrito («Se nos
+        # lleva el viento», 11-12-2026). Se reescribe diciéndole cuál es el bueno.
+        from app.services.instagram.publisher import contexto_titulos
+        veredicto.bloqueos.extend(gate_final.titulos_deformados(
+            texto, *contexto_titulos(db), donde="texto"))
         veredicto.avisos.extend(tono.avisos)
         topic["claims"] = veredicto.claims
         avisos = list(veredicto.avisos)

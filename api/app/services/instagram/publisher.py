@@ -149,6 +149,27 @@ def _contexto_clip(db: Session, item: InstagramQueueItem) -> dict | None:
     }
 
 
+def contexto_titulos(db: Session) -> tuple[set[str], set[str]]:
+    """Títulos del catálogo (discos y canciones) y versos de sus letras, normalizados
+    para `gate_final.titulos_deformados`. Un verso también en pareja con el siguiente:
+    los captions citan dos versos seguidos con « / »."""
+
+    titulos = {gate_final._norm_titulo(t) for (t,) in db.execute(select(Album.title)).all() if t}
+    titulos |= {gate_final._norm_titulo(t) for (t,) in db.execute(select(Song.title)).all() if t}
+    titulos.discard("")
+    versos: set[str] = set()
+    previa: tuple[int, str] | None = None
+    for song_id, texto in db.execute(
+            select(Line.song_id, Line.text).order_by(Line.song_id, Line.line_index)).all():
+        n = gate_final._norm_titulo(texto or "")
+        if n:
+            versos.add(n)
+            if previa and previa[0] == song_id:
+                versos.add(f"{previa[1]} {n}")
+            previa = (song_id, n)
+    return titulos, versos
+
+
 def contexto_formacion(db: Session) -> tuple[list, list]:
     """Quién estuvo en cada grupo y cuándo (`band_memberships`) y el año de cada disco,
     en la forma que espera `gate_final.formacion_falsa`."""
@@ -221,6 +242,7 @@ def revisar_gate(db: Session, item: InstagramQueueItem) -> gate_final.VeredictoG
     try:
         ctx = _contexto_clip(db, item) if item.content_type == "clip" else None
         formacion = contexto_formacion(db)
+        titulos = contexto_titulos(db)
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         logger.warning("[gate] no se pudo leer el contexto de %s: %s", item.id, exc)
@@ -232,6 +254,7 @@ def revisar_gate(db: Session, item: InstagramQueueItem) -> gate_final.VeredictoG
         rotulo=(ctx or {}).get("rotulo", ""),
         clip=ctx,
         formacion=formacion,
+        titulos=titulos,
     )
 
 

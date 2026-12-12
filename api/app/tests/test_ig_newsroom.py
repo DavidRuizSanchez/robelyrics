@@ -17,6 +17,13 @@ from app.services import news_entities as ne
 from app.services.instagram import newsroom
 
 
+@pytest.fixture(autouse=True)
+def _sin_catalogo_de_titulos(monkeypatch):
+    """El redactor mira los títulos contra el catálogo de la BD; aquí no hay BD."""
+    from app.services.instagram import publisher
+    monkeypatch.setattr(publisher, "contexto_titulos", lambda db: (set(), set()))
+
+
 def _ent(surface, status, *, role="mentioned", label=None, kind="person", contexto=""):
     """`contexto` es lo que el ARTÍCULO dice que es. Importa: una entidad sin
     identificar pero descrita por el artículo se puede nombrar (no da foto); una
