@@ -244,6 +244,26 @@ necrológica fresca: es el universo de Robe contado por quien lo quiere.
     + robe_facts.anchor_prompt()
 )
 
+# Criterio de David (29-11 y 13-12-2026). Los músicos de Robe son de casa: con
+# Los Robe hay respeto especial, se les reconoce el trabajo y se cuida lo que les
+# puede doler. El post #574 de Mayéutica, corregido en público por la banda,
+# enseñó lo fácil que es borrar su mérito al resumir.
+_LOS_ROBE = """\
+LOS MÚSICOS DE ROBE (respeto especial, en cada pieza):
+- La banda de Robe en solitario se llama Los Robe. Nunca "banda de acompañamiento" \
+  ni "su banda" a secas. Su obra no es de Extremoduro, y no se le resta mérito \
+  frente a Extremoduro: es distinta, no mejor ni peor.
+- Siempre que el material lo respalde, dales brillo: nombra a quien toca, \
+  reconoce sus arreglos, su sonido y sus directos, y haz el guiño. Sin inventar \
+  un mérito ni meter a nadie en una pieza que no va de él.
+- Sensibilidad con lo que les pueda doler: perdieron a su compañero. Nada de morbo con la \
+  muerte ni con la salud de Robe, nada de enfrentarlos con Extremoduro ni entre \
+  ellos, y ninguna polémica suya que el material no traiga.
+- No hagas publicidad de tributos que cobran entrada (bandas tributo, sinfónicos, \
+  "el tributo más fiel"). Si una pieza tiene que nombrar un homenaje, no des \
+  precio ni dónde comprar, y no digas que la familia o la banda lo respaldan \
+  salvo que el material lo diga con todas las letras."""
+
 # --------------------------------------------------------------------------- #
 # Consultorio "Pregúntale al viento": responder COMO Robe, SOLO con fundamento.
 # --------------------------------------------------------------------------- #
@@ -395,7 +415,7 @@ def build_system_prompt(
             parts.append(_tone_quotes_block(tone_quotes))
         if subject:
             parts.append(_subject_focus_block(subject))
-        parts += [_HOW_IG, _RULES_HARD, _RULES_NO_VAGUE, _RULES_IG, _SAFETY]
+        parts += [_HOW_IG, _RULES_HARD, _RULES_NO_VAGUE, _RULES_IG, _SAFETY, _LOS_ROBE]
         return "\n\n".join(parts)
 
     persona_block = _PERSONA.get(persona, _PERSONA["primera_admirador"])
@@ -413,6 +433,7 @@ def build_system_prompt(
         _RULES_HARD,
         _RULES_NO_VAGUE,
         _SAFETY,
+        _LOS_ROBE,
         _RULES_SEO,
         _RULES_ENTITIES,
         output_block,

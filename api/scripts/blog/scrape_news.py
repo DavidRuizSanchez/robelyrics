@@ -42,6 +42,7 @@ from app.services.content_dedup import (
     is_duplicate,
 )
 from app.services.news_research import research_and_write
+from app.services.tributos_de_pago import promo_tributo_de_pago
 from app.services.wikimedia import search_image
 
 logger = logging.getLogger(__name__)
@@ -284,6 +285,15 @@ def main() -> None:
                     logger.info("  sin artículo descargable (%s): no se propone «%s»",
                                 news.body_status, news.title[:80])
                     summary["sin_material"] = summary.get("sin_material", 0) + 1
+                    if not args.dry_run:
+                        news.consumed_blog = True
+                        db.commit()
+                    continue
+                # Un tributo que cobra entrada no se promociona (David, 13-12-2026).
+                motivo_tributo = promo_tributo_de_pago(news.title, primary)
+                if motivo_tributo:
+                    logger.info("  no se propone «%s»: %s", news.title[:80], motivo_tributo)
+                    summary["tributo_de_pago"] = summary.get("tributo_de_pago", 0) + 1
                     if not args.dry_run:
                         news.consumed_blog = True
                         db.commit()
