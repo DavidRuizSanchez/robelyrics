@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import InstagramQueueItem, NewsItem
 from app.services.instagram import config
+from app.services.tributos_de_pago import promo_tributo_de_pago
 
 logger = logging.getLogger(__name__)
 
@@ -198,6 +199,8 @@ def select(db: Session, count: int = 3) -> list[dict]:
             return _descartar(f"sin_material:{n.body_status or 'pending'}")
         if not _es_comentable(n):
             return _descartar("no_comentable")
+        if promo_tributo_de_pago(n.title, n.body_text or ""):
+            return _descartar("tributo_de_pago")
         return True
 
     # Primera pasada: máxima variedad de categoría Y de temática.

@@ -39,6 +39,7 @@ from app.services.editorial_review import review as editorial_review
 from app.services.fact_check import check_body, correct_body
 from app.services.focus_check import check_focus
 from app.services.publishing import auto_publish_post, backfill_candidates, propose_for_review
+from app.services.tributos_de_pago import promo_tributo_de_pago
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -265,6 +266,15 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
                 "del panel deja pegar el cuerpo del artículo.",
             )
             logger.info("  ✗ DESCARTADA: noticia sin artículo con el que comprobarla")
+            return "discarded"
+        # Lo que ya estaba en el banco antes del criterio de David (13-12-2026)
+        # tampoco sale: un tributo que cobra entrada no se promociona. Con
+        # force_publish manda la persona que lo ha forzado.
+        motivo_tributo = None if p.force_publish else promo_tributo_de_pago(p.title, fuente_noticia)
+        if motivo_tributo:
+            _descartar(p, motivo_tributo)
+            db.commit()
+            logger.info("  ✗ DESCARTADA: %s", motivo_tributo)
             return "discarded"
         creada = p.created_at if p.created_at.tzinfo else p.created_at.replace(tzinfo=UTC)
         reescrita_hoy = creada < NEWS_GROUNDING_SINCE

@@ -1780,6 +1780,25 @@ evento sin lugar ya no entra.
 - **Ampliar un nodo literal no lo duplica**: su clave sale del contenido entero, así
   que `seed_relaciones` busca antes el mismo nodo (`_mismo_nodo`) y lo actualiza.
 
+## Los músicos de Robe: respeto especial en cada publicación
+
+Criterio de David (29-11 y 13-12-2026). A Los Robe hay que tenerlos de nuestro lado (el
+post #574 de Mayéutica, corregido en público por la banda, enseñó lo fácil que es borrar
+su mérito al resumir):
+
+- **Se les da brillo siempre que el material lo respalde**: se nombra a quien toca, se
+  reconocen sus arreglos, su sonido y sus directos. Son "Los Robe", nunca "banda de
+  acompañamiento", y su obra no es de Extremoduro. Sin inventar méritos.
+- **Sensibilidad con lo que les pueda molestar**: nada de morbo con la muerte o la salud
+  de Robe, ni enfrentarlos con Extremoduro, ni polémicas suyas que el material no traiga.
+- **No se promocionan tributos que cobran entrada.** La sección de bandas homenaje está
+  aparcada. `app/services/tributos_de_pago.py` descarta la noticia que promociona un
+  tributo con entrada (IG `topics._admisible`, blog `scrape_news` y
+  `materialize_proposals`); si en el texto sale alguien de Los Robe o de Extremoduro, no
+  es un tributo ajeno. Un "homenaje a Robe" sin dinero (una calle, una placa) no cae.
+- La voz lo lleva en `voice._LOS_ROBE` (IG, blog y fichas; el consultorio no, porque ahí
+  habla Robe).
+
 ## Decisiones que NO hay que reabrir
 
 - Corpus solo Extremoduro + Robe (no Extrechinato ni Yacumamba).
