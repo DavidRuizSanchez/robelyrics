@@ -89,8 +89,8 @@ export default function PublicHeader() {
         <ArtistDropdown slug="extremoduro" label="Extremoduro" />
         <ArtistDropdown slug="robe" label="Los Robe" />
         <Link href="/blog" data-cursor="hover" className={linkCls} title="De manera urgente · noticias y memoria">De manera urgente</Link>
-        <Link href="/biblioteca/consultorio" data-cursor="hover" className="text-accent hover:text-ink transition-colors" title="Pregúntame lo que quieras, que pa' eso sigo en el aire">Pregúntale al viento</Link>
-        <Link href="/biblioteca?mode=semantic#search" data-cursor="hover" className="text-accent hover:text-ink transition-colors" title="Dime qué sientes y te busco el verso que lo dice">Como lo diría Robe</Link>
+        <Link href="/biblioteca/consultorio" rel="nofollow" data-cursor="hover" className="text-accent hover:text-ink transition-colors" title="Pregúntame lo que quieras, que pa' eso sigo en el aire">Pregúntale al viento</Link>
+        <Link href="/biblioteca?mode=semantic#search" rel="nofollow" data-cursor="hover" className="text-accent hover:text-ink transition-colors" title="Dime qué sientes y te busco el verso que lo dice">Como lo diría Robe</Link>
         <Link href="/buscar" data-cursor="hover" className={linkCls} aria-label="Buscar" title="Buscar">{SearchIcon}</Link>
         <ForSession
           anon={<Link href="/blog#suscribete" data-cursor="hover" className="border border-accent/60 text-accent hover:bg-accent hover:text-white px-3 py-1.5 transition-colors" title="Suscríbete al diario">Suscríbete</Link>}
@@ -123,8 +123,8 @@ export default function PublicHeader() {
           <ArtistAccordion slug="extremoduro" label="Extremoduro" />
           <ArtistAccordion slug="robe" label="Los Robe" />
           <Link href="/blog" className={linkCls} title="De manera urgente · noticias y memoria">De manera urgente</Link>
-          <Link href="/biblioteca/consultorio" className="text-accent hover:text-ink transition-colors">Pregúntale al viento</Link>
-          <Link href="/biblioteca?mode=semantic#search" className="text-accent hover:text-ink transition-colors">Como lo diría Robe</Link>
+          <Link href="/biblioteca/consultorio" rel="nofollow" className="text-accent hover:text-ink transition-colors">Pregúntale al viento</Link>
+          <Link href="/biblioteca?mode=semantic#search" rel="nofollow" className="text-accent hover:text-ink transition-colors">Como lo diría Robe</Link>
           <Link href="/buscar" className={linkCls}>Buscar</Link>
           <ForSession
             anon={<Link href="/blog#suscribete" className="text-accent hover:text-ink transition-colors">Suscríbete al diario</Link>}

@@ -289,6 +289,8 @@ export default async function SongPublicPage({
           biblioteca, tras registro. El enlace va `nofollow` porque
           `/biblioteca/` está en Disallow del robots.txt (web/app/robots.ts):
           no tiene sentido derramar señal hacia una URL que Google no rastrea.
+          Ojo: `nofollow` es una pista, no un bloqueo. Con él puesto, Google
+          descubrió por aquí 87 URLs de la biblioteca y las indexó (08-12-2026).
           Esto no hace rankear para «X letra» —con la caja de letras de Google y
           Genius delante no es ganable—; convierte impresiones en visitas y
           visitas en registros, que es lo que sí está en nuestra mano.

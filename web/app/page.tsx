@@ -188,6 +188,7 @@ export default async function PublicLandingPage() {
           </ul>
           <Link
             href="/biblioteca/consultorio"
+            rel="nofollow"
             data-cursor="hover"
             className="inline-block border border-accent bg-accent text-white hover:bg-accent-bright font-mono text-[13px] tracking-[1.5px] uppercase px-7 py-3.5 transition-colors"
             title="Regístrate gratis para preguntarle"
@@ -230,6 +231,7 @@ export default async function PublicLandingPage() {
             member={
               <Link
                 href="/biblioteca"
+                rel="nofollow"
                 data-cursor="hover"
                 className="inline-block border border-accent text-accent hover:bg-accent hover:text-white font-mono text-[13px] tracking-[1.5px] uppercase px-7 py-3.5 transition-colors"
               >

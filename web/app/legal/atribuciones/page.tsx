@@ -48,7 +48,7 @@ export default function Atribuciones() {
       <p>
         Para una lista detallada por canción, consulta cada página dentro
         del área privada (
-        <a href="/biblioteca/atribuciones">Atribuciones</a> en /biblioteca).
+        <a href="/biblioteca/atribuciones" rel="nofollow">Atribuciones</a> en /biblioteca).
       </p>
 
       <h2>Vídeos embebidos</h2>
