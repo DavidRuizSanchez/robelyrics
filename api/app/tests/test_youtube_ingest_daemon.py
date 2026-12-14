@@ -160,13 +160,42 @@ _SUBS = ([{"start_s": 0.0, "end_s": 3.0, "text": "Robe: esto lo grabamos"},
     ({"nivel": "C"}, _SUBS, "subtitulos"),
     ({"nivel": "A", "duration_s": 900.0}, (_SUBS[0], True), "whisper"),     # A, automáticos, corto
     ({"nivel": "A", "duration_s": 900.0}, _SUBS, "subtitulos"),             # A con subtítulos manuales
-    ({"nivel": "A", "duration_s": 3600.0}, (_SUBS[0], True), "subtitulos"),  # A largo
+    # A largo (los subtítulos cubren la hora entera: si no, irían por Whisper)
+    ({"nivel": "A", "duration_s": 3600.0},
+     ([{"start_s": 0.0, "end_s": 3590.0, "text": "x"}], True), "subtitulos"),
     ({"nivel": "A", "duration_s": 900.0, "whisper_ok": False}, (_SUBS[0], True), "subtitulos"),
     ({"nivel": "B"}, None, "whisper"),
     ({"nivel": "B", "whisper_ok": False}, None, None),                      # no cabe: espera
 ])
 def test_elegir_via(item, subs, via):
     assert process_queue.elegir_via(item, subs) == via
+
+
+# --- Subtítulos que no son el vídeo entero (14-12-2026) ----------------------
+
+def _tramos(*pares):
+    return [{"start_s": a, "end_s": b, "text": "x"} for a, b in pares]
+
+
+@pytest.mark.parametrize("tramos,dur,completo", [
+    (_tramos((0, 300), (310, 895)), 900.0, True),
+    (_tramos((0, 300), (372, 895)), 900.0, True),          # 72 s de música: el máximo medido
+    (_tramos((0, 300), (310, 600)), 900.0, False),         # acaban a los 10 de 15 min
+    (_tramos((0, 100), (400, 895)), 900.0, False),         # 5 min callados en medio
+    (_tramos((240, 895)), 900.0, False),                   # empiezan a los 4 min
+    (_tramos((0, 300), (600, 3590)), 3600.0, True),        # 5 min en 1 h: no pasa del 15 %
+    (_tramos((0, 600)), None, True),                       # sin duración de YouTube: sin corte
+])
+def test_subtitulos_incompletos(tramos, dur, completo):
+    assert (process_queue.subtitulos_incompletos(tramos, dur) is None) is completo
+
+
+def test_subtitulos_cortados_van_por_whisper():
+    cortados = (_tramos((0, 300), (310, 600)), False)
+    assert process_queue.elegir_via({"nivel": "C", "duration_s": 900.0}, cortados) == "whisper"
+    # Sin presupuesto no se cogen a medias: se espera.
+    assert process_queue.elegir_via(
+        {"nivel": "C", "duration_s": 900.0, "whisper_ok": False}, cortados) is None
 
 
 def test_con_subtitulos_no_se_descarga_ni_se_paga(monkeypatch):
