@@ -69,11 +69,49 @@ def es_youtube(it: dict) -> bool:
     return not host or host in ("youtube.com", "youtu.be", "m.youtube.com")
 
 
+# Unos subtítulos que no llegan al final, o que se callan un buen rato por en
+# medio, no son el vídeo entero: el corpus tiene que tener TODO lo que se dice
+# (David, 14-12-2026). Medido ese día sobre los 26 vídeos que entraron por
+# subtítulos: todos cubren del 97 al 102 % de la duración de YouTube y el hueco
+# más largo es de 72 s (música). Whisper, en esos mismos tramos, deja huecos de
+# hasta 85 s. Los umbrales dejan pasar eso y cazan un corte de verdad.
+COBERTURA_MINIMA = 0.9
+HUECO_MAXIMO_S = 180.0
+HUECO_MAXIMO_FRACCION = 0.15
+
+
+def subtitulos_incompletos(tramos: list[dict], duracion_s: float | None) -> str | None:
+    """Por qué unos subtítulos no cubren el vídeo entero, o None si lo cubren.
+
+    `duracion_s` es la de YouTube (la apunta `detect_uploads`), no la del último
+    subtítulo: medir con la propia transcripción daría siempre el 100 %.
+    """
+    if not tramos:
+        return "no traen texto"
+    fin = tramos[-1]["end_s"]
+    total = duracion_s or fin
+    tope = max(HUECO_MAXIMO_S, HUECO_MAXIMO_FRACCION * total)
+    if duracion_s and fin < COBERTURA_MINIMA * duracion_s:
+        return f"acaban en el minuto {fin / 60:.1f} de {duracion_s / 60:.1f}"
+    if tramos[0]["start_s"] > tope:
+        return f"empiezan en el minuto {tramos[0]['start_s'] / 60:.1f}"
+    for antes, despues in zip(tramos, tramos[1:], strict=False):
+        hueco = despues["start_s"] - antes["end_s"]
+        if hueco > tope:
+            return f"se callan {hueco:.0f} s desde el minuto {antes['end_s'] / 60:.1f}"
+    return None
+
+
 def elegir_via(it: dict, subtitulos: tuple[list[dict], bool] | None) -> str | None:
     """`subtitulos`, `whisper` o None (no cabe en el mes: se deja para otro)."""
     whisper_ok = it.get("whisper_ok", True)
     if subtitulos:
         tramos, automaticos = subtitulos
+        falta = subtitulos_incompletos(tramos, it.get("duration_s"))
+        if falta:
+            # Incompletos no valen: Whisper, o esperar a que quepa en el mes.
+            logger.info("[·] %s: los subtítulos %s; va por Whisper", it.get("video_id"), falta)
+            return "whisper" if whisper_ok else None
         dur = it.get("duration_s") or (tramos[-1]["end_s"] if tramos else 0.0)
         if (it.get("nivel") == "A" and automaticos and dur <= WHISPER_EN_A_HASTA_S
                 and whisper_ok):
