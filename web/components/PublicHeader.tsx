@@ -2,6 +2,7 @@ import Link from "next/link";
 import LogoBomba from "@/components/LogoBomba";
 import InstagramLink from "@/components/InstagramLink";
 import ForSession from "@/components/ForSession";
+import EnlaceBiblioteca from "@/components/EnlaceBiblioteca";
 
 // Submenú compartido por Extremoduro y Robe. "Historia" es lo único propio de
 // cada artista; el resto (grupos amigos, colegas, sellos, libros) son URLs
@@ -89,8 +90,8 @@ export default function PublicHeader() {
         <ArtistDropdown slug="extremoduro" label="Extremoduro" />
         <ArtistDropdown slug="robe" label="Los Robe" />
         <Link href="/blog" data-cursor="hover" className={linkCls} title="De manera urgente · noticias y memoria">De manera urgente</Link>
-        <Link href="/biblioteca/consultorio" rel="nofollow" data-cursor="hover" className="text-accent hover:text-ink transition-colors" title="Pregúntame lo que quieras, que pa' eso sigo en el aire">Pregúntale al viento</Link>
-        <Link href="/biblioteca?mode=semantic#search" rel="nofollow" data-cursor="hover" className="text-accent hover:text-ink transition-colors" title="Dime qué sientes y te busco el verso que lo dice">Como lo diría Robe</Link>
+        <EnlaceBiblioteca ruta="/consultorio" className="text-accent hover:text-ink transition-colors" title="Pregúntame lo que quieras, que pa' eso sigo en el aire">Pregúntale al viento</EnlaceBiblioteca>
+        <EnlaceBiblioteca ruta="?mode=semantic#search" className="text-accent hover:text-ink transition-colors" title="Dime qué sientes y te busco el verso que lo dice">Como lo diría Robe</EnlaceBiblioteca>
         <Link href="/buscar" data-cursor="hover" className={linkCls} aria-label="Buscar" title="Buscar">{SearchIcon}</Link>
         <ForSession
           anon={<Link href="/blog#suscribete" data-cursor="hover" className="border border-accent/60 text-accent hover:bg-accent hover:text-white px-3 py-1.5 transition-colors" title="Suscríbete al diario">Suscríbete</Link>}
@@ -99,7 +100,7 @@ export default function PublicHeader() {
         <InstagramLink size={18} className="text-ink-dim hover:text-accent transition-colors" />
         <ForSession
           anon={<Link href="/login" data-cursor="hover" className="border border-accent/60 text-accent hover:bg-accent hover:text-white px-4 py-2 transition-colors">acceder</Link>}
-          admin={<Link href="/biblioteca/admin" data-cursor="hover" className={linkCls}>Admin</Link>}
+          admin={<EnlaceBiblioteca ruta="/admin" className={linkCls}>Admin</EnlaceBiblioteca>}
           member={
             <form action="/logout" method="post" className="inline">
               <button type="submit" data-cursor="hover" className="text-ink-faint hover:text-ink transition-colors font-mono uppercase tracking-[1.5px]">salir</button>
@@ -123,8 +124,8 @@ export default function PublicHeader() {
           <ArtistAccordion slug="extremoduro" label="Extremoduro" />
           <ArtistAccordion slug="robe" label="Los Robe" />
           <Link href="/blog" className={linkCls} title="De manera urgente · noticias y memoria">De manera urgente</Link>
-          <Link href="/biblioteca/consultorio" rel="nofollow" className="text-accent hover:text-ink transition-colors">Pregúntale al viento</Link>
-          <Link href="/biblioteca?mode=semantic#search" rel="nofollow" className="text-accent hover:text-ink transition-colors">Como lo diría Robe</Link>
+          <EnlaceBiblioteca ruta="/consultorio" cursor={false} className="text-accent hover:text-ink transition-colors">Pregúntale al viento</EnlaceBiblioteca>
+          <EnlaceBiblioteca ruta="?mode=semantic#search" cursor={false} className="text-accent hover:text-ink transition-colors">Como lo diría Robe</EnlaceBiblioteca>
           <Link href="/buscar" className={linkCls}>Buscar</Link>
           <ForSession
             anon={<Link href="/blog#suscribete" className="text-accent hover:text-ink transition-colors">Suscríbete al diario</Link>}
@@ -132,7 +133,7 @@ export default function PublicHeader() {
           <Link href="/apoyar" className={linkCls}>Apoyar el proyecto</Link>
           <ForSession
             anon={<Link href="/login" className="text-accent hover:text-ink transition-colors">acceder</Link>}
-            admin={<Link href="/biblioteca/admin" className={linkCls}>Admin</Link>}
+            admin={<EnlaceBiblioteca ruta="/admin" cursor={false} className={linkCls}>Admin</EnlaceBiblioteca>}
             member={<form action="/logout" method="post"><button type="submit" className="text-ink-faint hover:text-ink transition-colors font-mono uppercase tracking-[1.5px]">salir</button></form>}
           />
           <InstagramLink showHandle className="text-ink-dim hover:text-accent transition-colors pt-2 border-t border-divider/60" />

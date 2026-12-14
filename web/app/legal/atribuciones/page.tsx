@@ -1,4 +1,5 @@
 import LegalSchema from "@/components/LegalSchema";
+import EnlaceBiblioteca from "@/components/EnlaceBiblioteca";
 
 export const metadata = { title: "Atribuciones y créditos · Entre Interiores" };
 
@@ -48,7 +49,7 @@ export default function Atribuciones() {
       <p>
         Para una lista detallada por canción, consulta cada página dentro
         del área privada (
-        <a href="/biblioteca/atribuciones" rel="nofollow">Atribuciones</a> en /biblioteca).
+        <EnlaceBiblioteca ruta="/atribuciones" cursor={false}>Atribuciones</EnlaceBiblioteca>, con cuenta).
       </p>
 
       <h2>Vídeos embebidos</h2>

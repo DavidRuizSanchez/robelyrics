@@ -31,6 +31,7 @@ import {
   webPageNode,
 } from "@/lib/schema-graph";
 import type { PublicAlbumDetail, PublicSongDetail } from "@/lib/types";
+import EnlaceBiblioteca from "@/components/EnlaceBiblioteca";
 
 // Se sirve cacheada (ISR); la invalidan las publicaciones vía /api/revalidate.
 export const revalidate = 3600;
@@ -286,11 +287,10 @@ export default async function SongPublicPage({
           las queries de esa intención se las llevaban otras páginas.
 
           La letra COMPLETA no se publica en abierto a propósito; vive en la
-          biblioteca, tras registro. El enlace va `nofollow` porque
-          `/biblioteca/` está en Disallow del robots.txt (web/app/robots.ts):
-          no tiene sentido derramar señal hacia una URL que Google no rastrea.
-          Ojo: `nofollow` es una pista, no un bloqueo. Con él puesto, Google
-          descubrió por aquí 87 URLs de la biblioteca y las indexó (08-12-2026).
+          biblioteca, tras registro. Sin sesión el enlace lleva a /registro y
+          solo con sesión a la biblioteca (`EnlaceBiblioteca`): con un
+          `nofollow` hacia /biblioteca, Google descubrió por aquí 87 URLs y las
+          indexó aunque estaban en el Disallow (08-12-2026).
           Esto no hace rankear para «X letra» —con la caja de letras de Google y
           Genius delante no es ganable—; convierte impresiones en visitas y
           visitas en registros, que es lo que sí está en nuestra mano.
@@ -307,14 +307,12 @@ export default async function SongPublicPage({
             </div>
             <p className="mt-5 font-serif text-[17px] md:text-[18px] text-ink-faint leading-[1.6]">
               La letra completa de «{detail.title}», verso a verso, está en{" "}
-              <Link
-                href={`/biblioteca/${detail.artist.slug}/${detail.album.slug}/${detail.slug}`}
-                rel="nofollow"
-                data-cursor="hover"
+              <EnlaceBiblioteca
+                ruta={`/${detail.artist.slug}/${detail.album.slug}/${detail.slug}`}
                 className="text-accent hover:underline"
               >
                 la biblioteca
-              </Link>
+              </EnlaceBiblioteca>
               , la zona de lectura del sitio. Hay que registrarse para entrar.
             </p>
             <p className="mt-4 font-mono text-[12px] tracking-[1px] uppercase text-ink-faint leading-relaxed">
