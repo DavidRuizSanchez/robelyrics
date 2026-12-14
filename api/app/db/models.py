@@ -1631,6 +1631,10 @@ class InstagramQueueItem(Base):
     # no depende de la tabla hija.
     image_url: Mapped[str | None] = mapped_column(String(700))
     image_path: Mapped[str | None] = mapped_column(String(500))
+    # Con qué se pintó la portada (titular, categoría, verso): lo que hace falta
+    # para regenerar SOLO la imagen desde el panel sin reescribir el texto
+    # (`portada_manual`). Lo rellena `prepare`.
+    portada: Mapped[dict | None] = mapped_column(_JSON, nullable=True)
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default="pending"
     )

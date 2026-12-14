@@ -1021,6 +1021,13 @@ def prepare(db: Session, item: InstagramQueueItem) -> InstagramQueueItem:
         and not item.media
     )
     specs = carousel.plan(topic, item.content_type) if quiere_carrusel else None
+    # Lo que la portada lleva pintado, para poder cambiarle SOLO la imagen desde
+    # el panel sin volver a escribir el texto (`portada_manual`).
+    item.portada = {
+        "headline": (topic.get("headline") or topic.get("title") or "").strip(),
+        "category": topic.get("category") or "Actualidad",
+        "verse": topic.get("verse") or {},
+    }
     if not specs and item.media_type == "CAROUSEL" and item.media_locked:
         # Lo eligió una PERSONA en el panel: no se le cambia el formato a su
         # espalda. Antes se caía al `else`, que reescribe `media_type = "IMAGE"`,

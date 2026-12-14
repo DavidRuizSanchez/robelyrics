@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { apiFetch, ApiError } from "@/lib/api";
 
-const VALID_ACTIONS = new Set(["prepare", "publish", "discard"]);
+const VALID_ACTIONS = new Set(["prepare", "publish", "discard", "imagen"]);
 
 // Proxy POST → /admin/instagram/queue/{id}/{action}. `publish` lleva
-// body { dry_run: boolean }; el resto no llevan body.
+// body { dry_run: boolean } e `imagen` { indicaciones: string }; el resto no
+// llevan body.
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string; action: string }> },
@@ -24,6 +25,12 @@ export async function POST(
       body = await request.json();
     } catch {
       body = { dry_run: false };
+    }
+  } else if (action === "imagen") {
+    try {
+      body = await request.json();
+    } catch {
+      body = { indicaciones: "" };
     }
   }
 

@@ -1452,6 +1452,25 @@ lo escribe con `prepare` antes de mandar el correo y devuelve el item a
 aprobado, que vuelve a pasar el gate. Sin texto publicable no hay botón de
 publicar, y el enlace de aprobar lo rechaza.
 
+## Cambiar solo la imagen de un post de IG
+
+El #662 (14-12-2026, documental «Robe, el buen guerrero») salió con la contraportada
+de *Rock Transgresivo*: `album_cover.find` casaba por subcadena y el titular decía
+«el poeta del rock transgresivo». Ahora un disco solo cuenta si se nombra con alguna
+mayúscula y con palabras completas (`album_cover.nombra_disco`, la regla del enlazador).
+
+Para arreglar una imagen ya no hay que «rehacer material» (que reescribe el texto): el
+panel tiene «Cambiar la imagen» con una caja de indicaciones
+(`POST /admin/instagram/queue/{id}/imagen` → `portada_manual`). En un carrusel solo la
+diapositiva 0 lleva imagen, así que se repinta esa con el titular, la categoría y el
+verso que guarda `prepare` en `instagram_queue.portada` (migración `igportada2026_01`;
+lo preparado antes saca el titular de la primera línea del caption). Del texto solo
+cambia el crédito 📷 del pie. Las indicaciones se leen por reglas, sin LLM: URL →
+esa imagen (el resto es su crédito); «portada/contraportada/carátula/disco/álbum» +
+título → portada del catálogo; «foto/retrato» + persona con ficha → la foto de su
+ficha; lo demás, arte propio con esas indicaciones. Lo que no se puede cumplir se dice
+y no se toca nada. `needs_human` no cambia: liberar sigue siendo «Lo he revisado».
+
 ## Un post preparado no se entera de que has desplegado
 
 `IMAGES_DIR` (`/tmp/robelyrics_instagram`) **no es efímero en producción**: está
