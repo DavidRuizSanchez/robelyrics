@@ -1,6 +1,7 @@
 import Link from "next/link";
 import AlbumCover from "@/components/AlbumCover";
 import ForSession from "@/components/ForSession";
+import EnlaceBiblioteca from "@/components/EnlaceBiblioteca";
 import HeaderImageBackdrop from "@/components/HeaderImageBackdrop";
 import LogoBomba from "@/components/LogoBomba";
 import PublicFooter from "@/components/PublicFooter";
@@ -186,14 +187,13 @@ export default async function PublicLandingPage() {
               </li>
             ))}
           </ul>
-          <Link
-            href="/biblioteca/consultorio"
-            data-cursor="hover"
+          <EnlaceBiblioteca
+            ruta="/consultorio"
             className="inline-block border border-accent bg-accent text-white hover:bg-accent-bright font-mono text-[13px] tracking-[1.5px] uppercase px-7 py-3.5 transition-colors"
             title="Regístrate gratis para preguntarle"
           >
             pregúntale al viento →
-          </Link>
+          </EnlaceBiblioteca>
           <ForSession
             anon={
               <p className="mt-3 font-mono text-[12px] tracking-[1.5px] uppercase text-ink-faint">
@@ -217,26 +217,13 @@ export default async function PublicLandingPage() {
               member="Ya estás dentro y es todo tuyo: las 144 canciones con la letra pegada al audio en directo y lo que los fans sacan de cada una, el buscador que te da el verso según lo que sientes y el sitio donde le preguntas a Robe y te responde con su voz."
             />
           </p>
-          <ForSession
-            anon={
-              <Link
-                href="/registro"
-                data-cursor="hover"
-                className="inline-block border border-accent text-accent hover:bg-accent hover:text-white font-mono text-[13px] tracking-[1.5px] uppercase px-7 py-3.5 transition-colors"
-              >
-                crear cuenta gratis
-              </Link>
-            }
-            member={
-              <Link
-                href="/biblioteca"
-                data-cursor="hover"
-                className="inline-block border border-accent text-accent hover:bg-accent hover:text-white font-mono text-[13px] tracking-[1.5px] uppercase px-7 py-3.5 transition-colors"
-              >
-                entrar a tu biblioteca
-              </Link>
-            }
-          />
+          <EnlaceBiblioteca
+            ruta=""
+            className="inline-block border border-accent text-accent hover:bg-accent hover:text-white font-mono text-[13px] tracking-[1.5px] uppercase px-7 py-3.5 transition-colors"
+            paraSocio="entrar a tu biblioteca"
+          >
+            crear cuenta gratis
+          </EnlaceBiblioteca>
         </section>
 
         <script
