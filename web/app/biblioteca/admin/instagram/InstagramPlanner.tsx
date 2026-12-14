@@ -82,6 +82,17 @@ export default function InstagramPlanner({
   const [detailLoading, setDetailLoading] = useState(false);
   const [draftCaption, setDraftCaption] = useState("");
   const [savedFlash, setSavedFlash] = useState(false);
+  // Cambiar SOLO la imagen: indicaciones, qué se eligió y una versión para que
+  // el navegador no enseñe la portada vieja (la URL de la pieza no cambia).
+  const [indicacionesImagen, setIndicacionesImagen] = useState("");
+  const [imagenElegida, setImagenElegida] = useState<string | null>(null);
+  const [versionImagen, setVersionImagen] = useState(0);
+  // «Buscar en internet»: lo que se buscó y lo que salió. No cambia nada hasta
+  // que se pulsa una imagen.
+  const [busquedaImagen, setBusquedaImagen] = useState<{
+    consulta: string;
+    candidatos: { url: string; thumb: string; title: string; site: string; page_url: string }[];
+  } | null>(null);
   // Error de la última acción (sustituye a los alert de error).
   const [error, setError] = useState<string | null>(null);
 
@@ -376,6 +387,9 @@ export default function InstagramPlanner({
     setExpandedId(id);
     setDetail(null);
     setSavedFlash(false);
+    setIndicacionesImagen("");
+    setImagenElegida(null);
+    setBusquedaImagen(null);
     setDetailLoading(true);
     try {
       const res = await fetch(`/biblioteca/admin/instagram/api/queue/${id}`);
@@ -423,6 +437,80 @@ export default function InstagramPlanner({
         return;
       }
       window.location.reload();
+    } catch (e) {
+      setError(`Error de red: ${e}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // Otra imagen para el post, sin reescribir el texto. El backend repinta solo
+  // la portada (en un carrusel, el resto son tarjetas de texto) y cambia el
+  // crédito del pie. Si no puede cumplir lo pedido, lo dice y no toca nada.
+  async function regenerarImagen(
+    id: number,
+    elegida?: { url: string; credito: string; pagina: string },
+  ) {
+    // «busca …» no elige nada: enseña la galería.
+    if (!elegida && /^\s*b[uú]sca/i.test(indicacionesImagen)) {
+      return buscarImagen(id);
+    }
+    setBusy("imagen");
+    setImagenElegida(null);
+    try {
+      const res = await fetch(`/biblioteca/admin/instagram/api/queue/${id}/imagen`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          elegida
+            ? { url: elegida.url, credito: elegida.credito, pagina: elegida.pagina }
+            : { indicaciones: indicacionesImagen },
+        ),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || `Error ${res.status}`);
+        return;
+      }
+      const det = await fetch(`/biblioteca/admin/instagram/api/queue/${id}`);
+      if (det.ok) {
+        const d = await det.json();
+        setDetail((prev) => ({
+          caption: d.caption ?? null,
+          image_b64: d.image_b64 ?? null,
+          image_url: d.image_url ?? null,
+          media: d.media ?? prev?.media ?? [],
+          evidence: d.evidence ?? prev?.evidence ?? null,
+        }));
+        // El crédito del pie ha cambiado: el editor tiene que verlo.
+        setDraftCaption(d.caption ?? "");
+      }
+      setVersionImagen(Date.now());
+      setImagenElegida(data.elegida ?? "imagen nueva");
+      setBusquedaImagen(null);
+    } catch (e) {
+      setError(`Error de red: ${e}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function buscarImagen(id: number) {
+    setBusy("buscar-imagen");
+    setImagenElegida(null);
+    setBusquedaImagen(null);
+    try {
+      const res = await fetch(`/biblioteca/admin/instagram/api/queue/${id}/buscar-imagen`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ indicaciones: indicacionesImagen }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || `Error ${res.status}`);
+        return;
+      }
+      setBusquedaImagen({ consulta: data.consulta ?? "", candidatos: data.candidatos ?? [] });
     } catch (e) {
       setError(`Error de red: ${e}`);
     } finally {
@@ -618,7 +706,10 @@ export default function InstagramPlanner({
                   }
                   caption={it.status === "published" ? detail?.caption ?? "" : draftCaption}
                   media={detail?.media ?? []}
-                  mediaSrc={(pos) => `/biblioteca/admin/instagram/api/queue/${it.id}/media/${pos}`}
+                  mediaSrc={(pos) =>
+                    `/biblioteca/admin/instagram/api/queue/${it.id}/media/${pos}` +
+                    (versionImagen ? `?v=${versionImagen}` : "")
+                  }
                   formatoPedido={it.media_type}
                 />
 
@@ -665,6 +756,107 @@ export default function InstagramPlanner({
                           Ojo: «rehacer material» vuelve a escribir el texto y la imagen desde cero y
                           pierde esta edición. Edita justo antes de publicar.
                         </p>
+
+                        {it.is_prepared &&
+                          (it.media_type === "IMAGE" || it.media_type === "CAROUSEL") &&
+                          it.content_type !== "clip" &&
+                          it.content_type !== "product" && (
+                            <div className="mt-5 border-t border-divider pt-4">
+                              <label
+                                htmlFor={`imagen-${it.id}`}
+                                className="text-sm font-medium text-ink-dim"
+                              >
+                                Cambiar la imagen
+                              </label>
+                              <p className="mt-1 text-xs text-ink-faint">
+                                Solo cambia la imagen de portada: el texto se queda como está
+                                (salvo el crédito de la foto, al pie). Puedes escribir «portada
+                                de Agila», «contraportada de Pedrá», «foto de Robe» (la de su
+                                ficha), pegar la URL de una imagen con su crédito, o describir
+                                una ilustración. Vacío: otra ilustración a partir del titular.
+                                Para buscar en internet escribe qué buscas («el cartel oficial
+                                del documental») y pulsa «Buscar en internet»: entre comillas
+                                se busca tal cual. Eliges tú la imagen.
+                              </p>
+                              <textarea
+                                id={`imagen-${it.id}`}
+                                value={indicacionesImagen}
+                                onChange={(e) => setIndicacionesImagen(e.target.value)}
+                                rows={2}
+                                maxLength={1000}
+                                placeholder="p. ej. una sala de cine vacía con la pantalla encendida"
+                                className={cx(inputClass, "mt-2 resize-y")}
+                              />
+                              <div className="mt-2 flex flex-wrap items-center gap-3">
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={busy !== null}
+                                  loading={busy === "imagen"}
+                                  onClick={() => regenerarImagen(it.id)}
+                                >
+                                  Regenerar imagen
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={busy !== null}
+                                  loading={busy === "buscar-imagen"}
+                                  onClick={() => buscarImagen(it.id)}
+                                >
+                                  Buscar en internet
+                                </Button>
+                                {busy === "imagen" && (
+                                  <span className="text-xs text-ink-faint">
+                                    Una ilustración tarda hasta un minuto.
+                                  </span>
+                                )}
+                                {imagenElegida && (
+                                  <span className="text-sm text-ok">Nueva imagen: {imagenElegida} ✓</span>
+                                )}
+                              </div>
+                              {busquedaImagen && (
+                                <div className="mt-3">
+                                  <p className="text-xs text-ink-faint">
+                                    Buscado en Google Imágenes: «{busquedaImagen.consulta}».{" "}
+                                    {busquedaImagen.candidatos.length > 0
+                                      ? "Pulsa la que quieras: se usa como portada y su sitio va de crédito."
+                                      : "Sin resultados, o el buscador no ha respondido. Prueba otra vez o escribe la búsqueda entre comillas."}
+                                  </p>
+                                  <div className="mt-2 grid grid-cols-3 sm:grid-cols-4 gap-2">
+                                    {busquedaImagen.candidatos.map((c) => (
+                                      <button
+                                        key={c.url}
+                                        type="button"
+                                        disabled={busy !== null}
+                                        onClick={() =>
+                                          regenerarImagen(it.id, {
+                                            url: c.url,
+                                            credito: c.site,
+                                            pagina: c.page_url,
+                                          })
+                                        }
+                                        title={`${c.title}${c.site ? ` · ${c.site}` : ""}`}
+                                        className="group text-left rounded border border-divider hover:border-accent overflow-hidden disabled:opacity-50"
+                                      >
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                          src={c.thumb}
+                                          alt={c.title}
+                                          referrerPolicy="no-referrer"
+                                          loading="lazy"
+                                          className="aspect-square w-full object-cover"
+                                        />
+                                        <span className="block truncate px-1 py-0.5 text-[11px] text-ink-faint group-hover:text-accent">
+                                          {c.site || "—"}
+                                        </span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
 
                         <div className="mt-5 border-t border-divider pt-4">
                           <p className="text-sm font-medium text-ink-dim">Formato</p>
@@ -1273,6 +1465,10 @@ function etiquetaFoto(it: IGItem): { label: string; tone: Tone } {
   switch (it.image_origin) {
     case "ia":
       return { label: "🎨 Arte IA · último recurso", tone: "danger" };
+    case "ia_a_mano":
+      return { label: "🎨 Arte IA con tus indicaciones", tone: "neutral" };
+    case "a_mano":
+      return { label: "✋ Imagen elegida a mano", tone: "neutral" };
     case "portada":
       return { label: "💿 Portada del disco", tone: "ok" };
     case "ficha":

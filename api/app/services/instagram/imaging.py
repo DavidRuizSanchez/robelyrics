@@ -377,7 +377,10 @@ def generate(topic: dict, slot: int = 1) -> tuple[str, bool]:
     # Subject REAL para el arte IA: el titular concreto + el motivo visual de su
     # categoría (así la imagen tiene que ver con el post, no es una mancha genérica).
     motif = MOODS.get(category, MOODS["Actualidad"])
-    ai_subject = f"{title} — {motif}"
+    ai_subject = (topic.get("ai_subject") or "").strip() or f"{title} — {motif}"
+    # Una semilla propia para el arte cuando alguien pide OTRA imagen desde el
+    # panel: con la del titular saldría siempre la misma escena.
+    ai_seed = topic.get("ai_seed") or seed
 
     bg, used_photo = None, False
     # Intenta la imagen full y, si falla la descarga (hotlink/404), el thumbnail.
@@ -390,12 +393,18 @@ def generate(topic: dict, slot: int = 1) -> tuple[str, bool]:
             break
         except Exception as exc:  # noqa: BLE001
             logger.warning("[IMG] foto no usable (%s); pruebo respaldo/IA", exc)
+    fondo = "foto" if used_photo else "ia"
     if bg is None:
         try:
-            bg = _ai_background(ai_subject, seed)
+            bg = _ai_background(ai_subject, ai_seed)
         except Exception as exc:  # noqa: BLE001
             logger.warning("[IMG] pollinations falló (%s); degradado propio", exc)
             bg = _gradient_background(seed)
+            fondo = "degradado"
+    # Qué fondo salió de verdad. El cron no lo necesita, pero quien pide otra
+    # imagen desde el panel sí: un degradado en vez del arte pedido es un fallo
+    # que hay que decir, no un resultado.
+    topic["fondo_usado"] = fondo
 
     img = _treat(bg, used_photo, is_cover=(image_kind == "cover"))
     draw = ImageDraw.Draw(img)

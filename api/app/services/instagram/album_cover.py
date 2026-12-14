@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import unicodedata
 from pathlib import Path
 
@@ -34,6 +35,31 @@ def _norm(s: str) -> str:
     """Minúsculas sin acentos, espacios colapsados (matching robusto)."""
     s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode()
     return " ".join(s.lower().split())
+
+
+def _sin_tildes(s: str) -> str:
+    """Sin acentos pero CON sus mayúsculas: hacen falta para `nombra_disco`."""
+    return unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode()
+
+
+def nombra_disco(texto: str, titulo: str) -> bool:
+    """¿El texto NOMBRA el disco, como nombre propio y con palabras completas?
+
+    Antes bastaba con que el título apareciera dentro del texto en minúsculas, y
+    el #662 (13-12-2026), una noticia sobre el documental «Robe, el buen
+    guerrero», salió con la contraportada de *Rock Transgresivo* porque su
+    titular decía «el poeta del rock transgresivo»: el estilo, no el disco. Es la
+    misma regla que ya tiene el enlazador (`entity_resolver`): un nombre propio
+    solo casa si lleva alguna mayúscula.
+    """
+    palabras = _sin_tildes(titulo).split()
+    if not palabras:
+        return False
+    patron = (r"(?<!\w)" + r"\s+".join(re.escape(w) for w in palabras) + r"(?!\w)")
+    return any(
+        any(c.isupper() for c in m.group(0))
+        for m in re.finditer(patron, _sin_tildes(texto), re.IGNORECASE)
+    )
 
 
 def _load_media() -> dict[str, list[dict]]:
@@ -74,14 +100,15 @@ def find(db: Session, topic: dict, *, song_id: int | None = None) -> dict | None
     identificada (`song_id`), la portada de SU disco: una cita de «Destrozares»
     va con la portada de «Destrozares», no con arte inventado.
     """
-    text = _norm(f"{topic.get('title', '')} {topic.get('summary', '')} "
-                 f"{topic.get('headline', '')}")
+    text = (f"{topic.get('title', '')} {topic.get('summary', '')} "
+            f"{topic.get('headline', '')}").strip()
     best = None  # (titulo_norm, slug, cover_url)
     if text:
         rows = db.execute(select(Album.title, Album.slug, Album.cover_url)).all()
         for title, slug, cover in rows:
             nt = _norm(title)
-            if len(nt) >= 5 and nt in text and (best is None or len(nt) > len(best[0])):
+            if (len(nt) >= 5 and (best is None or len(nt) > len(best[0]))
+                    and nombra_disco(text, title)):
                 best = (nt, slug, cover)
     if best is None and song_id:
         best = _disco_de_cancion(db, song_id)
