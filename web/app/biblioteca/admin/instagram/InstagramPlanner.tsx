@@ -87,6 +87,12 @@ export default function InstagramPlanner({
   const [indicacionesImagen, setIndicacionesImagen] = useState("");
   const [imagenElegida, setImagenElegida] = useState<string | null>(null);
   const [versionImagen, setVersionImagen] = useState(0);
+  // «Buscar en internet»: lo que se buscó y lo que salió. No cambia nada hasta
+  // que se pulsa una imagen.
+  const [busquedaImagen, setBusquedaImagen] = useState<{
+    consulta: string;
+    candidatos: { url: string; thumb: string; title: string; site: string; page_url: string }[];
+  } | null>(null);
   // Error de la última acción (sustituye a los alert de error).
   const [error, setError] = useState<string | null>(null);
 
@@ -383,6 +389,7 @@ export default function InstagramPlanner({
     setSavedFlash(false);
     setIndicacionesImagen("");
     setImagenElegida(null);
+    setBusquedaImagen(null);
     setDetailLoading(true);
     try {
       const res = await fetch(`/biblioteca/admin/instagram/api/queue/${id}`);
@@ -440,14 +447,25 @@ export default function InstagramPlanner({
   // Otra imagen para el post, sin reescribir el texto. El backend repinta solo
   // la portada (en un carrusel, el resto son tarjetas de texto) y cambia el
   // crédito del pie. Si no puede cumplir lo pedido, lo dice y no toca nada.
-  async function regenerarImagen(id: number) {
+  async function regenerarImagen(
+    id: number,
+    elegida?: { url: string; credito: string; pagina: string },
+  ) {
+    // «busca …» no elige nada: enseña la galería.
+    if (!elegida && /^\s*b[uú]sca/i.test(indicacionesImagen)) {
+      return buscarImagen(id);
+    }
     setBusy("imagen");
     setImagenElegida(null);
     try {
       const res = await fetch(`/biblioteca/admin/instagram/api/queue/${id}/imagen`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ indicaciones: indicacionesImagen }),
+        body: JSON.stringify(
+          elegida
+            ? { url: elegida.url, credito: elegida.credito, pagina: elegida.pagina }
+            : { indicaciones: indicacionesImagen },
+        ),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -469,6 +487,30 @@ export default function InstagramPlanner({
       }
       setVersionImagen(Date.now());
       setImagenElegida(data.elegida ?? "imagen nueva");
+      setBusquedaImagen(null);
+    } catch (e) {
+      setError(`Error de red: ${e}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function buscarImagen(id: number) {
+    setBusy("buscar-imagen");
+    setImagenElegida(null);
+    setBusquedaImagen(null);
+    try {
+      const res = await fetch(`/biblioteca/admin/instagram/api/queue/${id}/buscar-imagen`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ indicaciones: indicacionesImagen }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || `Error ${res.status}`);
+        return;
+      }
+      setBusquedaImagen({ consulta: data.consulta ?? "", candidatos: data.candidatos ?? [] });
     } catch (e) {
       setError(`Error de red: ${e}`);
     } finally {
@@ -732,6 +774,9 @@ export default function InstagramPlanner({
                                 de Agila», «contraportada de Pedrá», «foto de Robe» (la de su
                                 ficha), pegar la URL de una imagen con su crédito, o describir
                                 una ilustración. Vacío: otra ilustración a partir del titular.
+                                Para buscar en internet escribe qué buscas («el cartel oficial
+                                del documental») y pulsa «Buscar en internet»: entre comillas
+                                se busca tal cual. Eliges tú la imagen.
                               </p>
                               <textarea
                                 id={`imagen-${it.id}`}
@@ -752,6 +797,15 @@ export default function InstagramPlanner({
                                 >
                                   Regenerar imagen
                                 </Button>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={busy !== null}
+                                  loading={busy === "buscar-imagen"}
+                                  onClick={() => buscarImagen(it.id)}
+                                >
+                                  Buscar en internet
+                                </Button>
                                 {busy === "imagen" && (
                                   <span className="text-xs text-ink-faint">
                                     Una ilustración tarda hasta un minuto.
@@ -761,6 +815,46 @@ export default function InstagramPlanner({
                                   <span className="text-sm text-ok">Nueva imagen: {imagenElegida} ✓</span>
                                 )}
                               </div>
+                              {busquedaImagen && (
+                                <div className="mt-3">
+                                  <p className="text-xs text-ink-faint">
+                                    Buscado en Google Imágenes: «{busquedaImagen.consulta}».{" "}
+                                    {busquedaImagen.candidatos.length > 0
+                                      ? "Pulsa la que quieras: se usa como portada y su sitio va de crédito."
+                                      : "Sin resultados, o el buscador no ha respondido. Prueba otra vez o escribe la búsqueda entre comillas."}
+                                  </p>
+                                  <div className="mt-2 grid grid-cols-3 sm:grid-cols-4 gap-2">
+                                    {busquedaImagen.candidatos.map((c) => (
+                                      <button
+                                        key={c.url}
+                                        type="button"
+                                        disabled={busy !== null}
+                                        onClick={() =>
+                                          regenerarImagen(it.id, {
+                                            url: c.url,
+                                            credito: c.site,
+                                            pagina: c.page_url,
+                                          })
+                                        }
+                                        title={`${c.title}${c.site ? ` · ${c.site}` : ""}`}
+                                        className="group text-left rounded border border-divider hover:border-accent overflow-hidden disabled:opacity-50"
+                                      >
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                          src={c.thumb}
+                                          alt={c.title}
+                                          referrerPolicy="no-referrer"
+                                          loading="lazy"
+                                          className="aspect-square w-full object-cover"
+                                        />
+                                        <span className="block truncate px-1 py-0.5 text-[11px] text-ink-faint group-hover:text-accent">
+                                          {c.site || "—"}
+                                        </span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           )}
 

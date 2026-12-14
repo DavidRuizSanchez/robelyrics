@@ -257,3 +257,61 @@ def test_un_clip_no_cambia_de_imagen(db, catalogo, carrusel, pintor):
     carrusel.media_type = "CLIP"
     with pytest.raises(portada_manual.IndicacionNoValida):
         portada_manual.regenerar(db, carrusel, "")
+
+
+# --- Buscar en internet -------------------------------------------------------- #
+
+def test_busca_no_elige_nada_por_su_cuenta(db, catalogo):
+    with pytest.raises(portada_manual.IndicacionNoValida, match="Buscar en internet"):
+        portada_manual.interpretar(db, "busca la portada oficial del documental")
+
+
+def test_entre_comillas_se_busca_tal_cual(carrusel, monkeypatch):
+    monkeypatch.setattr(portada_manual, "_consulta_con_modelo",
+                        lambda *a: pytest.fail("no debía llamar al modelo"))
+    assert portada_manual.consulta_de_busqueda(
+        carrusel, "busca «cartel Robe el buen guerrero»") == "cartel Robe el buen guerrero"
+
+
+def test_la_consulta_lleva_el_contexto_del_post(carrusel, monkeypatch):
+    monkeypatch.setattr(portada_manual, "_consulta_con_modelo",
+                        lambda pedido, ctx: "cartel oficial documental Robe el buen guerrero")
+    assert portada_manual.consulta_de_busqueda(
+        carrusel, "busca la portada oficial del documental"
+    ) == "cartel oficial documental Robe el buen guerrero"
+
+
+def test_un_nombre_inventado_por_el_modelo_no_se_busca(carrusel, monkeypatch):
+    monkeypatch.setattr(portada_manual, "_consulta_con_modelo",
+                        lambda pedido, ctx: "cartel documental Netflix Robe")
+    consulta = portada_manual.consulta_de_busqueda(carrusel, "busca el cartel del documental")
+    assert "Netflix" not in consulta
+    assert consulta.startswith("el cartel del documental") and "buen guerrero" in consulta
+
+
+def test_buscar_reintenta_una_vez_y_deduplica(carrusel, monkeypatch):
+    from app.services.instagram import web_image
+
+    llamadas = []
+
+    def search(q, depth=20):
+        llamadas.append(q)
+        if len(llamadas) == 1:
+            return []        # el timeout suelto de DataForSEO
+        r = {"url": "https://img.rtve.es/cartel.jpg", "thumb": "https://t/1",
+             "title": "Robe: el buen guerrero", "site": "RTVE.es", "page_url": "https://rtve.es/x"}
+        return [r, dict(r), {"url": "data:image/jpeg;base64,xx"}]
+
+    monkeypatch.setattr(web_image, "search", search)
+    consulta, candidatos = portada_manual.buscar(carrusel, "busca «Robe el buen guerrero»")
+    assert len(llamadas) == 2
+    assert [c["url"] for c in candidatos] == ["https://img.rtve.es/cartel.jpg"]
+
+
+def test_la_elegida_de_la_galeria_deja_su_procedencia(db, catalogo, carrusel, pintor):
+    portada_manual.regenerar(db, carrusel, "https://img.rtve.es/cartel.jpg RTVE.es",
+                             pagina="https://www.rtve.es/play/x")
+    ev = db.execute(select(InstagramPostEvidence)).scalar_one()
+    assert (ev.photo_page_url, ev.photo_site) == ("https://www.rtve.es/play/x", "RTVE.es")
+    assert carrusel.caption.endswith("📷 RTVE.es")
+    assert carrusel.image_origin == "a_mano"

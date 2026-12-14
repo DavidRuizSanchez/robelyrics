@@ -11,6 +11,14 @@ tarjetas de texto. Así que aquí se repinta esa diapositiva con el titular, la
 categoría y el verso que ya tenía (`item.portada`, que guarda `prepare`) y la
 imagen nueva, y no se toca nada más del post salvo el crédito del pie.
 
+BUSCAR EN INTERNET (`buscar`) es aparte: «busca el cartel del documental» no
+elige nada, enseña una galería de Google Imágenes y la imagen la elige una
+persona con un clic (que llega aquí como una URL, la regla 1). Un modelo solo
+convierte el pedido en la consulta, con el titular del post de contexto, porque
+«el documental» a secas no encuentra nada; entre comillas, la consulta va tal
+cual. Elegir automáticamente el primer resultado sería repetir el fallo de
+siempre: una imagen que nadie ha mirado.
+
 Las indicaciones se leen sin modelo de lenguaje, por reglas que se pueden
 predecir, en este orden:
 
@@ -54,6 +62,9 @@ _PIDE_DISCO = re.compile(r"\b(portada|contraportada|caratula|disco|album)\b", re
 _PIDE_CONTRA = re.compile(r"\bcontraportada\b", re.I)
 _PIDE_FOTO = re.compile(r"\b(foto|fotografia|retrato)\b", re.I)
 _URL = re.compile(r"https?://\S+")
+_PIDE_BUSCAR = re.compile(r"^\s*(busca|buscar|buscame)\b[\s:,]*", re.I)
+_ENTRE_COMILLAS = re.compile(r"^\s*[«\"“'](.+?)[»\"”']\s*$")
+MAX_CANDIDATOS = 12
 
 # `image_origin` con el que queda el post según de dónde salga la imagen.
 ORIGEN = {"url": "a_mano", "portada": "portada", "ficha": "ficha", "arte": "ia_a_mano"}
@@ -131,6 +142,12 @@ def interpretar(db: Session, indicaciones: str) -> Eleccion:
     """Qué imagen se pide. Determinista: la misma frase da siempre la misma fuente."""
     texto = (indicaciones or "").strip()
     plano = _plano(texto)
+
+    if _PIDE_BUSCAR.match(plano) and not _URL.search(texto):
+        raise IndicacionNoValida(
+            "Para buscar en internet usa «Buscar en internet»: enseña las imágenes "
+            "que encuentra y eliges tú una."
+        )
 
     # 1) Una URL manda sobre todo lo demás: es la decisión más explícita posible.
     m = _URL.search(texto)
@@ -220,7 +237,7 @@ def con_credito(caption: str, credito: str) -> str:
 
 
 def _actualizar_evidencia(db: Session, item: InstagramQueueItem, eleccion: Eleccion,
-                          indicaciones: str) -> None:
+                          indicaciones: str, pagina: str = "") -> None:
     from app.db.models import InstagramPostEvidence
 
     fila = db.execute(
@@ -236,20 +253,15 @@ def _actualizar_evidencia(db: Session, item: InstagramQueueItem, eleccion: Elecc
         + (f" Indicaciones: «{indicaciones.strip()[:300]}»." if indicaciones.strip() else "")
     )
     fila.photo_query = None
-    fila.photo_page_url = eleccion.url or None
-    fila.photo_site = None
+    fila.photo_page_url = pagina or eleccion.url or None
+    fila.photo_site = (eleccion.credito or None) if eleccion.fuente == "url" else None
     fila.photo_evidence = []
 
 
-def regenerar(db: Session, item: InstagramQueueItem, indicaciones: str = "") -> Eleccion:
+def regenerar(db: Session, item: InstagramQueueItem, indicaciones: str = "",
+              *, pagina: str = "") -> Eleccion:
     """Repinta la portada del post con otra imagen. Si algo falla, no cambia nada."""
-    if item.status == "published":
-        raise IndicacionNoValida("Ya está publicado: su imagen ya no se puede cambiar.")
-    if item.media_type not in FORMATOS_CON_IMAGEN:
-        raise IndicacionNoValida(
-            "Este post no lleva una foto fija (es un vídeo o una captura de la web): "
-            "su imagen no se cambia desde aquí."
-        )
+    _se_puede_cambiar(item)
     pieza = next((m for m in item.media if m.position == 0), None)
     if pieza is None and not item.image_path:
         raise IndicacionNoValida("Este post aún no tiene material: prepáralo primero.")
@@ -309,7 +321,7 @@ def regenerar(db: Session, item: InstagramQueueItem, indicaciones: str = "") -> 
     item.image_url = None
     item.image_origin = ORIGEN[eleccion.fuente]
     item.caption = con_credito(item.caption or "", eleccion.credito)
-    _actualizar_evidencia(db, item, eleccion, indicaciones)
+    _actualizar_evidencia(db, item, eleccion, indicaciones, pagina)
     db.commit()
 
     if anterior and anterior != ruta and os.path.exists(anterior):
@@ -317,3 +329,97 @@ def regenerar(db: Session, item: InstagramQueueItem, indicaciones: str = "") -> 
             os.remove(anterior)
     logger.info("[IG] item %s: portada cambiada a mano → %s", item.id, eleccion.detalle)
     return eleccion
+
+
+def _se_puede_cambiar(item: InstagramQueueItem) -> None:
+    if item.status == "published":
+        raise IndicacionNoValida("Ya está publicado: su imagen ya no se puede cambiar.")
+    if item.media_type not in FORMATOS_CON_IMAGEN:
+        raise IndicacionNoValida(
+            "Este post no lleva una foto fija (es un vídeo o una captura de la web): "
+            "su imagen no se cambia desde aquí."
+        )
+
+
+def _consulta_con_modelo(pedido: str, contexto: str) -> str:
+    """El pedido convertido en consulta de Google Imágenes. Vacío si no hay modelo."""
+    api_key = os.environ.get("OPENAI_API_KEY")
+    if not api_key:
+        return ""
+    from openai import OpenAI
+
+    from app.services.openai_chat import openai_chat_kwargs
+
+    try:
+        resp = OpenAI(api_key=api_key, timeout=30.0).chat.completions.create(
+            messages=[
+                {"role": "system", "content": (
+                    "Conviertes lo que pide un editor en UNA consulta para Google "
+                    "Imágenes, de 3 a 8 palabras, en español. Usa el contexto del post "
+                    "para concretar de qué obra, persona o evento se habla (su nombre "
+                    "propio). No añadas nombres que no estén en el pedido ni en el "
+                    "contexto. Devuelve solo la consulta, sin comillas."
+                )},
+                {"role": "user", "content": f"Pedido: {pedido}\n\nContexto del post:\n{contexto}"},
+            ],
+            **openai_chat_kwargs("fast", temperature=0.2),
+        )
+        return (resp.choices[0].message.content or "").strip().strip("«»\"'").strip()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[IG] no se pudo construir la consulta de imagen: %s", exc)
+        return ""
+
+
+def _nombres_inventados(consulta: str, contexto: str) -> list[str]:
+    """Palabras con mayúscula de la consulta que no salen ni en el pedido ni en el
+    contexto: un nombre propio que el modelo se ha sacado de la manga."""
+    base = _plano(contexto).lower()
+    return [w for w in re.findall(r"\b[A-ZÁÉÍÓÚÑ][\wáéíóúñ]+", consulta)
+            if _plano(w).lower() not in base]
+
+
+def consulta_de_busqueda(item: InstagramQueueItem, indicaciones: str) -> str:
+    """Qué se busca. Entre comillas, tal cual; si no, con el contexto del post."""
+    pedido = _PIDE_BUSCAR.sub("", (indicaciones or "").strip(), count=1).strip()
+    literal = _ENTRE_COMILLAS.match(pedido)
+    if literal:
+        return literal.group(1).strip()
+    titular = ((item.portada or {}).get("headline") or "").strip() or _titular_de_respaldo(item)
+    contexto = f"Título de la noticia: {item.title}\nTitular del post: {titular}"
+    if not pedido:
+        return item.title or titular
+    consulta = _consulta_con_modelo(pedido, contexto)
+    if not consulta or _nombres_inventados(consulta, f"{pedido} {contexto}"):
+        # Sin modelo, o con un nombre que no sale en ninguna parte: el pedido con
+        # el título del post, que es lo que se sabe seguro.
+        consulta = f"{pedido} {item.title or titular}"
+    return consulta[:200]
+
+
+def buscar(item: InstagramQueueItem, indicaciones: str) -> tuple[str, list[dict]]:
+    """(consulta, candidatos) de Google Imágenes. No cambia nada: elige una persona."""
+    from app.services.instagram import web_image
+
+    _se_puede_cambiar(item)
+    consulta = consulta_de_busqueda(item, indicaciones)
+    resultados = web_image.search(consulta, depth=30)
+    if not resultados:
+        # DataForSEO da timeouts sueltos (medido el 14-12-2026): un reintento.
+        resultados = web_image.search(consulta, depth=30)
+    vistos: set[str] = set()
+    candidatos = []
+    for r in resultados:
+        url = (r.get("url") or "").strip()
+        if not url.startswith("http") or url in vistos:
+            continue
+        vistos.add(url)
+        candidatos.append({
+            "url": url,
+            "thumb": r.get("thumb") or url,
+            "title": (r.get("title") or "")[:200],
+            "site": (r.get("site") or "")[:80],
+            "page_url": r.get("page_url") or "",
+        })
+        if len(candidatos) >= MAX_CANDIDATOS:
+            break
+    return consulta, candidatos

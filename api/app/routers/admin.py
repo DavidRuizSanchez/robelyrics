@@ -2595,11 +2595,29 @@ class AdminIGImagenIn(BaseModel):
     # Lo que se pide, en palabras: una URL, «portada de <disco>», «foto de
     # <persona>» o una escena para el arte. Vacío = otro arte a partir del titular.
     indicaciones: str = Field(default="", max_length=1000)
+    # Una imagen elegida de la galería de «Buscar en internet»: su URL, el sitio
+    # (va de crédito) y la página donde está (queda en la procedencia).
+    url: str | None = Field(default=None, max_length=2000)
+    credito: str | None = Field(default=None, max_length=200)
+    pagina: str | None = Field(default=None, max_length=2000)
 
 
 class AdminIGImagenOut(BaseModel):
     item: AdminIGItem
     elegida: str
+
+
+class AdminIGImagenCandidato(BaseModel):
+    url: str
+    thumb: str
+    title: str = ""
+    site: str = ""
+    page_url: str = ""
+
+
+class AdminIGImagenBusqueda(BaseModel):
+    consulta: str
+    candidatos: list[AdminIGImagenCandidato]
 
 
 class AdminIGReorderIn(BaseModel):
@@ -3076,8 +3094,13 @@ def admin_ig_imagen(
     it = db.get(_IGItem, item_id)
     if it is None:
         raise HTTPException(status_code=404, detail="item not found")
+    indicaciones = payload.indicaciones
+    if payload.url:
+        if not payload.url.startswith(("http://", "https://")):
+            raise HTTPException(status_code=422, detail="URL de imagen no válida")
+        indicaciones = f"{payload.url} {payload.credito or ''}".strip()
     try:
-        eleccion = _pm.regenerar(db, it, payload.indicaciones)
+        eleccion = _pm.regenerar(db, it, indicaciones, pagina=payload.pagina or "")
     except (_pm.IndicacionNoValida, _pm.ImagenNoUsable) as motivo:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(motivo)) from motivo
@@ -3086,6 +3109,30 @@ def admin_ig_imagen(
         raise HTTPException(status_code=500, detail=f"no se pudo cambiar la imagen: {exc}") from exc
     db.refresh(it)
     return AdminIGImagenOut(item=_ig_item_to_model(it), elegida=eleccion.detalle)
+
+
+@router.post("/instagram/queue/{item_id}/imagen/buscar", response_model=AdminIGImagenBusqueda)
+def admin_ig_imagen_buscar(
+    item_id: int,
+    payload: AdminIGImagenIn,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
+) -> AdminIGImagenBusqueda:
+    """Busca imágenes en Google para el post y las devuelve SIN elegir ninguna:
+    la elige una persona en el panel."""
+    from app.services.instagram import portada_manual as _pm
+
+    it = db.get(_IGItem, item_id)
+    if it is None:
+        raise HTTPException(status_code=404, detail="item not found")
+    try:
+        consulta, candidatos = _pm.buscar(it, payload.indicaciones)
+    except _pm.IndicacionNoValida as motivo:
+        raise HTTPException(status_code=422, detail=str(motivo)) from motivo
+    return AdminIGImagenBusqueda(
+        consulta=consulta,
+        candidatos=[AdminIGImagenCandidato(**c) for c in candidatos],
+    )
 
 
 @router.post("/instagram/queue/{item_id}/publish", response_model=AdminIGItem)
