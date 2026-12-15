@@ -241,7 +241,7 @@ def cmd_informe(args) -> None:
         to = get_settings().admin_email
         if not to:
             raise SystemExit("sin ADMIN_EMAIL: no se manda nada")
-        send_email(to=to, subject=sh.asunto(res), html=sh.informe_html(texto), text=texto)
+        send_email(to=to, subject=sh.asunto(res), html=sh.informe_html(res, meta), text=texto)
         logger.info("semana %d enviada a %s", k, to)
     print(f"SEMANA {k}")
     print(texto)
