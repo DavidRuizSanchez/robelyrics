@@ -74,6 +74,8 @@ agentes:
   - {nombre: SeznamBot, patron: 'SeznamBot', clase: buscador, operador: Seznam}
   - {nombre: Bravebot, patron: 'Bravebot', clase: buscador, operador: Brave}
   - {nombre: MojeekBot, patron: 'MojeekBot', clase: buscador, operador: Mojeek}
+  # Índice propio con resultados que enlazan a la fuente (woxa.com/bot, 15-12-2026).
+  - {nombre: WoxaSearch, patron: 'WoxaSearch', clase: buscador, operador: WOXA}
   - {nombre: Yahoo Slurp, patron: 'Yahoo! Slurp', clase: buscador, operador: Yahoo}
 
   # --- OpenAI -------------------------------------------------------------
@@ -152,6 +154,14 @@ agentes:
   - {nombre: ExaSearchBot, patron: 'ExaSearchBot|Exabot', clase: ia_busqueda, operador: Exa,
      firma: crawler.exa.ai}
   - {nombre: KeenableBot, patron: 'KeenableBot', clase: ia_busqueda, operador: Keenable}
+  # Índice propio para agentes y desarrolladores (sofya.co/bot, 15-12-2026); Sofya-User
+  # baja una página que pide una persona.
+  - {nombre: Sofya-User, patron: 'Sofya-User', clase: ia_usuario, operador: Sofya}
+  - {nombre: SofyaBot, patron: 'SofyaBot', clase: ia_busqueda, operador: Sofya}
+  # Índice «legible por IA» que sirve páginas a agentes; dice no entrenar modelos
+  # (lyrenth.com/bot, 15-12-2026). AIWebIndex-Agent baja una URL que pide un agente.
+  - {nombre: AIWebIndex-Agent, patron: 'AIWebIndex-Agent', clase: ia_usuario, operador: Lyrenth}
+  - {nombre: AIWebIndex, patron: 'AIWebIndex', clase: ia_busqueda, operador: Lyrenth}
   - {nombre: YouBot, patron: 'YouBot', clase: ia_busqueda, operador: You.com}
   - {nombre: PhindBot, patron: 'PhindBot', clase: ia_busqueda, operador: Phind}
   - {nombre: CrolBot, patron: 'CrolBot', clase: otro_bot, operador: cloro.dev}
