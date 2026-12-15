@@ -16,6 +16,7 @@ type Ritmo = {
   gasto_mes_usd: number;
   presupuesto_mes_usd: number;
   minutos_whisper_mes: number;
+  minutos_fuera_de_cola_mes?: number;
   whisper_sin_duracion?: number;
   hechos_semana: number;
   max_semana: number;
@@ -122,7 +123,11 @@ export default async function AdminCorpusPage() {
             <span className="text-ink">
               {cola.ritmo.gasto_mes_usd.toFixed(2)} $ de {cola.ritmo.presupuesto_mes_usd} $
             </span>{" "}
-            ({cola.ritmo.minutos_whisper_mes} min)
+            ({cola.ritmo.minutos_whisper_mes} min
+            {cola.ritmo.minutos_fuera_de_cola_mes
+              ? `, de ellos ${cola.ritmo.minutos_fuera_de_cola_mes} en la Mac fuera de la cola`
+              : ""}
+            )
             {cola.ritmo.whisper_sin_duracion
               ? `; como mínimo: ${cola.ritmo.whisper_sin_duracion} sin duración apuntada`
               : ""}

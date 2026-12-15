@@ -84,3 +84,55 @@ def test_un_daemon_viejo_cuenta_como_whisper(db, monkeypatch):  # noqa: F811
     r = _fila(db, "y", status="processing")
     ingest.complete(r.id, ingest.CompleteIn.model_validate({"content_clean": "x" * 40}), db)
     assert r.via == "whisper"
+
+
+def test_suma_lo_transcrito_fuera_de_la_cola(db, monkeypatch):  # noqa: F811
+    """Los conciertos se transcriben en la Mac y no pasan por la cola: el correo
+    decía 0,00 $ con 43 en el mes y el tope no los veía (diciembre de 2026)."""
+    monkeypatch.setattr(ritmo, "PRESUPUESTO_MES_USD", 0.6)   # = 100 min
+    inicio_mes = AHORA.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    _fila(db, "w", status="done", via="whisper", duration_s=20 * 60,
+          done_at=inicio_mes + timedelta(minutes=1))
+    cuando = inicio_mes + timedelta(minutes=2)
+    ritmo.apuntar_gasto(db, minutos=35, origen="concierto", kind="live_transcript",
+                        url="https://youtu.be/c1", ocurrido_at=cuando)
+    # Reimportar el mismo volcado no lo cuenta dos veces…
+    ritmo.apuntar_gasto(db, minutos=35, origen="concierto", kind="live_transcript",
+                        url="https://youtu.be/c1", ocurrido_at=cuando)
+    # …pero retranscribir sí, porque se paga otra vez.
+    ritmo.apuntar_gasto(db, minutos=5, origen="concierto", kind="live_transcript",
+                        url="https://youtu.be/c1", ocurrido_at=cuando + timedelta(days=1))
+    ritmo.apuntar_gasto(db, minutos=500, origen="backfill", url="https://youtu.be/viejo",
+                        ocurrido_at=inicio_mes - timedelta(days=1))   # mes pasado
+    r = ritmo.resumen(db)
+    assert r["minutos_whisper_mes"] == 60.0
+    assert r["minutos_fuera_de_cola_mes"] == 40.0
+    assert r["gasto_mes_usd"] == 0.36
+    assert ritmo.minutos_whisper_restantes(db) == 40.0          # el tope también los ve
+
+
+def test_el_gasto_viaja_de_la_mac_a_prod_con_sus_tramos(db, tmp_path):  # noqa: F811
+    """`backfill_segments --export` en casa e `--import` en prod: el gasto va con
+    su fuente, y reimportar el mismo fichero no lo duplica."""
+    from app.db.models import InterpretationSource, SourceSegment, WhisperGasto
+    from scripts.research import backfill_segments as bs
+
+    url = "https://www.youtube.com/watch?v=conc1"
+    src = InterpretationSource(kind="live_transcript", url=url, title="Concierto")
+    db.add(src)
+    db.commit()
+    db.add(SourceSegment(source_id=src.id, idx=0, start_s=0.0, end_s=4.0, text="hola"))
+    db.commit()
+    cuando = AHORA.replace(microsecond=0)
+    ritmo.apuntar_gasto(db, minutos=35, origen="concierto", kind="live_transcript", url=url,
+                        ocurrido_at=cuando)
+    ruta = str(tmp_path / "segmentos.json")
+    bs.exportar(db, ruta)
+
+    # «Prod»: misma fuente (por kind+url), sin el gasto todavía.
+    db.query(WhisperGasto).delete()
+    db.commit()
+    bs.importar(db, ruta)
+    bs.importar(db, ruta)
+    filas = db.query(WhisperGasto).all()
+    assert [(g.minutos, g.origen, g.url) for g in filas] == [(35.0, "concierto", url)]

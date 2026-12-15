@@ -112,7 +112,9 @@ def _build_html(data: dict, site: str) -> str:
     r = data["ritmo"]
     p.append(f"<p>Han entrado <b>{r['hechos_semana']}</b> fuentes de vídeo en 7 días "
              f"(tope {r['max_semana']}). Whisper este mes: <b>{r['gasto_mes_usd']:.2f} $</b> de "
-             f"{r['presupuesto_mes_usd']:.0f} $ ({r['minutos_whisper_mes']} min)"
+             f"{r['presupuesto_mes_usd']:.0f} $ ({r['minutos_whisper_mes']} min"
+             + (f", de ellos {r['minutos_fuera_de_cola_mes']} en la Mac fuera de la cola"
+                if r.get("minutos_fuera_de_cola_mes") else "") + ")"
              + (f"; como mínimo: {r['whisper_sin_duracion']} sin duración apuntada"
                 if r.get("whisper_sin_duracion") else "") + ".</p>")
     if sequia(data):

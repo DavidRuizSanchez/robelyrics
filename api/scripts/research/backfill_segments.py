@@ -97,6 +97,18 @@ def exportar(db, ruta: str) -> int:
              "no_speech_prob": seg.no_speech_prob, "avg_logprob": seg.avg_logprob}
         )
     datos = list(por_fuente.values())
+    # Lo pagado a Whisper en casa viaja con su fuente: sin esto, el correo y el
+    # tope de prod no ven los conciertos. Reimportar no lo duplica.
+    from app.db.models import WhisperGasto
+
+    gastos: dict[str, list[dict]] = {}
+    for g in db.execute(select(WhisperGasto)).scalars():
+        gastos.setdefault(g.url, []).append(
+            {"ocurrido_at": g.ocurrido_at.isoformat(), "minutos": g.minutos,
+             "origen": g.origen, "kind": g.kind})
+    for d in datos:
+        if d["url"] in gastos:
+            d["gastos_whisper"] = gastos[d["url"]]
     with open(ruta, "w", encoding="utf-8") as fh:
         json.dump(datos, fh, ensure_ascii=False)
     log(f"Exportadas {len(datos)} fuentes ({sum(len(d['segmentos']) for d in datos)} "
@@ -147,6 +159,13 @@ def importar(db, ruta: str) -> int:
             if asset is not None and asset.source_id != src.id:
                 asset.source_id = src.id
                 db.commit()
+        from datetime import datetime
+
+        from app.services.corpus_ritmo import apuntar_gasto
+
+        for g in d.get("gastos_whisper") or []:
+            apuntar_gasto(db, minutos=g["minutos"], origen=g["origen"], kind=g.get("kind"),
+                          url=d["url"], ocurrido_at=datetime.fromisoformat(g["ocurrido_at"]))
         log(f"  [{src.id}] {n} tramos · {(src.title or src.url)[:60]}")
         hechas += 1
     log(f"Importadas {hechas}/{len(datos)} fuentes")
@@ -239,6 +258,12 @@ def main() -> None:
                      "text": s.get("text", "")}
                     for s in segs
                 ])
+                # Fuera de la cola también se paga: que lo sumen el correo y el
+                # tope del mes. El final del último tramo es una cota inferior
+                # de la duración facturada (el silencio final no da tramo).
+                from app.services.corpus_ritmo import apuntar_gasto
+
+                apuntar_gasto(db, minutos=minutos, origen="backfill", kind=src.kind, url=src.url)
                 log(f"  [{src.id}] whisper: {n} tramos, {minutos:.1f} min "
                     f"(~{minutos * COSTE_POR_MINUTO:.2f} $)")
         log(f"Whisper: {gastado_min:.1f} minutos ≈ "
