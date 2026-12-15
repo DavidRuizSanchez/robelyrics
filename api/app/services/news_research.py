@@ -274,7 +274,60 @@ def corpus_research(db, query: str, n: int = 4) -> list[dict]:
     return out
 
 
-def entity_dossiers(db, blob: str, *, max_songs: int = 2) -> str:
+# Lo que marca un título como TÍTULO en el texto: comillas de cualquier tipo o
+# cursiva de markdown, justo antes y justo después.
+_ABRE_TITULO = "«\"“'‘*_"
+_CIERRA_TITULO = "»\"”'’*_"
+
+
+def nombra_titulo(texto: str, titulo: str) -> bool:
+    """¿El texto NOMBRA esta canción o disco como título, y no usa sus palabras?
+
+    El #662 (15-12-2026), una noticia de RTVE sobre el documental «Robe, el buen
+    guerrero», salió hablando de «Salir» y de *Canciones prohibidas*. El artículo
+    juega con títulos («Esta locura transitoria…», «algo dentro que necesita
+    salir», «Érase una vez un humilde músico…») y el casado por subcadena reconocía
+    siete canciones. Ganaba la de `Song.id` más bajo. Ninguna era el tema de la
+    noticia.
+
+    Cuenta como nombrado:
+      - entre comillas o en cursiva («Salir», "Salir", *Salir*);
+      - con una mayúscula que no sea solo la de empezar la frase («Calle
+        Esperanza S/N», «…con Jesucristo García…»).
+    La comparación es sin tildes, pero CON mayúsculas, como `album_cover.nombra_disco`.
+    """
+    import re
+    import unicodedata
+
+    def plano(x: str) -> str:
+        # Fuera SOLO las tildes: las comillas («», “”) y los ¿¡ son la prueba.
+        return "".join(c for c in unicodedata.normalize("NFKD", x or "")
+                       if not unicodedata.combining(c))
+
+    palabras = plano(titulo).split()
+    if not palabras:
+        return False
+    t = plano(texto)
+    patron = r"(?<!\w)" + r"\s+".join(re.escape(w) for w in palabras) + r"(?!\w)"
+    for m in re.finditer(patron, t, re.IGNORECASE):
+        antes = t[m.start() - 1] if m.start() > 0 else ""
+        despues = t[m.end()] if m.end() < len(t) else ""
+        if antes and antes in _ABRE_TITULO and despues and despues in _CIERRA_TITULO:
+            return True
+        hallado = m.group(0)
+        if any(c.isupper() for c in hallado[1:]):
+            return True
+        if hallado[:1].isupper():
+            # Un salto de línea también abre frase (el titular y el cuerpo
+            # llegan en líneas distintas): por eso no se quita al recortar.
+            previo = t[: m.start()].rstrip(" \t")
+            arranque_de_frase = not previo or previo[-1] in ".!?:;\n¿¡"
+            if not arranque_de_frase:
+                return True
+    return False
+
+
+def entity_dossiers(db, blob: str, *, max_songs: int = 2, solo_nombrados: bool = False) -> str:
     """Dossier de las ENTIDADES del catálogo que menciona la noticia.
 
     `corpus_research` busca por el sujeto tal cual lo nombra el titular, y eso deja
@@ -284,6 +337,10 @@ def entity_dossiers(db, blob: str, *, max_songs: int = 2) -> str:
     su dossier completo (el mismo que alimenta las páginas SEO profundas), más el de
     su disco. SUMA a `corpus_research`, no lo sustituye.
 
+    Con `solo_nombrados`, una canción cuenta solo si el texto la NOMBRA como título
+    (`nombra_titulo`), no si usa sus palabras. Lo pide Instagram, donde el texto es
+    el artículo entero de un medio ajeno.
+
     Devuelve "" si no reconoce ninguna entidad: entonces no hay nada que añadir."""
     if db is None or not blob:
         return ""
@@ -292,7 +349,11 @@ def entity_dossiers(db, blob: str, *, max_songs: int = 2) -> str:
         from app.services.deep_research import gather_entity_dossier
         from scripts.research.common import find_referenced_titles, get_all_song_titles
 
-        song_ids = find_referenced_titles(blob, get_all_song_titles(db))
+        titulos = get_all_song_titles(db)
+        song_ids = find_referenced_titles(blob, titulos)
+        if solo_nombrados:
+            por_id = dict(titulos)
+            song_ids = [i for i in song_ids if nombra_titulo(blob, por_id.get(i, ""))]
         if not song_ids:
             return ""
         # De cada canción se habla en su versión ORIGINAL: si el texto nombra «De

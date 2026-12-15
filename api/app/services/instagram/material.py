@@ -141,20 +141,29 @@ def _dossier(db, topic: dict) -> str:
     from app.services import news_research
 
     cancion_clip = (topic.get("corpus") or {}).get("song")
-    if topic.get("content_type") == "clip" and cancion_clip:
+    es_clip = topic.get("content_type") == "clip" and bool(cancion_clip)
+    if es_clip:
         # Un clip va de SU canción, la que se identificó por consenso. Buscar
         # títulos en el texto libre traía la de `Song.id` más bajo: un «en la
         # carrera» cualquiera bastaba para colar los datos de «La Carrera».
         blob = cancion_clip
     else:
-        blob = " ".join(
-            str(topic.get(k) or "")
-            for k in ("title", "summary", "caption_body", "material")
-        ).strip()
+        # En una noticia, la canción tiene que ser DE LO QUE VA, y eso lo dice el
+        # titular: el artículo del #662 nombraba «Jesucristo García» de pasada
+        # (la actuación en Plàstic de 1989) en una pieza sobre un documental.
+        campos = (("title", "summary") if topic.get("content_type") == "news"
+                  else ("title", "summary", "caption_body", "material"))
+        # Un trozo por línea: pegados con un espacio, el arranque del artículo
+        # («Érase una vez…») parecía ir en mitad de la frase del titular.
+        blob = "\n".join(str(topic.get(k) or "") for k in campos).strip()
     if not blob:
         return ""
     try:
-        texto = news_research.entity_dossiers(db, blob, max_songs=1)
+        # Que el texto NOMBRE la canción, no que use sus palabras: en el #662 el
+        # artículo decía «necesita salir» y el post acabó hablando de «Salir».
+        # (Un clip ya trae SU canción identificada: ahí el texto es el título.)
+        texto = news_research.entity_dossiers(db, blob, max_songs=1,
+                                              solo_nombrados=not es_clip)
     except Exception as exc:  # noqa: BLE001
         logger.warning("[ig-material] dossier no disponible: %s", exc)
         return ""
