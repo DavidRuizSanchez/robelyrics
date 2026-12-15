@@ -534,6 +534,37 @@ class SourceSegment(Base):
     avg_logprob: Mapped[float | None] = mapped_column(Float)
 
 
+class WhisperGasto(Base):
+    """Lo que se paga a Whisper FUERA de la cola de ingesta.
+
+    `corpus_ritmo` deduce el gasto de `youtube_ingest_queue` (lo `done` con
+    `via='whisper'`), pero los conciertos (`transcribir_concierto`) y los tiempos
+    recuperados con `backfill_segments --whisper` se transcriben en la Mac y no
+    pasan por la cola. En diciembre de 2026 el correo del corpus decía 0,00 $
+    mientras se transcribían 43 conciertos, y el tope de 15 $ tampoco los veía.
+
+    Se apunta donde se gasta (la BD local) y viaja a prod con
+    `backfill_segments --export/--import`, junto a los tramos de su fuente.
+    `(origen, url, ocurrido_at)` es única para que reimportar no lo cuente dos
+    veces; una re-transcripción es otra fila, porque se paga otra vez.
+    """
+
+    __tablename__ = "whisper_gastos"
+    __table_args__ = (
+        UniqueConstraint("origen", "url", "ocurrido_at", name="uq_whisper_gastos_evento"),
+        CheckConstraint("minutos >= 0", name="ck_whisper_gastos_minutos"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ocurrido_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False,
+                                                  index=True)
+    # Minutos de AUDIO enviados a Whisper, que es lo que se factura.
+    minutos: Mapped[float] = mapped_column(Float, nullable=False)
+    origen: Mapped[str] = mapped_column(String(40), nullable=False)   # concierto | backfill
+    kind: Mapped[str | None] = mapped_column(String(40))
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 class VideoAsset(Base):
     """Un vídeo del que SÍ se puede sacar un clip, con su canal ya comprobado.
 

@@ -196,6 +196,11 @@ def main() -> None:
         n = guardar_segmentos(db, source_id, segmentos)
         asset.source_id = source_id
         db.commit()
+        # Se paga aunque no pase por la cola: que lo vean el correo y el tope del
+        # mes (viaja a prod con `backfill_segments --export/--import`).
+        from app.services.corpus_ritmo import apuntar_gasto
+
+        apuntar_gasto(db, minutos=minutos_audio, origen="concierto", kind=KIND, url=asset.url)
         sin_voz = sum(1 for s in segmentos if (s["no_speech_prob"] or 0) > 0.6)
         logger.info("%d tramos guardados (%d sin voz) · fuente #%d · coste ≈ %.2f $",
                     n, sin_voz, source_id, minutos_audio * COSTE_POR_MINUTO)
