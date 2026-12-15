@@ -57,7 +57,7 @@ ESTUDIOS: tuple[Estudio, ...] = (
         slug="mapa-de-robe",
         titulo="Homenaje a Robe por el primer aniversario de su muerte: el mapa de su vida",
         resumen=(
-            "La vida de Robe en un mapa: 76 acontecimientos en siete etapas y 244 "
+            "La vida de Robe en un mapa: 76 acontecimientos en siete etapas y 245 "
             "lugares, de Plasencia a Barakaldo y al otro lado del charco. Dónde vivió, "
             "dónde tocó, dónde grabó, sus premios y homenajes, y los sitios que nombran "
             "sus letras."
