@@ -315,6 +315,8 @@ ESTILO_DISCO = (
 # todos los generadores por kind.
 _CORRECCIONES: ContextVar[str] = ContextVar("_CORRECCIONES", default="")
 MAX_REESCRITURAS = 2
+# Veces que se quitan las frases que el fact-check no confirma y se vuelve a juzgar.
+MAX_LIMPIEZAS_HECHOS = 2
 # Una pieza con listón que tras verificar se queda en menos de esto no tiene material
 # afirmable de sobra: reescribirla con los mismos datos da lo mismo (18-11-2026,
 # «Bienvenidos al temporal»: 1.598 caracteres y dos reescrituras a ciegas). Se busca
@@ -1276,7 +1278,62 @@ def _juzgar(db, p: ContentProposal, hard: str):
                            title=p.title or "", body_md=p.body_md or "", hard_facts=hard,
                            tipo_pieza=tipo_pieza_de(p),
                            material_propio=material_propio_de_propuesta(db, p),
-                           tensar=not escrita_por_historias(p))
+                           tensar=not escrita_por_historias(p), cancion=cancion_de(db, p))
+
+
+def cancion_de(db, p: ContentProposal) -> str:
+    """El título de la canción de un análisis de canción, o "" en cualquier otra pieza.
+    El `title` de la propuesta es el titular (««Correcaminos…»: un coyote en vespino»),
+    no la canción, y el fact-check necesita saber de cuál va (#490, 16-12-2026)."""
+    if tipo_pieza_de(p) != "song-analysis" or not getattr(p, "source_id", None):
+        return ""
+    try:
+        from app.db.models import Song
+
+        song = db.get(Song, p.source_id)
+    except Exception:  # noqa: BLE001 — sin la canción, el extractor sigue como antes
+        return ""
+    return (song.title or "") if song is not None else ""
+
+
+def _juzgar_sin_lo_no_confirmado(db, p: ContentProposal, hard: str, *, limpiar: bool = True):
+    """`_juzgar`, y si lo frena una afirmación que el fact-check no confirma, quita esas
+    frases y vuelve a juzgar (hasta `MAX_LIMPIEZAS_HECHOS` veces).
+
+    Lo que frenaba los análisis medidos el 16-12-2026 eran datos laterales que nadie
+    podía confirmar (un órgano Hammond en 1994, una entrevista de 1998, la fecha de la
+    disolución), no la canción. Quitarlos no rebaja el listón: lo que queda es lo que sí
+    se pudo comprobar, y se vuelve a juzgar entero. Es lo mismo que hacen las noticias
+    (`historias_disco.quitar_frases`). No se quita nada si la frase no aparece literal,
+    si se iría más de la mitad del texto o si la pieza se queda corta.
+    `limpiar=False` (el backlog del cron, que solo juzga) no toca el texto."""
+    from app.services.historias_disco import quitar_frases
+
+    juicio = _juzgar(db, p, hard)
+    for _ in range(MAX_LIMPIEZAS_HECHOS):
+        if (not limpiar or juicio.pasa or juicio.bloquea != "facts"
+                or not getattr(juicio, "sin_confirmar", None)):
+            break
+        limpio = quitar_frases(juicio.cuerpo or p.body_md or "", juicio.sin_confirmar)
+        if not limpio:
+            break
+        previo = p.body_md
+        p.body_md = limpio
+        if _corta(p):
+            p.body_md = previo
+            break
+        nuevo = _juzgar(db, p, hard)
+        logger.info("draft: propuesta %s sin %d frase(s) sin confirmar: %s → %s (%s)", p.id,
+                    len(juicio.sin_confirmar), juicio.score, nuevo.score,
+                    "pasa" if nuevo.pasa else nuevo.bloquea)
+        if nuevo.pasa or nuevo.bloquea == "facts":
+            juicio = nuevo
+        else:
+            # Sin esas frases lo frena otro filtro (el juez, por ejemplo): se deja como
+            # estaba, que el motivo de verdad sigue siendo el de los hechos.
+            p.body_md = previo
+            break
+    return juicio
 
 
 def escrita_por_historias(p: ContentProposal) -> bool:
@@ -1366,7 +1423,7 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
         logger.info("draft: propuesta %s corta (%d car.): búsqueda amplia → %d car.",
                     p.id, antes, len((p.body_md or "").strip()))
         corta = _corta(p)
-    juicio = _juzgar(db, p, hard)
+    juicio = _juzgar_sin_lo_no_confirmado(db, p, hard, limpiar=reescribir)
     if corta and juicio.pasa:
         # Pasa todos los filtros pero no da para un post: no sale sola.
         from app.services.blog_gates import Juicio
@@ -1398,7 +1455,7 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
             for k, v in previo.items():
                 setattr(p, k, v)
             break
-        nuevo = _juzgar(db, p, hard)
+        nuevo = _juzgar_sin_lo_no_confirmado(db, p, hard)
         logger.info("draft: propuesta %s reescrita (%d): %s → %s", p.id, intentos - 1,
                     juicio.score, nuevo.score)
         # Se queda la nueva si pasa, o si la frena el MISMO filtro con mejor nota: la

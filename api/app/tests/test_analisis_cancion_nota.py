@@ -220,3 +220,151 @@ def test_la_primera_abre_y_la_ultima_cierra(catalogo, monkeypatch):
     assert "«Puta» abre el disco" in primera and "justo antes" not in primera
     ultima = _facts(catalogo, "Golfa", monkeypatch)
     assert "«Golfa» cierra el disco" in ultima and "justo después" not in ultima
+
+
+# --------------------------------------------------------------------------- #
+# S6. El fact-check sabe de qué canción va la pieza
+# --------------------------------------------------------------------------- #
+class _ClienteQueAnota:
+    """Cliente de OpenAI de mentira que guarda lo que se le pide."""
+
+    def __init__(self):
+        self.mensajes = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, messages, **_k):
+        self.mensajes.append(messages)
+        return SimpleNamespace(choices=[SimpleNamespace(
+            message=SimpleNamespace(content='{"claims": []}'))])
+
+
+def test_el_extractor_sabe_de_que_cancion_va_la_pieza():
+    # #490: «La canción ocupa la pista 11 de Agila», bajo «## En Agila», se extraía
+    # como «Agila ocupa la pista 11 de Agila» y frenaba un dato correcto.
+    from app.services.fact_check import extract_claims
+
+    cli = _ClienteQueAnota()
+    extract_claims("## En «Agila»\n\nLa canción ocupa la pista 11.", client=cli,
+                   cancion="Correcaminos ¡Estate al loro!")
+    usuario = cli.mensajes[0][-1]["content"]
+    assert "«Correcaminos ¡Estate al loro!»" in usuario and "la canción" in usuario
+    # Sin canción, el mensaje es el de siempre.
+    cli2 = _ClienteQueAnota()
+    extract_claims("Texto.", client=cli2)
+    assert cli2.mensajes[0][-1]["content"].startswith("ARTÍCULO:")
+
+
+def test_la_cascada_pasa_la_cancion_y_devuelve_lo_no_confirmado(monkeypatch):
+    from app.services import blog_gates, editorial_review, fact_check, publishing, source_guard
+    from app.services.fact_check import Claim, FactCheckReport, Verdict
+
+    vistas = {}
+
+    def check_body(db, cuerpo, **kw):
+        vistas.update(kw)
+        malo = Claim(text="Hammond en 1994", type="other",
+                     quote="Iñaki Antón añadió arreglos de órgano Hammond")
+        return FactCheckReport(verdicts=[Verdict(malo, "unverifiable", source="web")])
+
+    monkeypatch.setattr(editorial_review, "review",
+                        lambda *a, **k: EditorialVerdict("pass", 82, ["ok"], None))
+    monkeypatch.setattr(publishing, "gates_deterministas", lambda db, p: None)
+    monkeypatch.setattr(source_guard, "nombres_de_fuentes", lambda db: [])
+    monkeypatch.setattr(blog_gates, "nombres_dudosos", lambda db, c: [])
+    monkeypatch.setattr(fact_check, "check_body", check_body)
+    j = blog_gates.cascada_en_seco(None, kind="spotlight", subject="t", title="t",
+                                   body_md="x", foco=False, cancion="Jesucristo García")
+    assert vistas["cancion"] == "Jesucristo García"
+    assert j.bloquea == "facts"
+    assert j.sin_confirmar == ["Iñaki Antón añadió arreglos de órgano Hammond"]
+
+
+def test_cancion_de_solo_en_un_analisis_de_cancion():
+    from app.services.draft_generator import cancion_de
+
+    class _Db:
+        def get(self, modelo, pk):
+            return SimpleNamespace(title="Standby") if pk == 7 else None
+
+    assert cancion_de(_Db(), _propuesta()) == "Standby"
+    assert cancion_de(_Db(), _propuesta(kind="album-anniversary", source_type="album")) == ""
+
+
+# --------------------------------------------------------------------------- #
+# S7. Lo que el fact-check no confirma se quita y se vuelve a juzgar
+# --------------------------------------------------------------------------- #
+CUERPO_466 = (
+    "## La grabación\n\n"
+    "La canción se grabó en 1989 y abre con una guitarra seca que marca el paso. "
+    "En la regrabación de 1994 Iñaki Antón añadió arreglos de órgano Hammond. "
+    "La voz entra a los doce segundos y no vuelve a callarse hasta el final. "
+    "El estribillo se repite tres veces y cada vez suena más cansado."
+)
+HAMMOND = "En la regrabación de 1994 Iñaki Antón añadió arreglos de órgano Hammond"
+
+
+def _limpiar_con(monkeypatch, veredictos, *, limpiar=True, cuerpo=CUERPO_466):
+    from app.services import draft_generator as dg
+
+    vistos = []
+    seq = iter(veredictos)
+
+    def juzgar(db, p, hard):
+        vistos.append(p.body_md)
+        j = next(seq)
+        j.cuerpo = j.cuerpo or p.body_md
+        return j
+
+    monkeypatch.setattr(dg, "_juzgar", juzgar)
+    monkeypatch.setattr(dg, "_corta", lambda p: False)
+    p = _propuesta(body_md=cuerpo)
+    j = dg._juzgar_sin_lo_no_confirmado(None, p, "", limpiar=limpiar)
+    return p, j, vistos
+
+
+def test_se_quita_lo_no_confirmado_y_pasa(monkeypatch):
+    p, j, vistos = _limpiar_con(monkeypatch, [
+        Juicio(False, "facts", ["sin confirmar: Hammond"], 82, sin_confirmar=[HAMMOND]),
+        Juicio(True, None, [], 82),
+    ])
+    assert j.pasa and len(vistos) == 2
+    assert "Hammond" not in vistos[1] and "Hammond" not in p.body_md
+    assert "guitarra seca" in p.body_md and "doce segundos" in p.body_md
+
+
+def test_si_sin_la_frase_lo_frena_otro_filtro_se_deja_como_estaba(monkeypatch):
+    p, j, _ = _limpiar_con(monkeypatch, [
+        Juicio(False, "facts", ["sin confirmar: Hammond"], 82, sin_confirmar=[HAMMOND]),
+        Juicio(False, "rigor", ["corta"], 40),
+    ])
+    assert j.bloquea == "facts" and p.body_md == CUERPO_466
+
+
+def test_sin_limpiar_o_sin_la_frase_literal_no_se_toca(monkeypatch):
+    # El backlog del cron solo juzga: no reescribe ni quita.
+    p, j, vistos = _limpiar_con(monkeypatch, [
+        Juicio(False, "facts", ["x"], 82, sin_confirmar=[HAMMOND])], limpiar=False)
+    assert len(vistos) == 1 and p.body_md == CUERPO_466
+    # Una cita que no está literal en el texto no se quita a ciegas.
+    p, j, vistos = _limpiar_con(monkeypatch, [
+        Juicio(False, "facts", ["x"], 82, sin_confirmar=["una frase que no está"])])
+    assert len(vistos) == 1 and p.body_md == CUERPO_466
+
+
+def test_juzgar_borrador_limpia_antes_de_decidir(monkeypatch):
+    from app.services import draft_generator as dg
+
+    seq = iter([Juicio(False, "facts", ["Hammond"], 82, sin_confirmar=[HAMMOND]),
+                Juicio(True, None, [], 82)])
+
+    def juzgar(db, p, hard):
+        j = next(seq)
+        j.cuerpo = p.body_md
+        return j
+
+    monkeypatch.setattr(dg, "hechos_de_propuesta", lambda db, p: "")
+    monkeypatch.setattr(dg, "_juzgar", juzgar)
+    monkeypatch.setattr(dg, "_corta", lambda p: False)
+    p = _propuesta(body_md=CUERPO_466)
+    dg.juzgar_borrador(None, p)
+    assert p.review_verdict == "pasa" and "Hammond" not in p.body_md
