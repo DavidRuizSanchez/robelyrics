@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.6
-FROM node:20-alpine
+FROM node:22-alpine
 
-# pnpm vía corepack (ya viene con node 20)
+# pnpm vía corepack (ya viene con node 22)
 RUN corepack enable && corepack prepare pnpm@9.12.3 --activate
 
 WORKDIR /app
