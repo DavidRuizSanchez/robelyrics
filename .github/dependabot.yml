@@ -38,6 +38,13 @@ updates:
     labels: ["dependencies", "javascript"]
     commit-message:
       prefix: "deps(web)"
+    # Los saltos mayores (React 19, Tailwind 4, Next 16 y su eslint-config y
+    # third-parties) piden una migración hecha a mano, con su PR y su prueba en la web;
+    # un PR automático no sirve. Los parches de seguridad no son saltos mayores y siguen
+    # llegando. (16-12-2026: los PR #194-#198 eran de este tipo.)
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       js-minor-patch:
         update-types:
