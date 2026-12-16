@@ -32,6 +32,9 @@ class Juicio:
     cuerpo: str = ""                     # el cuerpo tras recortes y tensado
     # Motivos del juez que piden un DATO (se resuelven buscando material, no reescribiendo).
     faltan_datos: list[str] = field(default_factory=list)
+    # Lo que el fact-check no pudo confirmar, tal cual está escrito (substring literal
+    # del cuerpo). Sirve para quitar esas frases y volver a juzgar (`juzgar_borrador`).
+    sin_confirmar: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {"pasa": self.pasa, "bloquea": self.bloquea, "motivos": self.motivos,
@@ -126,7 +129,7 @@ def recorte_pierde_lo_exigido(original: str, recortado: str, hard_facts: str, ls
 def cascada_en_seco(db, *, kind: str, subject: str, title: str, body_md: str,
                     hard_facts: str = "", tipo_pieza: str | None = None,
                     usar_web: bool = True, material_propio: str = "",
-                    tensar: bool = True, foco: bool = True) -> Juicio:
+                    tensar: bool = True, foco: bool = True, cancion: str = "") -> Juicio:
     from app.services.editorial_review import review, sin_juicio
     from app.services.focus_check import check_focus
     from app.services.piece_checklist import liston
@@ -181,6 +184,12 @@ def cascada_en_seco(db, *, kind: str, subject: str, title: str, body_md: str,
         # `tensar=False`: el texto ya viene comprobado frase a frase (redactor por
         # historias) y el tensado lo reescribe un modelo DESPUÉS de esas comprobaciones.
         cuerpo = v.tightened_body_md
+        # El tensado es un LLM reescribiendo DESPUÉS de las limpiezas del redactor, y
+        # devolvía las cautelas que esas limpiezas ya habían quitado: «la letra no
+        # explica» salió en #576 y #490 estando en la lista (16-12-2026).
+        from app.services.source_guard import quitar_confesiones, quitar_metatexto
+        cuerpo, _ = quitar_confesiones(cuerpo)
+        cuerpo, _ = quitar_metatexto(cuerpo)
 
     # 3. Deterministas del día D: citas de letra, años de disco, completitud.
     from app.services.publishing import gates_deterministas
@@ -211,7 +220,8 @@ def cascada_en_seco(db, *, kind: str, subject: str, title: str, body_md: str,
     if usar_web:
         from app.services.fact_check import check_body
         rep = check_body(db, cuerpo, use_web=True,
-                         material=f"{hard_facts}\n\n{material_propio}".strip())
+                         material=f"{hard_facts}\n\n{material_propio}".strip(),
+                         cancion=cancion)
         if rep.extraccion_fallida:
             # Sin afirmaciones extraídas no hay comprobación: no es «limpio».
             return Juicio(False, "facts", ["no se pudieron extraer los hechos para comprobarlos"],
@@ -221,7 +231,9 @@ def cascada_en_seco(db, *, kind: str, subject: str, title: str, body_md: str,
                           [f"sin confirmar: «{x.claim.text[:160]}»"
                            + (f" ({x.evidence[:140]})" if x.evidence else "")
                            for x in rep.to_review[:5]],
-                          v.score, cuerpo)
+                          v.score, cuerpo,
+                          sin_confirmar=[x.claim.quote for x in rep.to_review
+                                         if (x.claim.quote or "").strip()])
         if rep.sin_comprobar:
             # Al preparar hay tiempo: lo que no se pudo comprobar no pasa en abierto.
             return Juicio(False, "facts",

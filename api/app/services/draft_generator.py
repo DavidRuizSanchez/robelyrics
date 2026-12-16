@@ -315,6 +315,8 @@ ESTILO_DISCO = (
 # todos los generadores por kind.
 _CORRECCIONES: ContextVar[str] = ContextVar("_CORRECCIONES", default="")
 MAX_REESCRITURAS = 2
+# Veces que se quitan las frases que el fact-check no confirma y se vuelve a juzgar.
+MAX_LIMPIEZAS_HECHOS = 2
 # Una pieza con listón que tras verificar se queda en menos de esto no tiene material
 # afirmable de sobra: reescribirla con los mismos datos da lo mismo (18-11-2026,
 # «Bienvenidos al temporal»: 1.598 caracteres y dos reescrituras a ciegas). Se busca
@@ -357,7 +359,10 @@ ENCARGO_ANALISIS_CANCION = (
     "estilo. (4) No compares con otras canciones salvo que digas el rasgo concreto que "
     "comparten, con un verso de cada una. (5) No digas qué canción va antes o después en "
     "el disco salvo que lo traiga el material tal cual. (6) Sin repetir la misma idea en "
-    "dos secciones: cada sección aporta algo nuevo."
+    "dos secciones: cada sección aporta algo nuevo. (7) El disco, el año y el lugar de la "
+    "pista se dicen UNA vez; el cierre no los repite. (8) No escribas lo que la letra o el "
+    "material no dicen («no permite afirmar», «no bastan para atribuir»): si algo no se "
+    "sabe, no se menciona."
 )
 # Lo que es central para la web (un disco, la efeméride de Robe) y no se tira por una
 # tirada del juez en la frontera: va a la lectura de David.
@@ -1273,7 +1278,62 @@ def _juzgar(db, p: ContentProposal, hard: str):
                            title=p.title or "", body_md=p.body_md or "", hard_facts=hard,
                            tipo_pieza=tipo_pieza_de(p),
                            material_propio=material_propio_de_propuesta(db, p),
-                           tensar=not escrita_por_historias(p))
+                           tensar=not escrita_por_historias(p), cancion=cancion_de(db, p))
+
+
+def cancion_de(db, p: ContentProposal) -> str:
+    """El título de la canción de un análisis de canción, o "" en cualquier otra pieza.
+    El `title` de la propuesta es el titular (««Correcaminos…»: un coyote en vespino»),
+    no la canción, y el fact-check necesita saber de cuál va (#490, 16-12-2026)."""
+    if tipo_pieza_de(p) != "song-analysis" or not getattr(p, "source_id", None):
+        return ""
+    try:
+        from app.db.models import Song
+
+        song = db.get(Song, p.source_id)
+    except Exception:  # noqa: BLE001 — sin la canción, el extractor sigue como antes
+        return ""
+    return (song.title or "") if song is not None else ""
+
+
+def _juzgar_sin_lo_no_confirmado(db, p: ContentProposal, hard: str, *, limpiar: bool = True):
+    """`_juzgar`, y si lo frena una afirmación que el fact-check no confirma, quita esas
+    frases y vuelve a juzgar (hasta `MAX_LIMPIEZAS_HECHOS` veces).
+
+    Lo que frenaba los análisis medidos el 16-12-2026 eran datos laterales que nadie
+    podía confirmar (un órgano Hammond en 1994, una entrevista de 1998, la fecha de la
+    disolución), no la canción. Quitarlos no rebaja el listón: lo que queda es lo que sí
+    se pudo comprobar, y se vuelve a juzgar entero. Es lo mismo que hacen las noticias
+    (`historias_disco.quitar_frases`). No se quita nada si la frase no aparece literal,
+    si se iría más de la mitad del texto o si la pieza se queda corta.
+    `limpiar=False` (el backlog del cron, que solo juzga) no toca el texto."""
+    from app.services.historias_disco import quitar_frases
+
+    juicio = _juzgar(db, p, hard)
+    for _ in range(MAX_LIMPIEZAS_HECHOS):
+        if (not limpiar or juicio.pasa or juicio.bloquea != "facts"
+                or not getattr(juicio, "sin_confirmar", None)):
+            break
+        limpio = quitar_frases(juicio.cuerpo or p.body_md or "", juicio.sin_confirmar)
+        if not limpio:
+            break
+        previo = p.body_md
+        p.body_md = limpio
+        if _corta(p):
+            p.body_md = previo
+            break
+        nuevo = _juzgar(db, p, hard)
+        logger.info("draft: propuesta %s sin %d frase(s) sin confirmar: %s → %s (%s)", p.id,
+                    len(juicio.sin_confirmar), juicio.score, nuevo.score,
+                    "pasa" if nuevo.pasa else nuevo.bloquea)
+        if nuevo.pasa or nuevo.bloquea == "facts":
+            juicio = nuevo
+        else:
+            # Sin esas frases lo frena otro filtro (el juez, por ejemplo): se deja como
+            # estaba, que el motivo de verdad sigue siendo el de los hechos.
+            p.body_md = previo
+            break
+    return juicio
 
 
 def escrita_por_historias(p: ContentProposal) -> bool:
@@ -1295,6 +1355,37 @@ def _corta(p: ContentProposal) -> bool:
         return False
     texto = re.sub(r"(?m)^https?://\S+\s*$", "", p.body_md or "")
     return len(texto.strip()) < MIN_CUERPO_POR_TIPO.get(tipo, MIN_CUERPO_CON_LISTON)
+
+
+def bajo_el_piso(p, juicio) -> bool:
+    """¿Pasa el juez pero no llega a la nota mínima de su kind (`PISO_POR_KIND`)?
+
+    Un «revise» de 58 cuenta como «pasa», así que el bucle de reescritura no se
+    disparaba, y después `sale_sola` lo dejaba fuera por el piso: se quedaba en 58
+    para siempre. Medido el 16-12-2026: #595 sacó 58 al prepararse y 72/72/78 en
+    tres juicios posteriores; #634, #522, #490 y #505 se quedaron en 48-58 sin un
+    solo intento de mejora."""
+    from app.services.publishing import PISO_POR_KIND
+
+    piso = PISO_POR_KIND.get(getattr(p, "kind", None) or "")
+    return bool(piso and juicio.pasa and (juicio.score or 0) < piso)
+
+
+def repeticiones_para_el_redactor(p) -> list[str]:
+    """Las repeticiones que ve el linter, dichas al redactor. Antes solo llegaban al
+    juez («"calma" ×4, como señala el aviso del linter»), y el redactor volvía a
+    escribirlas en cada reescritura (#576, #490, #505, 16-12-2026)."""
+    try:
+        from app.services.text_sanitizer import lexical_repetition_report
+
+        sujeto = (getattr(p, "target_keyword", None) or getattr(p, "title", None) or "")
+        rep = lexical_repetition_report(p.body_md or "", allowed={sujeto.lower()})
+    except Exception:  # noqa: BLE001 — sin linter, se reescribe con lo del juez
+        return []
+    if not rep.has_problems:
+        return []
+    return [f"Quita estas repeticiones (usa sinónimos o di la idea una sola vez): "
+            f"{rep.summary()}"]
 
 
 def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
@@ -1332,7 +1423,7 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
         logger.info("draft: propuesta %s corta (%d car.): búsqueda amplia → %d car.",
                     p.id, antes, len((p.body_md or "").strip()))
         corta = _corta(p)
-    juicio = _juzgar(db, p, hard)
+    juicio = _juzgar_sin_lo_no_confirmado(db, p, hard, limpiar=reescribir)
     if corta and juicio.pasa:
         # Pasa todos los filtros pero no da para un post: no sale sola.
         from app.services.blog_gates import Juicio
@@ -1340,12 +1431,15 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
             f"se queda en {len((p.body_md or '').strip())} caracteres tras verificar: no hay "
             "material afirmable para más (lo que solo contaban terceros sin corroborar se "
             "quitó)"], juicio.score, juicio.cuerpo)
-    while (not corta and not juicio.pasa and reescribir and intentos <= MAX_REESCRITURAS
-           and juicio.bloquea in ("rigor", "foco", "fuentes", "completeness")):
+    while (not corta and reescribir and intentos <= MAX_REESCRITURAS
+           and ((not juicio.pasa and juicio.bloquea in ("rigor", "foco", "fuentes",
+                                                        "completeness"))
+                or bajo_el_piso(p, juicio))):
         # Solo los motivos de ESTILO van al redactor. Pedirle «falta el sello» sin
         # material nuevo le enseña a esquivar o a inventar (asesor, 18-11-2026): los
         # datos se buscan antes de escribir (`_buscar_lo_que_falta`), no se reclaman aquí.
         estilo = [m for m in juicio.motivos if m not in juicio.faltan_datos]
+        estilo += repeticiones_para_el_redactor(p)
         if not estilo:
             break
         previo = {k: getattr(p, k) for k in
@@ -1361,13 +1455,18 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
             for k, v in previo.items():
                 setattr(p, k, v)
             break
-        nuevo = _juzgar(db, p, hard)
+        nuevo = _juzgar_sin_lo_no_confirmado(db, p, hard)
         logger.info("draft: propuesta %s reescrita (%d): %s → %s", p.id, intentos - 1,
                     juicio.score, nuevo.score)
         # Se queda la nueva si pasa, o si la frena el MISMO filtro con mejor nota: la
-        # nota de dos filtros distintos no se compara.
-        if nuevo.pasa or (nuevo.bloquea == juicio.bloquea
-                          and (nuevo.score or 0) > (juicio.score or 0)):
+        # nota de dos filtros distintos no se compara. Si la de antes ya pasaba (solo le
+        # faltaba el piso), la nueva tiene que pasar Y subir la nota.
+        mejora = (nuevo.score or 0) > (juicio.score or 0)
+        if juicio.pasa:
+            quedarse = nuevo.pasa and mejora
+        else:
+            quedarse = nuevo.pasa or (nuevo.bloquea == juicio.bloquea and mejora)
+        if quedarse:
             juicio = nuevo
         else:
             for k, v in previo.items():

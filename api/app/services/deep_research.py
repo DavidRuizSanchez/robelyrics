@@ -370,6 +370,28 @@ def _hard_facts(db: Session, entity_type: str, entity, subject: str) -> str:
             if al is not None and entity.track_number:
                 total = db.query(Song).filter(Song.album_id == al.id).count()
                 facts.append(f"Lugar en el disco: pista {entity.track_number} de {total}.")
+                # Las vecinas, del catálogo. Sin ellas el redactor deducía el orden y lo
+                # escribía mal («El hombre pájaro va después de Viajando por el
+                # interior», y va antes), y el fact-check no podía confirmar el bueno
+                # («La carrera sigue a Correcaminos», #490). Medido el 16-12-2026.
+                vecinas = {
+                    s.track_number: s.title for s in db.query(Song).filter(
+                        Song.album_id == al.id,
+                        Song.track_number.in_((entity.track_number - 1,
+                                               entity.track_number + 1)))
+                }
+                antes = vecinas.get(entity.track_number - 1)
+                despues = vecinas.get(entity.track_number + 1)
+                if antes:
+                    facts.append(f"En «{al.title}», justo antes de «{entity.title}» va "
+                                 f"«{antes}» (pista {entity.track_number - 1}).")
+                if despues:
+                    facts.append(f"En «{al.title}», justo después de «{entity.title}» va "
+                                 f"«{despues}» (pista {entity.track_number + 1}).")
+                if entity.track_number == 1:
+                    facts.append(f"«{entity.title}» abre el disco.")
+                elif entity.track_number == total:
+                    facts.append(f"«{entity.title}» cierra el disco.")
             # Quién toca qué y dónde se grabó (MusicBrainz por pista; si no, el personal
             # del disco). Sin esto los análisis caían por «no habla de la música» y los
             # datos duros de una canción eran una línea (11-12-2026).

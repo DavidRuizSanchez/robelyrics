@@ -362,6 +362,13 @@ CONFESIONES = (
     # lo que la letra no aclara» y «cautela repetida». Es narrar lo que falta.
     "la letra no aclara", "la letra no explica", "la letra no identifica",
     "la letra no dice", "la canción no aclara", "la canción no explica",
+    # Las variantes que siguieron colándose (medición del 16-12-2026, 8 análisis; el juez
+    # las cita como «cautelas repetidas que restan desarrollo»). Literales de los textos.
+    "no bastan para atribuir", "no bastan para afirmar", "no basta para atribuir",
+    "no basta para afirmar", "no permite afirmar", "no permiten afirmar",
+    "no permite atribuir", "no permiten atribuir", "no es un sentido confirmado",
+    "sin ofrecer una explicación", "no especifican quién", "no especifica quién",
+    "no aclara el origen", "pero no explica qué",
     # Noticias (02-12-2026, #567): «La noticia no explica la elección de esos títulos ni
     # informa de que el Ayuntamiento haya aprobado la propuesta». Contar lo que la fuente
     # no dice es lo mismo con otro sujeto.

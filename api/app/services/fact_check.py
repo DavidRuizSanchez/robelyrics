@@ -394,10 +394,19 @@ class ExtraccionFallida(RuntimeError):
     """La extracción de afirmaciones no salió (tras reintentar)."""
 
 
-def extract_claims(body_md: str, *, max_claims: int = 12, client: OpenAI | None = None) -> list[Claim]:
-    """Extrae hasta `max_claims` afirmaciones factuales del texto. Degrada a []."""
+def extract_claims(body_md: str, *, max_claims: int = 12, client: OpenAI | None = None,
+                   cancion: str = "") -> list[Claim]:
+    """Extrae hasta `max_claims` afirmaciones factuales del texto. Degrada a [].
+
+    `cancion`: la canción de la que va la pieza (análisis de canción). Sin ella el
+    extractor resolvía «la canción» por el título de la sección: «La canción ocupa la
+    pista 11 de Agila», bajo «## En Agila», salía como «Agila ocupa la pista 11 de
+    Agila» y se frenaba un dato correcto (#490, medición del 16-12-2026)."""
     if not body_md or not body_md.strip():
         return []
+    contexto = (f"La pieza es un análisis de la canción «{cancion}». Cuando el texto dice "
+                "«la canción», «el tema» o «la pista» sin nombrarla, es «" + cancion
+                + "»: usa ese título como subject.\n\n") if cancion else ""
     data = None
     for intento in range(2):
         try:
@@ -405,7 +414,8 @@ def extract_claims(body_md: str, *, max_claims: int = 12, client: OpenAI | None 
             resp = cli.chat.completions.create(
                 messages=[
                     {"role": "system", "content": _EXTRACT_SYS},
-                    {"role": "user", "content": f"ARTÍCULO:\n\"\"\"{body_md[:12000]}\"\"\""},
+                    {"role": "user",
+                     "content": f"{contexto}ARTÍCULO:\n\"\"\"{body_md[:12000]}\"\"\""},
                 ],
                 response_format={"type": "json_object"},
                 # 2.000 se quedaba corto: el JSON salía cortado («Unterminated string») y
@@ -733,6 +743,7 @@ def check_body(
     index: CatalogIndex | None = None,
     client: OpenAI | None = None,
     use_web: bool = True,
+    cancion: str = "",
 ) -> FactCheckReport:
     """Extrae las afirmaciones del texto y las resuelve en cascada.
 
@@ -742,7 +753,8 @@ def check_body(
     idx = index or build_catalog_index(db)
     fallida = False
     try:
-        claims = extract_claims(body_md, max_claims=max_claims, client=client)
+        claims = extract_claims(body_md, max_claims=max_claims, client=client,
+                                cancion=cancion)
     except ExtraccionFallida:
         claims, fallida = [], True
     det = extract_catalog_claims(body_md, idx)
