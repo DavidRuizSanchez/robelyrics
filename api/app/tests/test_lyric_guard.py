@@ -404,3 +404,54 @@ def test_titulo_con_mayuscula_o_comillas_si_atribuye(monkeypatch):
     body = "En «La carrera» canta: «Correcaminos, yo soy un coyote»."
     st, _ = _statuses(body)
     assert st["Correcaminos, yo soy un coyote"] == "misattributed"
+
+
+# --------------------------------------------------------------------------- #
+# Lo que va entre paréntesis es una voz aparte (#505, 16-12-2026)
+# --------------------------------------------------------------------------- #
+# Fragmento literal de `songs.lyrics_clean` de «Poema sobrecogido» en prod.
+POEMA_SOBRECOGIDO = (
+    "En cada bocanada\n"
+    "Salgo desde nada (Eh-eh-eh-eh, eh-ah)\n\n"
+    "Y veo que algo me crece\n"
+    "Y ya no me apetece\n"
+)
+CON_CORO = (
+    "Me voy a la calle (Si me escapo, ve a buscarme)\n"
+    "y no vuelvo hasta que salga el sol\n"
+)
+
+
+def _corpus_con_parentesis():
+    return [lg._SongLyrics(t, "Disco", 2008, lg.normalize(letra), True,
+                           sin_coros=lg.sin_parentesis(letra))
+            for t, letra in (("Poema sobrecogido", POEMA_SOBRECOGIDO),
+                             ("Con coro", CON_CORO))]
+
+
+def test_un_verso_con_vocalizacion_en_medio_es_literal(monkeypatch):
+    monkeypatch.setattr(lg, "_load_songs", lambda db: _corpus_con_parentesis())
+    st, rep = _statuses('En "Poema sobrecogido" canta: '
+                        '"Salgo desde nada / Y veo que algo me crece".')
+    assert rep.is_clean, rep.verdicts
+    assert list(st.values()) == ["ok"]
+
+
+def test_saltarse_un_coro_con_palabras_o_citarlo_casan(monkeypatch):
+    monkeypatch.setattr(lg, "_load_songs", lambda db: _corpus_con_parentesis())
+    sin, _ = _statuses('En "Con coro": "Me voy a la calle y no vuelvo hasta que salga el sol".')
+    con, _ = _statuses('En "Con coro": "Me voy a la calle, si me escapo, ve a buscarme".')
+    assert list(sin.values()) == ["ok"] and list(con.values()) == ["ok"]
+
+
+def test_sin_parentesis_no_cuela_un_verso_inventado(monkeypatch):
+    monkeypatch.setattr(lg, "_load_songs", lambda db: _corpus_con_parentesis())
+    _, rep = _statuses('En "Poema sobrecogido" canta: '
+                       '"Salgo desde nada y vuelvo a la cama de siempre".')
+    assert not rep.is_clean
+
+
+def test_sin_parentesis():
+    assert lg.sin_parentesis("Una letra sin nada aparte") == ""
+    assert lg.sin_parentesis("Salgo desde nada (Eh-eh, eh-ah)\nY veo") == "salgo desde nada y veo"
+    assert lg.sin_parentesis("Uno (\nAh\n) dos") == "uno dos"

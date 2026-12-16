@@ -319,10 +319,38 @@ class _SongLyrics:
     lyrics_norm: str
     has_lyrics: bool
     tokens: frozenset = field(default_factory=frozenset)  # set de palabras (pre-filtro)
+    # La letra sin lo que va entre paréntesis (vocalizaciones y coros). "" si no
+    # cambia nada. Ver `sin_parentesis`.
+    sin_coros: str = ""
 
     def __post_init__(self) -> None:
         if not self.tokens and self.lyrics_norm:
             self.tokens = frozenset(self.lyrics_norm.split())
+
+    def ratio(self, quote_norm: str) -> float:
+        """El mejor parecido de la cita con la letra, tal cual o sin sus paréntesis."""
+        r = best_ratio(quote_norm, self.lyrics_norm)
+        if r < 0.999 and self.sin_coros:
+            r = max(r, best_ratio(quote_norm, self.sin_coros))
+        return r
+
+
+_PARENTESIS = re.compile(r"\([^()]*\)")
+
+
+def sin_parentesis(lyrics: str) -> str:
+    """La letra normalizada sin lo que va entre paréntesis, o "" si no tiene.
+
+    En las letras, el paréntesis es una voz aparte: vocalizaciones («(Eh-eh-eh-eh,
+    eh-ah)») o coros. Quien cita la voz principal se lo salta, y con el paréntesis en
+    medio la cita no casaba: «Salgo desde nada / Y veo que algo me crece» es literal de
+    «Poema sobrecogido» (líneas 28-29) y la guarda lo daba por parcial y lo mandaba a
+    revisión (#505, medición del 16-12-2026). Es una versión MÁS, no la única: la cita
+    que copia el coro sigue casando con la letra entera, y las palabras que quedan
+    van en el orden en que se cantan."""
+    if "(" not in (lyrics or ""):
+        return ""
+    return normalize(_PARENTESIS.sub(" ", lyrics))
 
 
 def _overlap(q_tokens: set[str], song_tokens: frozenset) -> float:
@@ -452,7 +480,7 @@ def _load_songs(db) -> list[_SongLyrics]:
         ln = normalize(lyrics or "")
         out.append(_SongLyrics(
             title=title or "", album=album or "", year=int(year or 0),
-            lyrics_norm=ln, has_lyrics=bool(ln),
+            lyrics_norm=ln, has_lyrics=bool(ln), sin_coros=sin_parentesis(lyrics or ""),
         ))
     return out
 
@@ -597,7 +625,7 @@ def check_lyrics(db, body_md: str) -> LyricGuardReport:
         # basta: «lo que vemos alrededor» se parecía a un verso de «Destrozares».
         if es_declaracion and not any(
                 _overlap(q_tokens, s.tokens) >= 0.5
-                and best_ratio(q_norm, s.lyrics_norm) >= _OK_RATIO
+                and s.ratio(q_norm) >= _OK_RATIO
                 for s in with_lyrics):
             continue
 
@@ -629,7 +657,7 @@ def check_lyrics(db, body_md: str) -> LyricGuardReport:
         # Match contra la canción atribuida (si la tiene con letra).
         r_attr = 0.0
         if attr_song and _overlap(q_tokens, attr_song.tokens) >= 0.5:
-            r_attr = best_ratio(q_norm, attr_song.lyrics_norm)
+            r_attr = attr_song.ratio(q_norm)
         if r_attr >= _OK_RATIO:
             report.verdicts.append(LyricVerdict(
                 quote=quote, status="ok", attributed_song=attr_song.title,
@@ -645,7 +673,7 @@ def check_lyrics(db, body_md: str) -> LyricGuardReport:
         for s in with_lyrics:
             if _overlap(q_tokens, s.tokens) < 0.5:
                 continue
-            r = best_ratio(q_norm, s.lyrics_norm)
+            r = s.ratio(q_norm)
             if r > best_r:
                 best_r, best_song = r, s
                 if best_r >= 0.999:
