@@ -357,7 +357,10 @@ ENCARGO_ANALISIS_CANCION = (
     "estilo. (4) No compares con otras canciones salvo que digas el rasgo concreto que "
     "comparten, con un verso de cada una. (5) No digas qué canción va antes o después en "
     "el disco salvo que lo traiga el material tal cual. (6) Sin repetir la misma idea en "
-    "dos secciones: cada sección aporta algo nuevo."
+    "dos secciones: cada sección aporta algo nuevo. (7) El disco, el año y el lugar de la "
+    "pista se dicen UNA vez; el cierre no los repite. (8) No escribas lo que la letra o el "
+    "material no dicen («no permite afirmar», «no bastan para atribuir»): si algo no se "
+    "sabe, no se menciona."
 )
 # Lo que es central para la web (un disco, la efeméride de Robe) y no se tira por una
 # tirada del juez en la frontera: va a la lectura de David.
@@ -1297,6 +1300,37 @@ def _corta(p: ContentProposal) -> bool:
     return len(texto.strip()) < MIN_CUERPO_POR_TIPO.get(tipo, MIN_CUERPO_CON_LISTON)
 
 
+def bajo_el_piso(p, juicio) -> bool:
+    """¿Pasa el juez pero no llega a la nota mínima de su kind (`PISO_POR_KIND`)?
+
+    Un «revise» de 58 cuenta como «pasa», así que el bucle de reescritura no se
+    disparaba, y después `sale_sola` lo dejaba fuera por el piso: se quedaba en 58
+    para siempre. Medido el 16-12-2026: #595 sacó 58 al prepararse y 72/72/78 en
+    tres juicios posteriores; #634, #522, #490 y #505 se quedaron en 48-58 sin un
+    solo intento de mejora."""
+    from app.services.publishing import PISO_POR_KIND
+
+    piso = PISO_POR_KIND.get(getattr(p, "kind", None) or "")
+    return bool(piso and juicio.pasa and (juicio.score or 0) < piso)
+
+
+def repeticiones_para_el_redactor(p) -> list[str]:
+    """Las repeticiones que ve el linter, dichas al redactor. Antes solo llegaban al
+    juez («"calma" ×4, como señala el aviso del linter»), y el redactor volvía a
+    escribirlas en cada reescritura (#576, #490, #505, 16-12-2026)."""
+    try:
+        from app.services.text_sanitizer import lexical_repetition_report
+
+        sujeto = (getattr(p, "target_keyword", None) or getattr(p, "title", None) or "")
+        rep = lexical_repetition_report(p.body_md or "", allowed={sujeto.lower()})
+    except Exception:  # noqa: BLE001 — sin linter, se reescribe con lo del juez
+        return []
+    if not rep.has_problems:
+        return []
+    return [f"Quita estas repeticiones (usa sinónimos o di la idea una sola vez): "
+            f"{rep.summary()}"]
+
+
 def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
     """Pasa la cascada ENTERA en seco sobre el borrador y guarda el veredicto.
 
@@ -1340,12 +1374,15 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
             f"se queda en {len((p.body_md or '').strip())} caracteres tras verificar: no hay "
             "material afirmable para más (lo que solo contaban terceros sin corroborar se "
             "quitó)"], juicio.score, juicio.cuerpo)
-    while (not corta and not juicio.pasa and reescribir and intentos <= MAX_REESCRITURAS
-           and juicio.bloquea in ("rigor", "foco", "fuentes", "completeness")):
+    while (not corta and reescribir and intentos <= MAX_REESCRITURAS
+           and ((not juicio.pasa and juicio.bloquea in ("rigor", "foco", "fuentes",
+                                                        "completeness"))
+                or bajo_el_piso(p, juicio))):
         # Solo los motivos de ESTILO van al redactor. Pedirle «falta el sello» sin
         # material nuevo le enseña a esquivar o a inventar (asesor, 18-11-2026): los
         # datos se buscan antes de escribir (`_buscar_lo_que_falta`), no se reclaman aquí.
         estilo = [m for m in juicio.motivos if m not in juicio.faltan_datos]
+        estilo += repeticiones_para_el_redactor(p)
         if not estilo:
             break
         previo = {k: getattr(p, k) for k in
@@ -1365,9 +1402,14 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
         logger.info("draft: propuesta %s reescrita (%d): %s → %s", p.id, intentos - 1,
                     juicio.score, nuevo.score)
         # Se queda la nueva si pasa, o si la frena el MISMO filtro con mejor nota: la
-        # nota de dos filtros distintos no se compara.
-        if nuevo.pasa or (nuevo.bloquea == juicio.bloquea
-                          and (nuevo.score or 0) > (juicio.score or 0)):
+        # nota de dos filtros distintos no se compara. Si la de antes ya pasaba (solo le
+        # faltaba el piso), la nueva tiene que pasar Y subir la nota.
+        mejora = (nuevo.score or 0) > (juicio.score or 0)
+        if juicio.pasa:
+            quedarse = nuevo.pasa and mejora
+        else:
+            quedarse = nuevo.pasa or (nuevo.bloquea == juicio.bloquea and mejora)
+        if quedarse:
             juicio = nuevo
         else:
             for k, v in previo.items():

@@ -181,6 +181,12 @@ def cascada_en_seco(db, *, kind: str, subject: str, title: str, body_md: str,
         # `tensar=False`: el texto ya viene comprobado frase a frase (redactor por
         # historias) y el tensado lo reescribe un modelo DESPUÉS de esas comprobaciones.
         cuerpo = v.tightened_body_md
+        # El tensado es un LLM reescribiendo DESPUÉS de las limpiezas del redactor, y
+        # devolvía las cautelas que esas limpiezas ya habían quitado: «la letra no
+        # explica» salió en #576 y #490 estando en la lista (16-12-2026).
+        from app.services.source_guard import quitar_confesiones, quitar_metatexto
+        cuerpo, _ = quitar_confesiones(cuerpo)
+        cuerpo, _ = quitar_metatexto(cuerpo)
 
     # 3. Deterministas del día D: citas de letra, años de disco, completitud.
     from app.services.publishing import gates_deterministas
