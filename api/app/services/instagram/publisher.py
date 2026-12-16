@@ -1021,13 +1021,25 @@ def prepare(db: Session, item: InstagramQueueItem) -> InstagramQueueItem:
         and not item.media
     )
     specs = carousel.plan(topic, item.content_type) if quiere_carrusel else None
+    # La imagen que eligió una persona en el panel se CONSERVA: rehacer material
+    # es para reescribir el texto, y antes se llevaba por delante la portada
+    # elegida a mano (16-12-2026). Se lee antes de reescribir `portada`.
+    from app.services.instagram import portada_manual
+
+    manual = portada_manual.manual_de(item)
+    aviso_manual = portada_manual.aplicar_a_topic(topic, manual) if manual else None
+    if aviso_manual:
+        manual = None
     # Lo que la portada lleva pintado, para poder cambiarle SOLO la imagen desde
     # el panel sin volver a escribir el texto (`portada_manual`).
     item.portada = {
         "headline": (topic.get("headline") or topic.get("title") or "").strip(),
         "category": topic.get("category") or "Actualidad",
         "verse": topic.get("verse") or {},
+        **({"manual": manual} if manual else {}),
     }
+    if aviso_manual:
+        item.rehacer_aviso = aviso_manual
     if not specs and item.media_type == "CAROUSEL" and item.media_locked:
         # Lo eligió una PERSONA en el panel: no se le cambia el formato a su
         # espalda. Antes se caía al `else`, que reescribe `media_type = "IMAGE"`,
@@ -1053,6 +1065,15 @@ def prepare(db: Session, item: InstagramQueueItem) -> InstagramQueueItem:
     # Lo que se usó DE VERDAD: si la foto no se pudo bajar, `imaging` cae a arte
     # propio y eso es lo que sale publicado.
     item.image_origin = (topic.get("image_origin") or "foto") if used_hero else "ia"
+    if manual and manual["fuente"] == "arte" and topic.get("fondo_usado") == "ia":
+        item.image_origin = portada_manual.ORIGEN["arte"]
+    elif manual and manual["fuente"] != "arte" and not used_hero:
+        # Bajó en la comprobación y no al pintar: sale arte propio, y se dice.
+        item.portada = {k: v for k, v in item.portada.items() if k != "manual"}
+        item.rehacer_aviso = (f"La imagen elegida a mano ({manual.get('detalle') or 'URL'}) "
+                              "no se pudo descargar al pintar: el post lleva arte propio. "
+                              "Puedes volver a elegirla.")
+        manual = None
 
     _sync_media(db, item, paths, specs)
     item.image_path = paths[0]      # espejo de la diapositiva 0
@@ -1065,6 +1086,9 @@ def prepare(db: Session, item: InstagramQueueItem) -> InstagramQueueItem:
     # pueda enseñarlo y no haya que reconocer una cara para cazar un fallo.
     if topic.get("entidades"):
         _guardar_evidencia(db, item, topic, topic["entidades"])
+    if manual:
+        portada_manual.reafirmar_evidencia(db, item, manual)
+        db.commit()
     return item
 
 
@@ -1440,6 +1464,35 @@ def publish(
     return item
 
 
+# «Rehacer material» en segundo plano (16-12-2026): la reserva caduca sola. El
+# trabajo vive en el proceso del api, así que un reinicio (un deploy) lo mata sin
+# que nadie lo marque; sin caducidad, ese post se quedaría fuera del goteo y
+# bloqueado en el panel para siempre. Rehacer el #662 tardó ~8,6 min (15-12-2026).
+CADUCA_REHACER_MIN = 20
+
+
+def _limite_rehacer(ahora: datetime | None = None) -> datetime:
+    return (ahora or datetime.now(timezone.utc)) - timedelta(minutes=CADUCA_REHACER_MIN)
+
+
+def rehaciendo(item: InstagramQueueItem, ahora: datetime | None = None) -> bool:
+    """¿Se está rehaciendo ahora mismo su material? (reserva viva, sin caducar)"""
+    desde = _utc(getattr(item, "rehacer_desde", None))
+    return desde is not None and desde > _limite_rehacer(ahora)
+
+
+def rehacer_perdido(item: InstagramQueueItem, ahora: datetime | None = None) -> bool:
+    """La reserva caducó sin que el trabajo terminara (reinicio del servidor)."""
+    desde = _utc(getattr(item, "rehacer_desde", None))
+    return desde is not None and desde <= _limite_rehacer(ahora)
+
+
+def sin_rehacer_en_curso(ahora: datetime | None = None):
+    """Condición SQL: no hay un «rehacer material» vivo sobre el item."""
+    return or_(InstagramQueueItem.rehacer_desde.is_(None),
+               InstagramQueueItem.rehacer_desde <= _limite_rehacer(ahora))
+
+
 def _publicable():
     """Condición SQL de «a este item todavía le toca salir».
 
@@ -1460,8 +1513,12 @@ def _publicable():
     # solo una etiqueta del panel y el goteo lo publicaba igual; ahora es lo que
     # usa el gate final para retener, y si el selector no lo saltara elegiría el
     # mismo item cada 15 minutos y pararía la cola entera detrás de él.
+    # Y lo que se está rehaciendo tampoco: saldría a medio escribir, o con el texto
+    # que se pidió cambiar. La reserva caduca dentro de la misma condición, así que
+    # un trabajo muerto no lo deja fuera para siempre.
     return and_(
         InstagramQueueItem.needs_human.is_(False),
+        sin_rehacer_en_curso(),
         or_(
             InstagramQueueItem.status.in_(("pending", "prepared")),
             and_(

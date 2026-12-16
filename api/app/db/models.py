@@ -1692,6 +1692,17 @@ class InstagramQueueItem(Base):
     # alguien tenga que acordarse de apagar (`publisher.publicacion_bloqueada`).
     last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error_code: Mapped[str | None] = mapped_column(String(24))
+    # «Rehacer material» desde el panel corre en SEGUNDO PLANO (16-12-2026).
+    # `prepare` tarda varios minutos y Cloudflare corta a los 100 s: el panel
+    # recibía un 524 y nunca veía el resultado. `rehacer_desde` es la reserva (el
+    # trabajo en curso, que caduca a los `publisher.CADUCA_REHACER_MIN` por si un
+    # reinicio lo mata); mientras dura, el goteo no lo publica y el panel no deja
+    # tocarlo. `rehacer_error` dice por qué no salió (el material de antes sigue)
+    # y `rehacer_aviso` lo que salió distinto de lo pedido (la imagen elegida a
+    # mano ya no se podía bajar).
+    rehacer_desde: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rehacer_error: Mapped[str | None] = mapped_column(Text)
+    rehacer_aviso: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

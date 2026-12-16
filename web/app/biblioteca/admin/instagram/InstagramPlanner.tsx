@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { IGAccount, IGItem, IGNewsCandidate } from "./page";
 import InstagramPreview, { type PreviewMedia } from "./InstagramPreview";
 import Term from "@/components/admin/Term";
@@ -72,6 +72,8 @@ export default function InstagramPlanner({
 
   // Ver/editar el contenido de un item (clic en el título lo despliega).
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const expandedIdRef = useRef<number | null>(null);
+  expandedIdRef.current = expandedId;
   const [detail, setDetail] = useState<{
     caption: string | null;
     image_b64: string | null;
@@ -95,6 +97,34 @@ export default function InstagramPlanner({
   } | null>(null);
   // Error de la última acción (sustituye a los alert de error).
   const [error, setError] = useState<string | null>(null);
+
+  // «Rehacer material» corre en el servidor y tarda minutos. Se pregunta cada 10 s
+  // por los que siguen en marcha; al acabar se recarga, salvo que haya un post
+  // abierto (se perdería lo que se esté editando): entonces se avisa.
+  const [rehechos, setRehechos] = useState<number[]>([]);
+  const enMarcha = queue
+    .filter((it) => it.rehaciendo)
+    .map((it) => it.id)
+    .join(",");
+  useEffect(() => {
+    if (!enMarcha) return;
+    const ids = enMarcha.split(",").map(Number);
+    const t = setInterval(async () => {
+      const terminados: number[] = [];
+      for (const id of ids) {
+        try {
+          const r = await fetch(`/biblioteca/admin/instagram/api/queue/${id}/rehacer`);
+          if (r.ok && !(await r.json()).rehaciendo) terminados.push(id);
+        } catch {
+          /* la red falla a ratos: se vuelve a preguntar */
+        }
+      }
+      if (terminados.length === 0) return;
+      if (expandedIdRef.current === null) window.location.reload();
+      else setRehechos((prev) => Array.from(new Set([...prev, ...terminados])));
+    }, 10000);
+    return () => clearInterval(t);
+  }, [enMarcha]);
 
   async function call(method: "POST", url: string, body?: unknown) {
     setBusy(url);
@@ -220,7 +250,7 @@ export default function InstagramPlanner({
     if (
       !window.confirm(
         `${sinMaterial} publicaci\u00f3n(es) sin material. ¿Generarlo ahora?\n\n` +
-          "Los reels y carruseles tardan un rato y tienen coste. Se hacen hasta 20 por tanda.",
+          "Tienen coste y tardan unos minutos cada uno: se hacen en el servidor, de uno en uno, hasta 20 por tanda. Puedes cerrar la pestaña.",
       )
     )
       return;
@@ -622,6 +652,22 @@ export default function InstagramPlanner({
           </div>
         )}
 
+        {it.rehaciendo && (
+          <Callout tone="info" className="mt-3" title="Rehaciendo el material…">
+            Tarda unos minutos y lo hace el servidor: puedes cerrar la pestaña. Mientras
+            tanto este post no sale ni se puede tocar.
+          </Callout>
+        )}
+        {!it.rehaciendo && it.rehacer_error && (
+          <Callout tone="warn" className="mt-3" title="No se pudo rehacer el material">
+            {it.rehacer_error}. Sigue el material de antes.
+          </Callout>
+        )}
+        {!it.rehaciendo && it.rehacer_aviso && (
+          <Callout tone="warn" className="mt-3" title="Rehecho, con un aviso">
+            {it.rehacer_aviso}
+          </Callout>
+        )}
         {it.needs_human && (
           <Callout tone="warn" className="mt-3" title="Retenido: no sale hasta que lo mires">
             Una guarda no pudo confirmar algo (la identidad, la foto, una afirmación o el texto
@@ -753,8 +799,9 @@ export default function InstagramPlanner({
                           </span>
                         </div>
                         <p className="mt-2 text-xs text-warn">
-                          Ojo: «rehacer material» vuelve a escribir el texto y la imagen desde cero y
-                          pierde esta edición. Edita justo antes de publicar.
+                          Ojo: «rehacer material» vuelve a escribir el texto desde cero y pierde
+                          esta edición. La imagen elegida a mano con «Cambiar la imagen» se
+                          conserva. Edita justo antes de publicar.
                         </p>
 
                         {it.is_prepared &&
@@ -923,6 +970,7 @@ export default function InstagramPlanner({
 
   function renderActions(it: IGItem) {
     if (it.status === "published" || it.status === "discarded") return null;
+    if (it.rehaciendo) return null;
     return (
       <ActionBar
         primary={
@@ -948,7 +996,7 @@ export default function InstagramPlanner({
               variant="ghost"
               disabled={busy !== null}
               onClick={() => prepare(it.id)}
-              title="Vuelve a generar imagen y texto desde cero (cuesta dinero y pierde tus ediciones)"
+              title="Vuelve a escribir el texto desde cero (cuesta dinero y pierde tus ediciones; la imagen elegida a mano se conserva)"
             >
               ↻ Rehacer material
             </Button>
@@ -966,6 +1014,15 @@ export default function InstagramPlanner({
   return (
     <div className="space-y-12">
       {error && <Notice onClose={() => setError(null)}>{error}</Notice>}
+      {rehechos.length > 0 && (
+        <Notice tone="ok" onClose={() => setRehechos([])}>
+          Ya está rehecho el material de {rehechos.length === 1 ? "un post" : `${rehechos.length} posts`}.{" "}
+          <button type="button" className="underline" onClick={() => window.location.reload()}>
+            Recarga para verlo
+          </button>{" "}
+          (no se recarga solo porque tienes un post abierto).
+        </Notice>
+      )}
 
       {porRevisar > 0 && (
         <Callout tone="warn" title={`${porRevisar} post${porRevisar === 1 ? "" : "s"} necesita${porRevisar === 1 ? "" : "n"} que lo mires`}>

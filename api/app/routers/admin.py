@@ -2522,6 +2522,18 @@ class AdminIGItem(BaseModel):
     has_caption: bool = False
     created_at: datetime
     published_at: datetime | None = None
+    # «Rehacer material» en segundo plano: en curso, por qué no salió, o qué salió
+    # distinto de lo pedido. Ver `services/instagram/rehacer.py`.
+    rehaciendo: bool = False
+    rehacer_error: str | None = None
+    rehacer_aviso: str | None = None
+
+
+class AdminIGRehacerEstado(BaseModel):
+    id: int
+    rehaciendo: bool
+    rehacer_error: str | None = None
+    rehacer_aviso: str | None = None
 
 
 class AdminIGMedia(BaseModel):
@@ -2697,7 +2709,32 @@ def _ig_item_to_model(it: _IGItem, ev=None) -> AdminIGItem:  # noqa: ANN001
         has_caption=bool(it.caption),
         created_at=it.created_at,
         published_at=it.published_at,
+        **_ig_rehacer_campos(it),
     )
+
+
+_REHACER_PERDIDO = ("el trabajo se perdió (probablemente un reinicio del servidor); "
+                    "vuelve a intentarlo")
+
+
+def _ig_rehacer_campos(it: _IGItem) -> dict:
+    perdido = _ig_publisher.rehacer_perdido(it)
+    return {
+        "rehaciendo": _ig_publisher.rehaciendo(it),
+        "rehacer_error": _REHACER_PERDIDO if perdido else getattr(it, "rehacer_error", None),
+        "rehacer_aviso": getattr(it, "rehacer_aviso", None),
+    }
+
+
+def _ig_no_rehaciendo(it: _IGItem) -> None:
+    """409 si se está rehaciendo su material: `prepare` acaba escribiendo el post
+    entero (estado incluido), así que lo que se hiciera entretanto se perdería o,
+    peor, resucitaría un post descartado."""
+    if _ig_publisher.rehaciendo(it):
+        raise HTTPException(
+            status_code=409,
+            detail="Se está rehaciendo el material de este post: espera a que acabe.",
+        )
 
 
 @router.get("/instagram/queue", response_model=list[AdminIGItem])
@@ -2865,6 +2902,7 @@ def admin_ig_update(
         raise HTTPException(status_code=404, detail="item not found")
     if it.status == "published":
         raise HTTPException(status_code=409, detail="ya está publicado")
+    _ig_no_rehaciendo(it)
     if payload.caption is not None:
         it.caption = payload.caption
     if payload.title is not None:
@@ -2902,8 +2940,12 @@ def admin_ig_update(
                 detail=f"El texto sigue sin pasar el gate final: {veredicto.motivo}",
             )
         it.needs_human = False
-        if (it.error or "").startswith("Retenido antes de publicar"):
+        if (it.error or "").startswith(("Retenido antes de publicar",
+                                        "No se ha podido rehacer")):
             it.error = None
+        # Revisado: lo que dijo el último «rehacer» ya está leído.
+        it.rehacer_error = None
+        it.rehacer_aviso = None
     db.commit()
     db.refresh(it)
     return _ig_detail_model(it, db)
@@ -3046,38 +3088,50 @@ def admin_ig_reorder(
     return [_ig_item_to_model(it, ev=evs.get(it.id)) for it in rows]
 
 
-@router.post("/instagram/queue/{item_id}/prepare", response_model=AdminIGItem)
+@router.post("/instagram/queue/{item_id}/prepare", response_model=AdminIGItem,
+             status_code=202)
 def admin_ig_prepare(
     item_id: int,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     _admin: User = Depends(get_current_admin),
 ) -> AdminIGItem:
-    """Genera (o regenera) imagen + caption para un item."""
+    """ENCOLA (re)generar imagen + caption de un item y responde al momento (202).
+
+    `prepare` tarda varios minutos y Cloudflare corta a los 100 s: el trabajo lo
+    hace el servidor en segundo plano y el panel pregunta por él en
+    `GET /instagram/queue/{id}/rehacer`. Si no sale, el motivo queda en
+    `rehacer_error` y el post, retenido con su material de antes.
+    """
+    from app.services.instagram import rehacer as _rehacer
+
     it = db.get(_IGItem, item_id)
     if it is None:
         raise HTTPException(status_code=404, detail="item not found")
     if it.status == "published":
         raise HTTPException(status_code=409, detail="ya está publicado")
-    try:
-        _ig_publisher.prepare(db, it)
-    except _ig_newsroom.TextoNoPublicable as texto:
-        # El texto no pasa las guardas. No es una avería: es que lo que salió no
-        # se sostiene en el artículo.
-        raise HTTPException(status_code=422, detail=str(texto)) from texto
-    except _ig_newsroom.SujetoNoIdentificado as quien:
-        # Tampoco es una avería: es que no sabemos de quién habla la noticia.
-        raise HTTPException(status_code=422, detail=str(quien)) from quien
-    except _ig_publisher.TextoRetenido as retenido:
-        # Un clip cuyo texto no pasa las guardas: no hay respaldo honesto.
-        raise HTTPException(status_code=422, detail=str(retenido)) from retenido
-    except _ig_publisher.SinMaterial as falta:
-        # No es una avería del servidor: es que no hay artículo que leer. 422 para
-        # que el panel enseñe el motivo (y la salida: pegar el texto a mano) en
-        # vez de un 500 opaco.
-        raise HTTPException(status_code=422, detail=str(falta)) from falta
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=500, detail=f"prepare falló: {exc}") from exc
+    if not _rehacer.reservar(db, item_id):
+        raise HTTPException(
+            status_code=409,
+            detail="Ya se está rehaciendo el material de este post: espera a que acabe.",
+        )
+    background.add_task(_rehacer.ejecutar, item_id)
+    db.refresh(it)
     return _ig_item_to_model(it)
+
+
+@router.get("/instagram/queue/{item_id}/rehacer", response_model=AdminIGRehacerEstado)
+def admin_ig_rehacer_estado(
+    item_id: int,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
+) -> AdminIGRehacerEstado:
+    """Lo que pregunta el panel mientras se rehace el material. Ligero a
+    propósito: el detalle del post lleva la imagen en base64."""
+    it = db.get(_IGItem, item_id)
+    if it is None:
+        raise HTTPException(status_code=404, detail="item not found")
+    return AdminIGRehacerEstado(id=it.id, **_ig_rehacer_campos(it))
 
 
 @router.post("/instagram/queue/{item_id}/imagen", response_model=AdminIGImagenOut)
@@ -3094,6 +3148,7 @@ def admin_ig_imagen(
     it = db.get(_IGItem, item_id)
     if it is None:
         raise HTTPException(status_code=404, detail="item not found")
+    _ig_no_rehaciendo(it)
     indicaciones = payload.indicaciones
     if payload.url:
         if not payload.url.startswith(("http://", "https://")):
@@ -3148,6 +3203,7 @@ def admin_ig_publish(
         raise HTTPException(status_code=404, detail="item not found")
     if it.status == "published":
         raise HTTPException(status_code=409, detail="ya está publicado")
+    _ig_no_rehaciendo(it)
     # `force`: el cortacircuitos para al cron, no a una persona que le da al
     # botón — es la forma de comprobar si Meta ya nos deja publicar.
     _ig_publisher.publish(db, it, dry_run=payload.dry_run, force=True)
@@ -3165,6 +3221,7 @@ def admin_ig_discard(
         raise HTTPException(status_code=404, detail="item not found")
     if it.status == "published":
         raise HTTPException(status_code=409, detail="ya está publicado")
+    _ig_no_rehaciendo(it)
     from app.services.instagram import video_clips as _vc
 
     _vc.descartar(db, it, "descartado desde el panel")
@@ -3520,21 +3577,32 @@ class AdminIGBulkPrepareIn(BaseModel):
     limit: int = 20
 
 
-@router.post("/instagram/queue/bulk-prepare", response_model=AdminIGBulkResult)
+@router.post("/instagram/queue/bulk-prepare", response_model=AdminIGBulkResult,
+             status_code=202)
 def admin_ig_bulk_prepare(
     payload: AdminIGBulkPrepareIn,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     _admin: User = Depends(get_current_admin),
 ) -> AdminIGBulkResult:
-    """Genera el material de los posts que se quedaron sin él.
+    """ENCOLA el material de los posts que se quedaron sin él (202).
 
     Hace falta porque el repartidor de formatos deja en `pending` y sin
     material todo lo que cambia de formato (las diapositivas de un carrusel no
     valen para un reel). Sin esto habría que entrar post por post.
 
+    Va en segundo plano y de uno en uno (`rehacer.ejecutar_bloque`): cada post
+    tarda minutos, y en la petición no cabía ni uno. `ok` son los encolados; lo
+    que no salga queda retenido con su motivo, como al rehacer uno solo.
+
     `limit` acota el coste: generar un reel o un carrusel no es gratis.
     """
-    q = db.query(_IGItem).filter(_IGItem.status.in_(("pending", "prepared")))
+    from app.services.instagram import rehacer as _rehacer
+
+    q = db.query(_IGItem).filter(
+        _IGItem.status.in_(("pending", "prepared")),
+        _ig_publisher.sin_rehacer_en_curso(),
+    )
     if payload.ids:
         q = q.filter(_IGItem.id.in_(payload.ids))
     else:
@@ -3543,17 +3611,10 @@ def admin_ig_bulk_prepare(
         max(1, min(payload.limit, 50))
     ).all()
 
-    result = AdminIGBulkResult()
-    for it in items:
-        try:
-            _ig_publisher.prepare(db, it)
-            result.ok.append(it.id)
-        except Exception as exc:  # noqa: BLE001
-            it.status = "failed"
-            it.error = f"prepare: {exc}"
-            db.commit()
-            result.failed.append({"id": it.id, "error": str(exc)[:200]})
-    return result
+    ids = [it.id for it in items]
+    if ids:
+        background.add_task(_rehacer.ejecutar_bloque, ids)
+    return AdminIGBulkResult(ok=ids)
 
 
 @router.post("/instagram/queue/bulk-approve", response_model=AdminIGBulkResult)
@@ -3621,6 +3682,9 @@ def admin_ig_bulk_discard(
             continue
         if it.status == "published":
             result.failed.append({"id": item_id, "error": "ya publicado"})
+            continue
+        if _ig_publisher.rehaciendo(it):
+            result.failed.append({"id": item_id, "error": "se está rehaciendo su material"})
             continue
         from app.services.instagram import video_clips as _vc
 
