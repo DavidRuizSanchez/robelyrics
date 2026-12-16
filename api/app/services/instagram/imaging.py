@@ -394,6 +394,14 @@ def generate(topic: dict, slot: int = 1) -> tuple[str, bool]:
         except Exception as exc:  # noqa: BLE001
             logger.warning("[IMG] foto no usable (%s); pruebo respaldo/IA", exc)
     fondo = "foto" if used_photo else "ia"
+    # El arte que una persona eligió en el panel (`portada_manual`): su fondo se
+    # guardó en disco para que rehacer el texto no cambie la imagen que se aprobó.
+    fondo_local = (topic.get("fondo_local") or "").strip()
+    if bg is None and fondo_local and os.path.exists(fondo_local):
+        try:
+            bg = Image.open(fondo_local).convert("RGB")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[IMG] fondo guardado ilegible (%s); se genera otro", exc)
     if bg is None:
         try:
             bg = _ai_background(ai_subject, ai_seed)
@@ -401,6 +409,14 @@ def generate(topic: dict, slot: int = 1) -> tuple[str, bool]:
             logger.warning("[IMG] pollinations falló (%s); degradado propio", exc)
             bg = _gradient_background(seed)
             fondo = "degradado"
+        else:
+            guardar = (topic.get("guardar_fondo") or "").strip()
+            if guardar:
+                try:
+                    os.makedirs(os.path.dirname(guardar), exist_ok=True)
+                    bg.save(guardar, "PNG")
+                except OSError as exc:
+                    logger.warning("[IMG] no se pudo guardar el fondo (%s)", exc)
     # Qué fondo salió de verdad. El cron no lo necesita, pero quien pide otra
     # imagen desde el panel sí: un degradado en vez del arte pedido es un fallo
     # que hay que decir, no un resultado.

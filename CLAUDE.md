@@ -1471,6 +1471,18 @@ título → portada del catálogo; «foto/retrato» + persona con ficha → la f
 ficha; lo demás, arte propio con esas indicaciones. Lo que no se puede cumplir se dice
 y no se toca nada. `needs_human` no cambia: liberar sigue siendo «Lo he revisado».
 
+**«Rehacer material» va en segundo plano y conserva esa imagen** (16-12-2026,
+`instagram/rehacer.py`). Rehacer el #662 tardó ~8,6 min y Cloudflare corta a los 100 s;
+además pintaba la portada desde cero y se llevaba la elegida a mano. Ahora
+`POST …/prepare` (y el bloque) reserva el post con un `UPDATE` atómico
+(`rehacer_desde`, caduca a los 20 min) y responde 202; el panel pregunta en
+`GET …/rehacer`. Mientras dura, el goteo lo salta (`_publicable`) y el panel no deja
+publicar, descartar, editar ni cambiar la imagen. Si no sale, rollback, material de antes
+y post RETENIDO (`needs_human`), nunca `failed`: eso abriría el cortacircuitos de Meta. La
+elección manual vive en `portada["manual"]` (el arte guarda su fondo en disco) y
+`prepare` la mete en el topic antes de pintar; si ya no baja, sale la automática con
+`rehacer_aviso`.
+
 ## Un post preparado no se entera de que has desplegado
 
 `IMAGES_DIR` (`/tmp/robelyrics_instagram`) **no es efímero en producción**: está

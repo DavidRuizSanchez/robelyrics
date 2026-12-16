@@ -281,6 +281,7 @@ def regenerar(db: Session, item: InstagramQueueItem, indicaciones: str = "",
         # Fichero nuevo: si algo sale mal, la portada de antes sigue intacta.
         "item_id": f"{item.id}m{random.randrange(10**6):06d}",
     }
+    fondo = ""
     if eleccion.url:
         topic["image_hint"] = eleccion.url
         topic["image_kind"] = eleccion.kind
@@ -290,6 +291,10 @@ def regenerar(db: Session, item: InstagramQueueItem, indicaciones: str = "",
             topic["ai_subject"] = (
                 f"{titular}. Visual direction from the editor (in Spanish): {eleccion.escena}"
             )
+        # El fondo se guarda: rehacer el texto después no debe cambiar el arte que
+        # se eligió (con la misma dirección saldría otra ilustración).
+        fondo = os.path.join(config.IMAGES_DIR, f"fondo_manual_{topic['item_id']}.png")
+        topic["guardar_fondo"] = fondo
 
     ruta, uso_foto = imaging.generate(topic, slot=item.slot or 1)
     fallo = None
@@ -302,6 +307,9 @@ def regenerar(db: Session, item: InstagramQueueItem, indicaciones: str = "",
     if fallo:
         with contextlib.suppress(OSError):
             os.remove(ruta)
+        if fondo:
+            with contextlib.suppress(OSError):
+                os.remove(fondo)
         raise ImagenNoUsable(fallo)
 
     total = len(item.media)
@@ -322,18 +330,86 @@ def regenerar(db: Session, item: InstagramQueueItem, indicaciones: str = "",
     item.image_origin = ORIGEN[eleccion.fuente]
     item.caption = con_credito(item.caption or "", eleccion.credito)
     _actualizar_evidencia(db, item, eleccion, indicaciones, pagina)
+    # La elección queda guardada para que «rehacer material» (que reescribe el
+    # texto) la conserve: antes la volvía a elegir `prepare` y se perdía. Dict
+    # nuevo, no mutado: la columna es JSON y un cambio in-place no se persiste.
+    fondo_viejo = (manual_de(item) or {}).get("fondo")
+    item.portada = {**(item.portada or {}), "manual": {
+        "fuente": eleccion.fuente, "url": eleccion.url, "credito": eleccion.credito,
+        "kind": eleccion.kind, "detalle": eleccion.detalle, "escena": eleccion.escena,
+        "fondo": fondo, "indicaciones": (indicaciones or "").strip()[:300],
+        "pagina": pagina or "",
+    }}
     db.commit()
 
     if anterior and anterior != ruta and os.path.exists(anterior):
         with contextlib.suppress(OSError):
             os.remove(anterior)
+    if fondo_viejo and fondo_viejo != fondo and os.path.exists(fondo_viejo):
+        with contextlib.suppress(OSError):
+            os.remove(fondo_viejo)
     logger.info("[IG] item %s: portada cambiada a mano → %s", item.id, eleccion.detalle)
     return eleccion
+
+
+def manual_de(item: InstagramQueueItem) -> dict | None:
+    """La imagen que eligió una persona para este post, si la eligió."""
+    manual = (item.portada or {}).get("manual") if isinstance(item.portada, dict) else None
+    return manual if isinstance(manual, dict) and manual.get("fuente") in ORIGEN else None
+
+
+def aplicar_a_topic(topic: dict, manual: dict) -> str | None:
+    """Pone en `topic` la imagen elegida a mano, para que `prepare` la pinte en
+    vez de buscar otra. Devuelve un aviso si ya no se puede usar: entonces no toca
+    `topic` y sale la imagen automática."""
+    detalle = manual.get("detalle") or "la imagen elegida a mano"
+    if manual["fuente"] == "arte":
+        fondo = manual.get("fondo") or ""
+        if not (fondo and os.path.exists(fondo)):
+            return (f"El arte elegido a mano ({detalle}) ya no está guardado: el post "
+                    f"lleva la imagen automática. Puedes volver a elegirla.")
+        for k in ("image_hint", "image_hint_thumb", "image_credit"):
+            topic.pop(k, None)
+        topic["fondo_local"] = fondo
+        topic["image_origin"] = ORIGEN["arte"]
+        return None
+    url = manual.get("url") or ""
+    try:
+        imaging.descargar_imagen(url, timeout=30.0)
+    except Exception as exc:  # noqa: BLE001 — cualquier fallo de descarga es «no se puede»
+        logger.warning("[IG] la imagen elegida a mano ya no baja (%s): %s", url[:120], exc)
+        return (f"La imagen elegida a mano ({detalle}) ya no se puede descargar: el "
+                f"post lleva la imagen automática. Puedes volver a elegirla.")
+    topic.pop("image_hint_thumb", None)
+    topic.pop("fondo_local", None)
+    topic["image_hint"] = url
+    topic["image_kind"] = manual.get("kind") or "photo"
+    topic["image_origin"] = ORIGEN[manual["fuente"]]
+    if manual.get("credito"):
+        topic["image_credit"] = manual["credito"]
+    else:
+        topic.pop("image_credit", None)
+    return None
+
+
+def reafirmar_evidencia(db: Session, item: InstagramQueueItem, manual: dict) -> None:
+    """Tras rehacer, la procedencia vuelve a decir que la imagen la eligió una
+    persona (`prepare` la habría dejado como automática)."""
+    eleccion = Eleccion(fuente=manual["fuente"], url=manual.get("url") or "",
+                        credito=manual.get("credito") or "", kind=manual.get("kind") or "photo",
+                        detalle=manual.get("detalle") or "", escena=manual.get("escena") or "")
+    _actualizar_evidencia(db, item, eleccion, manual.get("indicaciones") or "",
+                          manual.get("pagina") or "")
 
 
 def _se_puede_cambiar(item: InstagramQueueItem) -> None:
     if item.status == "published":
         raise IndicacionNoValida("Ya está publicado: su imagen ya no se puede cambiar.")
+    from app.services.instagram.publisher import rehaciendo
+
+    if rehaciendo(item):
+        raise IndicacionNoValida(
+            "Se está rehaciendo el material de este post: espera a que acabe.")
     if item.media_type not in FORMATOS_CON_IMAGEN:
         raise IndicacionNoValida(
             "Este post no lleva una foto fija (es un vídeo o una captura de la web): "

@@ -53,6 +53,15 @@ export type IGItem = {
   has_caption: boolean;
   created_at: string;
   published_at: string | null;
+  /**
+   * «Rehacer material» corre en el servidor (tarda minutos; Cloudflare corta a
+   * los 100 s). Mientras dura, el post no sale ni se puede tocar.
+   */
+  rehaciendo?: boolean;
+  /** Por qué no salió el último «rehacer» (el material de antes sigue). */
+  rehacer_error?: string | null;
+  /** Lo que salió distinto de lo pedido (la imagen elegida ya no bajaba). */
+  rehacer_aviso?: string | null;
 };
 
 export type IGNewsCandidate = {
