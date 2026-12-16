@@ -50,6 +50,9 @@ docker compose exec api python -m scripts.seed_catalog
 # docker compose exec api python -m scripts.blog.placement_backfill --dry-run  (¿ampliar o post nuevo?)
 # docker compose exec api python -m scripts.blog.excluir_descargas --dry-run  (tacha keywords de descarga)
 # docker compose exec api python -m scripts.seo.monitor_cambios --dry-run --limit 20  (monitor de cambios)
+# docker compose exec -T api python -m scripts.audio.exportar_canciones > canciones_audio.json
+# python -m scripts.audio.medir_canciones --canciones … --salida …   (LOCAL: audio de estudio)
+# docker compose exec api python -m scripts.audio.importar_medidas --medidas /tmp/m.json  (en seco; --aplicar)
 # docker compose exec api python -m scripts.graph.build_graph        (SIEMPRE el ÚLTIMO: reconstruye entity_edges)
 ```
 
@@ -228,6 +231,25 @@ estructura de su letra sincronizada (`lines.start_seconds`, de LRCLIB: estrofas,
 repite, cuándo entra la voz, tramos largos sin verso nuevo). Un hueco no dice qué suena:
 nunca «un solo de guitarra». La duración va truncada, como en las tiendas (3:09, no 3:10:
 el fact-check lo tumbaba).
+
+**Y cómo suena, medido en su audio** (`song_audio_facts`, 17-12-2026). Las 8 canciones
+medidas el 16-12 caían en el juez por «no dice cómo suena». YouTube bloquea al servidor,
+así que se mide en la Mac y se guarda EN BRUTO (tempo, croma medio, intensidad en dB cada
+0,5 s, y las referencias de songbpm y de las webs de acordes). Qué se afirma lo decide
+`app/services/song_audio.py` al leer, así una regla se ajusta sin volver a medir:
+
+- **Tonalidad** solo si la del audio coincide con TODAS las referencias independientes
+  (acordesweb copia a lacuerda: la misma huella cuenta una vez). **Tempo** solo con ±3 %
+  frente a songbpm (en la muestra, 2 de 5 fallaban en proporción 3:2).
+- **Intensidad** solo lo que se mueve 6 dB o más, ligado a la letra: intro baja, tramo sin
+  voz que destaca, subida con el verso que arranca ahí, final que se apaga. Si el último
+  verso cae fuera del audio, la letra es de otra toma y no se liga nada. Nunca un
+  instrumento. El redactor no escribe los dB.
+- Circuito: `exportar_canciones` (prod, JSON a stdout) → `medir_canciones` (Mac, venv
+  aparte con `scripts/audio/requirements-mac.txt`) → `importar_medidas` (prod, en seco
+  imprime la línea de cada canción; `--aplicar` escribe). Sin cookies: si YouTube pide
+  iniciar sesión queda `bloqueado`, para tras 3 seguidos y se reintenta otro día. El
+  importador no pisa una medida buena con un bloqueo ni importa la de otro vídeo.
 
 ## Un post de noticia no se escribe con el titular
 

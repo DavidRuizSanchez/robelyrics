@@ -1,0 +1,5 @@
+# Solo para `medir_canciones` en la Mac (no van al contenedor del api).
+librosa>=0.11
+soundfile>=0.12
+numpy>=2.0
+yt-dlp>=2026.12.12
