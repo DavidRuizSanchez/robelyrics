@@ -26,6 +26,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  web:
+    # Dependabot regenera web/pnpm-lock.yaml SIN el bloque `overrides` (los parches de
+    # seguridad de package.json), y el build de prod muere con
+    # ERR_PNPM_LOCKFILE_CONFIG_MISMATCH. Pasó el 26-11-2026 con el #177, y los seis PR de
+    # npm abiertos el 16-12 traían el mismo fallo con el CI en verde, porque aquí no se
+    # instalaba la web. Mismo node y mismo pnpm que web/Dockerfile.prod.
+    name: web (lockfile y tipos)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: install congelado y tsc con el pnpm de producción
+        run: |
+          docker run --rm -v "$PWD/web:/app" -w /app node:20-alpine sh -c \
+            "corepack enable && corepack prepare pnpm@9.12.3 --activate >/dev/null \
+             && pnpm install --frozen-lockfile --ignore-scripts && pnpm typecheck"
+
   pytest:
     name: pytest
     runs-on: ubuntu-latest
