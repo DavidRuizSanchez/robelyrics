@@ -601,6 +601,34 @@ class SongAudioFacts(Base):
         nullable=False)
 
 
+class NewsletterIgSemana(Base):
+    """La sección del boletín «esta semana en nuestro Instagram» (idea de David, 17-12-2026).
+
+    Lo reseñable de la semana en @entreinterioresrobe, contado con transparencia y en
+    tono de humor: una corrección de Los Robe, un comentario que se aclaró… Las
+    semanas sin nada que contar no hay fila y la sección no sale.
+
+    Lo escribe Claude y lo aprueba David: se guarda como `borrador`, a David le llega
+    un correo con la vista previa y dos botones, y solo lo `aprobado` entra en el
+    boletín. Vive en la BD y no en el repo, que es público: el texto habla de
+    conversaciones con personas reales.
+    """
+
+    __tablename__ = "newsletter_ig_semana"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    titulo: Mapped[str] = mapped_column(String(200), nullable=False)
+    cuerpo_md: Mapped[str] = mapped_column(Text, nullable=False)
+    # borrador | aprobado | descartado
+    estado: Mapped[str] = mapped_column(String(16), nullable=False, default="borrador")
+    aprobado_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(),
+        nullable=False)
+
+
 class VideoAsset(Base):
     """Un vídeo del que SÍ se puede sacar un clip, con su canal ya comprobado.
 

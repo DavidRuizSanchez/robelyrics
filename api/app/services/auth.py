@@ -203,6 +203,38 @@ def decode_clip_action_token(token: str) -> dict[str, Any] | None:
     return data
 
 
+_IG_SEMANA_ACTIONS = {"approve", "discard"}
+
+
+def create_ig_semana_token(semana_id: int, action: str, *, ttl_hours: int = 168) -> str:
+    """JWT para aprobar o descartar la sección «esta semana en nuestro Instagram» del
+    boletín desde el correo de vista previa. Purpose propio: un token de otro correo
+    no puede aprobar esto, ni al revés."""
+    if action not in _IG_SEMANA_ACTIONS:
+        raise ValueError(f"acción no permitida: {action}")
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    payload: dict[str, Any] = {
+        "purpose": "ig_semana",
+        "semana_id": int(semana_id),
+        "action": action,
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(hours=ttl_hours)).timestamp()),
+    }
+    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algo)
+
+
+def decode_ig_semana_token(token: str) -> dict[str, Any] | None:
+    data = decode_token(token)
+    if not data or data.get("purpose") != "ig_semana":
+        return None
+    if data.get("action") not in _IG_SEMANA_ACTIONS:
+        return None
+    if not isinstance(data.get("semana_id"), int):
+        return None
+    return data
+
+
 _SEO_ACTIONS = {"approve", "discard", "apply"}
 
 

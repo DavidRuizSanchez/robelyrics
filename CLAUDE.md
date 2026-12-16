@@ -527,6 +527,27 @@ y la URL vieja redirige desde `next.config.mjs`, porque el middleware corta ante
 vive en `web/lib/apoyo.ts`. Cada clic se cuenta en GA4 (`apoyo_click`), y el texto es el
 mismo que el panel de Ko-fi: «Invítame a algo pa podé fumar».
 
+## El boletín cuenta lo que pasa en nuestro Instagram (17-12-2026)
+
+Idea de David: una sección «esta semana en nuestro Instagram» con lo reseñable (que
+Los Robe corrigieran un post y cómo se arregló, un comentario que se aclaró), contada
+con transparencia y en tono de humor, con enlaces a los posts. **Las semanas sin nada
+que contar no sale.**
+
+- **La escribe Claude y la aprueba David.** `scripts.blog.ig_semana borrador --titulo …
+  --fichero - [--guardar]` (en seco por defecto) la guarda en `newsletter_ig_semana`
+  como `borrador` y le manda a David la vista previa exacta con Aprobar y Descartar
+  (`/public/ig-semana-action`, token propio). Un borrador nuevo descarta los
+  anteriores: lo que se aprueba es un texto concreto.
+- Entra en el boletín del domingo lo aprobado en los últimos 8 días
+  (`ig_semana.VENTANA_DIAS`), una vez por suscriptor, y dispara envío por sí sola.
+- **El texto vive en la BD, nunca en el repo** (es público), y **lo privado no se
+  cuenta**: ni se cita ni se parafrasea un mensaje directo. Los Robe, con el respeto de
+  siempre: el humor va sobre nosotros, no a su costa.
+- Enlaces solo a nuestro Instagram o a la web, `[texto](url)`. Sin raya larga y nunca
+  «Robe Iniesta» (`ig_semana.problemas`). Antes de escribir, se releen los comentarios
+  literales en la Graph API.
+
 ## Canales de YouTube: no todos son monotemáticos
 
 Los canales que se barren viven en `data/sources.yaml` con `ingest: true`, y

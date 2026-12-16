@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from app.db.models import Post, Subscriber
-from app.services import en_los_medios
+from app.services import en_los_medios, ig_semana
 from app.services.estudios import Estudio, pendientes_desde
 from app.services.email import (
     EmailError,
@@ -112,7 +112,11 @@ def dispatch_to_subscriber(db: Session, sub: Subscriber) -> bool:
     # Lo que ha salido en prensa también es novedad por sí solo, con el mismo
     # criterio: cada pieza llega una vez a cada suscriptor.
     medios = en_los_medios.pendientes_desde(sub.last_sent_at)
-    if not pending and not estudios and not medios:
+    # «Esta semana en nuestro Instagram» (17-12-2026): solo si David la aprobó hace
+    # menos de una semana. También es novedad por sí sola.
+    fila_ig = ig_semana.pendiente(db, sub.last_sent_at)
+    ig = ig_semana.a_dict(fila_ig) if fila_ig else None
+    if not pending and not estudios and not medios and not ig:
         return False
 
     base_url = _site_url()
@@ -121,7 +125,8 @@ def dispatch_to_subscriber(db: Session, sub: Subscriber) -> bool:
     medio_dicts = [_pieza_to_dict(m) for m in medios]
     unsubscribe_url = f"{base_url}/newsletter/baja?token={sub.unsubscribe_token}"
     html, text = render_newsletter_digest_email(
-        post_dicts, unsubscribe_url, base_url, estudios=estudio_dicts, medios=medio_dicts
+        post_dicts, unsubscribe_url, base_url, estudios=estudio_dicts, medios=medio_dicts,
+        ig=ig,
     )
 
     # El asunto nombra lo que de verdad va dentro: un asunto que dice «una entrada
@@ -134,6 +139,8 @@ def dispatch_to_subscriber(db: Session, sub: Subscriber) -> bool:
         subject = f"Un estudio nuevo · {estudio_dicts[0]['title']}"
     elif post_dicts:
         subject = f"{len(post_dicts)} entradas nuevas en Entre Interiores"
+    elif ig:
+        subject = f"Esta semana en nuestro Instagram · {ig['titulo']}"
     else:
         subject = f"Entre Interiores en los medios · {medio_dicts[0]['medio']}"
 

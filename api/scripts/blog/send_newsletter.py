@@ -23,7 +23,7 @@ import sys
 
 from app.db.models import Subscriber
 from app.db.session import SessionLocal
-from app.services import en_los_medios
+from app.services import en_los_medios, ig_semana
 from app.services.estudios import pendientes_desde
 from app.services.newsletter import (
     dispatch_to_all_confirmed,
@@ -60,8 +60,10 @@ def main() -> int:
             # hay nada que enviar la semana en que lo único nuevo es un estudio.
             estudios = pendientes_desde(sub.last_sent_at)
             medios = en_los_medios.pendientes_desde(sub.last_sent_at)
-            logger.info("Pending para %s: %d posts · %d estudios · %d en medios",
-                        sub.email, len(pending), len(estudios), len(medios))
+            ig = ig_semana.pendiente(db, sub.last_sent_at)
+            logger.info("Pending para %s: %d posts · %d estudios · %d en medios · IG: %s",
+                        sub.email, len(pending), len(estudios), len(medios),
+                        f"«{ig.titulo}»" if ig else "no")
             for p in pending:
                 logger.info("  · %s — %s", p.kind, p.title)
             for e in estudios:
@@ -87,9 +89,11 @@ def main() -> int:
                 # dispara el envío por sí sola. Sin contarla, el dry-run decía
                 # «no recibe nada» a quien sí iba a recibir el correo.
                 medios = en_los_medios.pendientes_desde(sub.last_sent_at)
-                logger.info("  · %s — pending: %d posts, %d estudios, %d en medios%s",
+                ig = ig_semana.pendiente(db, sub.last_sent_at)
+                logger.info("  · %s — pending: %d posts, %d estudios, %d en medios, IG %s%s",
                             sub.email, len(pending), len(estudios), len(medios),
-                            "" if (pending or estudios or medios) else " (no recibe nada)")
+                            "sí" if ig else "no",
+                            "" if (pending or estudios or medios or ig) else " (no recibe nada)")
             logger.info("dry-run: nada enviado.")
             return 0
 

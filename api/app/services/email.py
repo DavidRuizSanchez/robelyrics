@@ -15,6 +15,7 @@ from __future__ import annotations
 import smtplib
 import sys
 from email.message import EmailMessage
+from html import escape as html_escape
 
 import httpx
 
@@ -261,12 +262,48 @@ def _etiqueta(texto: str, color: str) -> str:
     )
 
 
+def bloque_ig_semana(ig: dict, *, arriba: bool = True) -> tuple[str, str]:
+    """La sección «esta semana en nuestro Instagram» (`services.ig_semana`): (html, texto).
+
+    Una tarjeta con su etiqueta, el título y los párrafos, con los enlaces a los
+    posts. `arriba=False` quita el margen superior (va sola, en el correo de
+    aprobación)."""
+    from app.services.ig_semana import parrafos_html, texto_plano
+
+    ps = "".join(
+        f'<p style="margin:0 0 14px;font-family:Georgia,serif;font-size:17px;line-height:27px;'
+        f'color:{_C_RESUMEN};">{p}</p>'
+        for p in parrafos_html(ig["cuerpo_md"], _C_ACENTO)
+    )
+    titulo = html_escape(ig["titulo"])
+    html_ = f"""\
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:{'32px' if arriba else '0'} 0 0;">
+  <tr>
+    <td style="padding:0 0 4px;">
+      <div class="gm-s"><div class="gm-d">{_etiqueta("esta semana en nuestro instagram", _C_SECUNDARIO)}</div></div>
+    </td>
+  </tr>
+  <tr>
+    <td class="pad" bgcolor="{_C_TARJETA}" style="background:{_C_TARJETA};background-image:linear-gradient({_C_TARJETA},{_C_TARJETA});border:1px solid {_C_LINEA};padding:18px 22px 8px;">
+      <div class="gm-s"><div class="gm-d">
+      <h3 style="margin:0 0 12px;font-family:Georgia,serif;font-size:21px;line-height:27px;font-weight:normal;color:{_C_PAPEL};">{titulo}</h3>
+      {ps}
+      </div></div>
+    </td>
+  </tr>
+</table>
+"""
+    texto = f"{ig['titulo']}\n\n{texto_plano(ig['cuerpo_md'])}\n"
+    return html_, texto
+
+
 def render_newsletter_digest_email(
     posts: list[dict],
     unsubscribe_url: str,
     site_url: str,
     estudios: list[dict] | None = None,
     medios: list[dict] | None = None,
+    ig: dict | None = None,
 ) -> tuple[str, str]:
     """Digest de novedades. Recibe lista de posts con
     {title, excerpt, url, kind_label, published_at_human, image?, image_alt?} y,
@@ -368,12 +405,16 @@ def render_newsletter_digest_email(
             )
         estudios_html += "</table>\n"
 
+    # «Esta semana en nuestro Instagram» va después de lo publicado y antes de la
+    # prensa: es lo nuestro, pero no es una entrada del diario.
+    ig_html, ig_texto = bloque_ig_semana(ig, arriba=bool(posts or estudios)) if ig else ("", "")
+
     medios = medios or []
     medios_html = ""
     medios_text_parts: list[str] = []
     if medios:
         medios_html = f"""\
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:{'32px' if (posts or estudios) else '0'} 0 0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:{'32px' if (posts or estudios or ig) else '0'} 0 0;">
   <tr>
     <td style="padding:0 0 4px;">
       <div class="gm-s"><div class="gm-d">{_etiqueta("entre interiores en los medios", _C_SECUNDARIO)}</div></div>
@@ -411,7 +452,7 @@ def render_newsletter_digest_email(
         )
     elif estudios:
         intro = "Un estudio nuevo" if len(estudios) == 1 else f"{len(estudios)} estudios nuevos"
-    elif not posts and medios:
+    elif not posts and (medios or ig):
         intro = ""
     else:
         intro = (
@@ -422,8 +463,14 @@ def render_newsletter_digest_email(
     # Lo que enseña la bandeja de entrada antes de abrir: el resumen de lo
     # primero, no «entre interiores · de manera urgente».
     primero = (posts or estudios or [{}])[0]
-    titular = f"{intro} en el diario" if intro else "Entre Interiores en los medios"
-    preheader = (primero.get("excerpt") or (medios[0]["nota"] if medios else "") or titular).strip()
+    if intro:
+        titular = f"{intro} en el diario"
+    elif ig:
+        titular = "Esta semana en nuestro Instagram"
+    else:
+        titular = "Entre Interiores en los medios"
+    preheader = (primero.get("excerpt") or (ig["titulo"] if ig else "")
+                 or (medios[0]["nota"] if medios else "") or titular).strip()
 
     pie = (
         f"Recibes este correo porque te suscribiste en "
@@ -435,7 +482,7 @@ def render_newsletter_digest_email(
     # Las fotos de las tarjetas van fuera de las capas: cada bloque envuelve él
     # su texto (ver `correo_marco`).
     html = marco(
-        posts_html + estudios_html + medios_html,
+        posts_html + estudios_html + ig_html + medios_html,
         titular=titular,
         etiqueta_superior="entre interiores · de manera urgente",
         entradilla=(
@@ -454,6 +501,7 @@ def render_newsletter_digest_email(
             "\nDATOS PROPIOS\n\n" + "\n".join(estudios_text_parts)
             if estudios_text_parts else ""
         )
+        + ("\nESTA SEMANA EN NUESTRO INSTAGRAM\n\n" + ig_texto if ig_texto else "")
         + (
             "\nENTRE INTERIORES EN LOS MEDIOS\n\n" + "\n".join(medios_text_parts)
             if medios_text_parts else ""

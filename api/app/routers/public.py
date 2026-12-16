@@ -3017,3 +3017,59 @@ def get_index_page(slug: str, db: Session = Depends(get_db)) -> PublicIndexPage:
         seo_meta_description=row.meta_description,
         seo_body_videos=_body_videos(db, row.body_md),
     )
+
+
+# --------------------------------------------------------------------------- #
+# «Esta semana en nuestro Instagram» (sección del boletín, 17-12-2026)
+# --------------------------------------------------------------------------- #
+from app.db.models import NewsletterIgSemana as _IgSemana  # noqa: E402
+from app.services.auth import decode_ig_semana_token  # noqa: E402
+
+
+@router.get("/ig-semana-action", response_class=HTMLResponse)
+def ig_semana_action(token: str, db: Session = Depends(get_db)) -> HTMLResponse:
+    """Aprobar o descartar la sección desde el correo de vista previa.
+
+    Aprobar no manda nada: la sección espera al boletín del domingo. Solo se aprueba
+    un `borrador`: lo descartado (por ejemplo, porque llegó otro borrador con los
+    cambios) no vuelve por un enlace viejo. Idempotente.
+    """
+    from datetime import UTC
+    from datetime import datetime as _dt
+
+    data = decode_ig_semana_token(token)
+    if not data:
+        return HTMLResponse(
+            _render_admin_action_page("Enlace inválido o caducado.", success=False),
+            status_code=400,
+        )
+    fila = db.get(_IgSemana, data["semana_id"])
+    if fila is None:
+        return HTMLResponse(
+            _render_admin_action_page("Esa sección ya no existe.", success=False),
+            status_code=404,
+        )
+    if data["action"] == "approve":
+        if fila.estado == "aprobado":
+            return HTMLResponse(_render_admin_action_page(
+                "Ya estaba aprobada; sale en el próximo boletín.", success=True))
+        if fila.estado != "borrador":
+            return HTMLResponse(
+                _render_admin_action_page(
+                    f"Esta versión está {fila.estado}: no se puede aprobar. Si había "
+                    "otra más nueva, apruébala desde su correo.", success=False),
+                status_code=409,
+            )
+        fila.estado = "aprobado"
+        fila.aprobado_at = _dt.now(UTC)
+        db.commit()
+        return HTMLResponse(_render_admin_action_page(
+            f"✓ Aprobada: «{fila.titulo[:80]}». Sale en el boletín del domingo.",
+            success=True))
+
+    if fila.estado == "descartado":
+        return HTMLResponse(_render_admin_action_page("Ya estaba descartada.", success=True))
+    fila.estado = "descartado"
+    db.commit()
+    return HTMLResponse(_render_admin_action_page(
+        "Descartada: esta semana no sale la sección.", success=True))
