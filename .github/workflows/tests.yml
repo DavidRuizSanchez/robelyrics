@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: install congelado y tsc con el pnpm de producción
         run: |
-          docker run --rm -v "$PWD/web:/app" -w /app node:20-alpine sh -c \
+          docker run --rm -v "$PWD/web:/app" -w /app node:22-alpine sh -c \
             "corepack enable && corepack prepare pnpm@9.12.3 --activate >/dev/null \
              && pnpm install --frozen-lockfile --ignore-scripts && pnpm typecheck"
 
