@@ -12,6 +12,10 @@ el disco solo tenía su `sameAs` a MusicBrainz. Los dos sitios donde sí están:
   (el productor de «Destrozares», José Luis Crespo, lo nombra la banda en la rueda de
   prensa de presentación).
 
+- **Las biografías que se afirman** (16-12-2026, `datos_de_biografia`): productor,
+  estudio, fechas de grabación, técnico y músicos invitados cuando Wikipedia no los
+  da. El modelo localiza y cada dato lleva su cita literal del libro, comprobada.
+
 Lo que no se corrobora no se devuelve: no llega al redactor. Se guarda en
 `data/album_facts/<slug>.json` con la fecha de extracción, para no volver a pedirlo y
 para poder rastrear de dónde salió cada dato.
@@ -167,7 +171,9 @@ def pagina_wikipedia(http, titulo_disco: str, artista: str) -> tuple[str, str] |
 _SECCIONES_DE_EDICION = re.compile(r"grabaci|producci|composici|promoci|lanzamiento|edici",
                                    re.I)
 MAX_SECCION = 1200
-VERSION_CACHE = 3
+# 4 (16-12-2026): productor, estudio, grabación, técnico y músicos de las biografías
+# cuando Wikipedia no los da. Subirla rehace cada disco una vez, al pedirlo.
+VERSION_CACHE = 4
 
 
 def secciones_de_edicion(wikitexto: str) -> list[tuple[str, str]]:
@@ -360,6 +366,278 @@ def datos_corroborados(db, album, *, release_group: str | None, sellos_mb: list[
 
 
 # --------------------------------------------------------------------------- #
+# Biografías: lo que Wikipedia no da (16-12-2026)
+# --------------------------------------------------------------------------- #
+# «Cómo se hizo Material defectuoso» (#657) caía en el juez 35/0/0 con un texto
+# correcto: la ficha de Wikipedia no trae productor ni estudio, los hechos no llevaban
+# «Producción:» ni «Grabación:», el listón le decía al juez «no consta quién participó
+# en la producción» y él desconfiaba de todo lo demás. Las dos biografías que se
+# afirman (`corpus_for_queries.OBRAS_AUTORIZADAS`) lo cuentan con todo detalle. Con
+# esas líneas en los hechos, el mismo texto sacó 42/78/76.
+#
+# El modelo solo LOCALIZA: cada dato tiene que venir con su cita literal del pasaje, y
+# se descarta si la cita no está en el libro o si el valor no está en la cita. «El
+# guitarrista se encargó de producirlo» no da un productor: no hay nombre.
+VENTANA_BIOGRAFIA = 1500
+MAX_MATERIAL_BIOGRAFIA = 24_000
+MIN_CITA = 20
+CAMPOS_BIOGRAFIA = {
+    "productor": "quién lo produjo (nombre propio de la persona o personas)",
+    "estudio": "en qué estudio o lugar se GRABÓ (no dónde se mezcló, reamplificó o masterizó)",
+    "grabacion": "cuándo se grabó, se mezcló o se masterizó (fechas o periodo)",
+    "tecnico": "el técnico de sonido o de grabación (nombre propio)",
+    "musicos": "los músicos invitados o colaboradores: solo sus nombres, separados por comas",
+}
+_ROTULO_SECCION = {"tecnico": "Técnico de sonido", "musicos": "Músicos invitados"}
+# Campos que son una persona: sin un nombre propio en el valor no hay dato.
+_CAMPOS_PERSONA = ("productor", "tecnico")
+_NO_NOMBRES = {"el", "la", "los", "las", "un", "una", "su", "sus", "este", "ese"}
+
+
+_PALABRA = re.compile(r"[^\W\d_][\w'’]*")
+_FECHA = re.compile(r"\d|\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|"
+                    r"setiembre|octubre|noviembre|diciembre|primavera|verano|oto[ñn]o|"
+                    r"invierno)\b", re.I)
+
+
+def _es_nombre(w: str) -> bool:
+    return bool(w) and w[0].isupper() and w.lower() not in _NO_NOMBRES
+
+
+def _tiene_nombre_propio(valor: str) -> bool:
+    return any(_es_nombre(w) for w in _PALABRA.findall(valor or ""))
+
+
+def _nombre_suelto(nombre: str, cita: str) -> bool:
+    """El nombre está en la cita palabra a palabra (con sus mayúsculas) y no es un
+    trozo de otro nombre. «el guitarrista se encargó de producirlo» en una frase sobre
+    «La Casa de Iñaki» no da «Iñaki» como productor (medido con Material defectuoso):
+    un nombre pegado a otra mayúscula, o detrás de «de» con una mayúscula delante, es
+    parte de otro nombre; también delante de «de» + mayúscula («Casa» de «Casa de
+    Iñaki»). Pegado es separado solo por espacios: «Madrid. Sergio Marcos»
+    o «colaboraciones: María» no pegan."""
+    n = _PALABRA.findall(nombre or "")
+    c = list(_PALABRA.finditer(cita or ""))
+    if not n or not any(_es_nombre(w) for w in n):
+        return False
+
+    def pegada(i: int, j: int) -> bool:   # c[i] y c[j] (i < j) sin puntuación en medio
+        return not (cita[c[i].end():c[j].start()].strip())
+
+    k = len(n)
+    for i in range(len(c) - k + 1):
+        if [m.group() for m in c[i:i + k]] != n:
+            continue
+        if i and pegada(i - 1, i):
+            antes = c[i - 1].group()
+            if _es_nombre(antes):
+                continue
+            if (antes.lower() in ("de", "del") and i > 1 and pegada(i - 2, i - 1)
+                    and _es_nombre(c[i - 2].group())):
+                continue
+        j = i + k
+        if j < len(c) and pegada(j - 1, j):
+            despues = c[j].group()
+            if _es_nombre(despues):
+                continue
+            if (despues.lower() in ("de", "del") and j + 1 < len(c) and pegada(j, j + 1)
+                    and _es_nombre(c[j + 1].group())):
+                continue
+        return True
+    return False
+
+
+def _nombres(valor) -> list[str]:
+    """Una lista de nombres, venga como lista o como «A, B y C»."""
+    partes = valor if isinstance(valor, list) else re.split(
+        r"\s*(?:,|;|\by\b|\be\b)\s*", str(valor or ""))
+    # «María «Cebolleta». Martín»: el punto tras unas comillas es del OCR del libro.
+    limpios = (re.sub(r"([»”\"])\.(?=\s)", r"\1", " ".join(str(x).split())) for x in partes)
+    return [x.strip(" .") for x in limpios if x.strip(" .")]
+
+
+def _plano_cita(s: str) -> str:
+    """Para comparar una cita con el libro: sin tildes, sin mayúsculas y sin
+    puntuación, que el modelo cambia comillas, rayas y saltos de línea."""
+    s = unicodedata.normalize("NFKD", (s or "").lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^\w]+", " ", s).split())
+
+
+def tramos_de_biografia(filas: list[tuple], titulo: str) -> list[tuple[int, str]]:
+    """[(id de la fuente, tramo)] de las biografías que hablan del disco.
+
+    `filas`: (id, título de la sección, texto). Una sección cuyo encabezado nombra el
+    disco entra entera (el capítulo de De profundis dedicado a él: los créditos quedan
+    lejos de la última mención del título). En el resto, una ventana alrededor de cada
+    mención escrita con su mayúscula, como en el enlazador: «material defectuoso» en
+    minúscula no es el disco."""
+    titulo = (titulo or "").split(",")[0].strip()
+    if len(titulo) < 4:
+        return []
+    patron = re.compile(r"(?<![\w])" + re.escape(titulo) + r"(?![\w])")
+    enteras, ventanas = [], []
+    for sid, cabecera, texto in filas:
+        texto = texto or ""
+        if re.search(re.escape(titulo), (cabecera or "").split(" · ", 1)[-1], re.I):
+            enteras.append((sid, texto))
+            continue
+        rangos: list[list[int]] = []
+        for m in patron.finditer(texto):
+            a, b = max(0, m.start() - VENTANA_BIOGRAFIA), m.end() + VENTANA_BIOGRAFIA
+            if rangos and a <= rangos[-1][1]:
+                rangos[-1][1] = b
+            else:
+                rangos.append([a, b])
+        ventanas.extend((sid, texto[a:b]) for a, b in rangos)
+    out, total = [], 0
+    for sid, tramo in enteras + ventanas:
+        if total >= MAX_MATERIAL_BIOGRAFIA:
+            break
+        tramo = tramo[:MAX_MATERIAL_BIOGRAFIA - total]
+        out.append((sid, tramo))
+        total += len(tramo)
+    return out
+
+
+def validar_extraccion(extraccion: dict, tramos: list[tuple[int, str]]) -> list[Dato]:
+    """Los datos de la extracción que se sostienen en el libro, como `Dato`.
+
+    Un dato entra si su cita está, literal salvo puntuación, en un tramo, y además:
+    - productor, técnico y músicos: cada nombre está suelto en la cita
+      (`_nombre_suelto`); los que no, se tiran uno a uno;
+    - estudio: lleva nombre propio y sus palabras están en la cita;
+    - grabación: lleva una fecha (cifra, mes o estación) y sus palabras están en la cita.
+    Los músicos salen solo con su nombre: el libro llega por OCR («cotos femeninos») y
+    copiar el párrafo entero llevaría la errata al texto."""
+    planos = [(sid, _plano_cita(t)) for sid, t in tramos]
+    datos: list[Dato] = []
+    for campo in CAMPOS_BIOGRAFIA:
+        item = (extraccion or {}).get(campo)
+        if not isinstance(item, dict):
+            continue
+        cita = " ".join(str(item.get("cita") or "").split())
+        cita_p = _plano_cita(cita)
+        if len(cita_p) < MIN_CITA:
+            continue
+        sid = next((s for s, p in planos if cita_p in p), None)
+        if sid is None:
+            logger.info("[album_facts] %s: la cita no está en el libro: %r", campo, cita[:120])
+            continue
+        if campo in _CAMPOS_PERSONA or campo == "musicos":
+            nombres = [x for x in _nombres(item.get("valor")) if _nombre_suelto(x, cita)]
+            if not nombres:
+                logger.info("[album_facts] %s sin nombre suelto en su cita: %r",
+                            campo, item.get("valor"))
+                continue
+            valor = (nombres[0] if len(nombres) == 1
+                     else ", ".join(nombres[:-1]) + " y " + nombres[-1])
+        else:
+            valor = " ".join(str(item.get("valor") or "").split()).strip(" .")
+            palabras = [w for w in _plano_cita(valor).split() if len(w) >= 4]
+            if not palabras or any(not re.search(rf"\b{re.escape(w)}\b", cita_p)
+                                   for w in palabras):
+                logger.info("[album_facts] %s: el valor %r no está en su cita", campo, valor)
+                continue
+            if campo == "estudio" and not _tiene_nombre_propio(valor):
+                logger.info("[album_facts] estudio sin nombre propio: %r", valor)
+                continue
+            if campo == "grabacion" and not _FECHA.search(valor):
+                logger.info("[album_facts] grabación sin fecha: %r", valor)
+                continue
+        fuente = [{"kind": "biografia", "tier": "T2", "url": f"interpretation_sources:{sid}",
+                   "cita": cita[:400]}]
+        if campo in _ROTULO_SECCION:
+            datos.append(Dato("seccion", f"{_ROTULO_SECCION[campo]}: {valor}.", fuente))
+        else:
+            datos.append(Dato(campo, valor, fuente))
+    return datos
+
+
+def _filas_de_biografias(db) -> list[tuple]:
+    from sqlalchemy import or_, select
+
+    from app.db.models import InterpretationSource
+    from app.services.corpus_for_queries import OBRAS_AUTORIZADAS
+
+    filtros = [(InterpretationSource.kind == k) & InterpretationSource.title.startswith(t)
+               for k, t in OBRAS_AUTORIZADAS]
+    return [tuple(f) for f in db.execute(
+        select(InterpretationSource.id, InterpretationSource.title,
+               InterpretationSource.content_clean)
+        .where(or_(*filtros)).order_by(InterpretationSource.id)).all()]
+
+
+_SYS_BIOGRAFIA = """Eres un documentalista. Te doy pasajes de dos biografías de \
+Extremoduro y Robe. Localiza en ellos los datos de grabación del disco que te indico.
+
+Para cada campo devuelve {"valor": "...", "cita": "..."} o null:
+- "cita": el fragmento de UN pasaje que lo dice, COPIADO CARÁCTER A CARÁCTER (máximo \
+300 caracteres). Si no puedes copiarlo literal, devuelve null.
+- "valor": el dato, con las mismas palabras de la cita. En "productor", "tecnico" y \
+"musicos", solo los nombres propios tal como están escritos, separados por comas.
+
+Reglas:
+- Solo cuenta lo que el pasaje dice de ESE disco. Si habla de otro disco, de una \
+canción suelta o de una gira, no sirve.
+- No deduzcas: «el guitarrista se encargó de producirlo» no da un nombre. Usa el \
+nombre que aparezca escrito en la cita.
+- Si no consta, null. Prefiero null a un dato dudoso.
+
+Responde solo con JSON: {"productor": ..., "estudio": ..., "grabacion": ..., \
+"tecnico": ..., "musicos": ...}"""
+
+
+def _extraer_con_llm(album, artista: str, tramos: list[tuple[int, str]], client=None) -> dict:
+    """Llama al modelo. Lanza si falla (quien llama decide no guardar la caché)."""
+    from app.services.openai_chat import openai_chat_kwargs
+
+    if client is None:
+        import os
+
+        from openai import OpenAI
+
+        client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+    campos = "\n".join(f"- {k}: {v}" for k, v in CAMPOS_BIOGRAFIA.items())
+    pasajes = "\n\n".join(f"[PASAJE {i + 1}]\n{t}" for i, (_s, t) in enumerate(tramos))
+    resp = client.chat.completions.create(
+        messages=[
+            {"role": "system", "content": _SYS_BIOGRAFIA},
+            {"role": "user", "content": f"DISCO: «{album.title}» ({artista}, {album.year}).\n"
+                                        f"CAMPOS:\n{campos}\n\nPASAJES:\n{pasajes}"},
+        ],
+        response_format={"type": "json_object"},
+        **openai_chat_kwargs("chat", temperature=0.0, max_completion_tokens=3000),
+    )
+    return json.loads(resp.choices[0].message.content or "{}")
+
+
+def datos_de_biografia(db, album, ya: list[Dato], *, client=None) -> tuple[list[Dato], bool]:
+    """Lo que las biografías dicen de la grabación del disco y no traen ya `ya`.
+
+    Devuelve (datos, completo). `completo` es False si el modelo falló: entonces no se
+    guarda la caché, para que la próxima vez se vuelva a intentar."""
+    from app.db.models import Artist
+
+    try:
+        tramos = tramos_de_biografia(_filas_de_biografias(db), album.title)
+        if not tramos:
+            return [], True
+        artista = db.get(Artist, album.artist_id)
+        extraccion = _extraer_con_llm(album, artista.name if artista else "", tramos, client)
+    except Exception as exc:  # noqa: BLE001 — sin modelo o sin BD, sin datos (no se inventan)
+        logger.warning("[album_facts] biografías de %s: %s", album.slug, exc)
+        return [], False
+    hay = {d.campo for d in ya}
+    # Productor y estudio de Wikipedia + corpus mandan: el libro solo cubre el hueco.
+    # La grabación cuenta como hueco si no hay ni fechas ni estudio.
+    tapados = {"productor"} & hay
+    if hay & {"estudio", "grabacion"}:
+        tapados |= {"estudio", "grabacion"}
+    return [d for d in validar_extraccion(extraccion, tramos) if d.campo not in tapados], True
+
+
+# --------------------------------------------------------------------------- #
 # Entrada: con caché en data/album_facts/<slug>.json
 # --------------------------------------------------------------------------- #
 def _release_group(db, album) -> str | None:
@@ -399,6 +677,10 @@ def datos_del_disco(db, album, *, refrescar: bool = False) -> list[Dato]:
     except Exception as exc:  # noqa: BLE001 — sin red, sin datos (no se inventan)
         logger.warning("[album_facts] %s: %s", album.slug, exc)
         return []
+    bio, completo = datos_de_biografia(db, album, datos)
+    datos.extend(bio)
+    if not completo:
+        return datos
     try:
         ruta.parent.mkdir(parents=True, exist_ok=True)
         ruta.write_text(json.dumps({
