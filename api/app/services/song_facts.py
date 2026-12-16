@@ -72,7 +72,9 @@ class DatoCancion:
                   "musicos_disco": ("Músicos del disco (tocan en el disco; la fuente no "
                                     "dice quién toca en esta canción en concreto)"),
                   "estructura": ("Estructura de la canción (de los tiempos de su letra "
-                                 "sincronizada)")}[self.campo]
+                                 "sincronizada)"),
+                  "sonido": "Cómo suena la grabación (medido sobre su audio de estudio)",
+                  }[self.campo]
         return f"{rotulo}: {self.valor}."
 
 
@@ -415,4 +417,10 @@ def datos_de_cancion(db, song, *, refrescar: bool = False) -> list[DatoCancion]:
         propios = list(pistas.get(_norm(song.title)) or [])
         if not any(d.campo == "musicos" for d in propios):
             propios += pistas.get("__disco__") or []
-    return propios + ([est] if est else [])
+    try:
+        from app.services.song_audio import sonido_de_cancion
+        son = sonido_de_cancion(db, song)
+    except Exception as exc:  # noqa: BLE001 — sin medida de audio, el resto sigue
+        logger.warning("[song_facts] sonido de «%s»: %s", song.title, exc)
+        son = None
+    return propios + ([est] if est else []) + ([son] if son else [])

@@ -565,6 +565,42 @@ class WhisperGasto(Base):
     url: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class SongAudioFacts(Base):
+    """Lo que se MIDE del audio de estudio de una canción, y las referencias de fuera.
+
+    Los análisis de canción caían por «no describe cómo suena» (medición del
+    16-12-2026, las 8 canciones). La letra sincronizada ya daba los tiempos; lo que
+    faltaba es el sonido. Se mide en la Mac (YouTube bloquea al servidor) con
+    `scripts.audio.medir_canciones` y llega aquí con `scripts.audio.importar_medidas`.
+
+    Se guarda la medida EN BRUTO (curva de intensidad cada `hop_s`, croma medio,
+    tempo) y las referencias tal cual (songbpm; de cada web de acordes, el recuento y
+    una huella para reconocer las copias). Qué se afirma lo decide
+    `services.song_audio` al leerlo: así una regla se ajusta sin volver a medir.
+
+    `estado`: medido | bloqueado (YouTube pidió iniciar sesión; se reintenta) |
+    sin_audio | error.
+    """
+
+    __tablename__ = "song_audio_facts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    song_id: Mapped[int] = mapped_column(
+        ForeignKey("songs.id", ondelete="CASCADE"), nullable=False, unique=True)
+    youtube_id: Mapped[str | None] = mapped_column(String(32))
+    estado: Mapped[str] = mapped_column(String(16), nullable=False)
+    error: Mapped[str | None] = mapped_column(Text)
+    medido_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duracion_audio: Mapped[int | None] = mapped_column(Integer)
+    medida: Mapped[dict | None] = mapped_column(JSONB)
+    referencias: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(),
+        nullable=False)
+
+
 class VideoAsset(Base):
     """Un vídeo del que SÍ se puede sacar un clip, con su canal ya comprobado.
 
