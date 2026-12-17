@@ -208,3 +208,64 @@ def test_importar_no_degrada_ni_importa_otro_video():
     assert "otro audio" in decidir({"estado": "medido", "youtube_id": "xyz"}, None, song)
     assert decidir({"estado": "raro", "youtube_id": "abc"}, None, song)
     assert decidir({"estado": "medido", "youtube_id": "abc"}, None, None)
+
+
+# --------------------------------------------------------------------------- #
+# Referencias de la Mac (medir_canciones): coletilla, alteraciones e identificación
+# --------------------------------------------------------------------------- #
+# Texto real de songbpm.com/@extremoduro/emparedado (17-12-2026), recortado.
+_SONGBPM_EMPAREDADO = (
+    "<title>BPM and key for Emparedado by Extremoduro | Tempo for Emparedado</title>"
+    "<p>Emparedado is a neutral song by Extremoduro with a tempo of 181 BPM. It can also "
+    "be used half-time at 91 BPM. The track runs 4 minutes and 14 seconds long with a "
+    "F♯/G♭ key and a minor mode.</p><dd>Duration 4:14</dd>")
+
+
+def test_titulos_de_busqueda_quita_la_coletilla():
+    from scripts.audio.medir_canciones import titulos_de_busqueda
+
+    assert titulos_de_busqueda("Emparedado (Rock transgresivo)") == [
+        "Emparedado (Rock transgresivo)", "Emparedado"]
+    assert titulos_de_busqueda("So payaso") == ["So payaso"]
+
+
+def test_songbpm_lee_la_alteracion_doble_y_busca_sin_coletilla(monkeypatch):
+    import scripts.audio.medir_canciones as mc
+
+    pedidas = []
+
+    def falso_pedir(url):
+        pedidas.append(url)
+        return (200, _SONGBPM_EMPAREDADO) if url.endswith("/emparedado") else (404, "")
+
+    monkeypatch.setattr(mc, "pedir", falso_pedir)
+    r = mc.songbpm("extremoduro", "Emparedado (Rock transgresivo)")
+    assert r["tempo"] == 181 and r["tonalidad"] == "fa# menor" and r["duracion"] == 254
+    assert pedidas[-1].endswith("/@extremoduro/emparedado")
+
+
+def test_las_webs_de_referencia_reciben_un_agente_identificado(monkeypatch):
+    import scripts.audio.medir_canciones as mc
+
+    vistas = []
+
+    class Respuesta:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b"ok"
+
+    def falso_urlopen(peticion, timeout):
+        vistas.append(peticion.get_header("User-agent"))
+        return Respuesta()
+
+    monkeypatch.setattr(mc, "PAUSA_WEB_S", 0)
+    monkeypatch.setattr(mc.urllib.request, "urlopen", falso_urlopen)
+    assert mc.pedir("https://songbpm.com/x") == (200, "ok")
+    assert vistas == [mc.USER_AGENT] and "entreinteriores" in mc.USER_AGENT

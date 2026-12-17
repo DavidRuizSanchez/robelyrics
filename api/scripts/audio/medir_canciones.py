@@ -11,7 +11,11 @@ Por canción:
   borra al acabar.
 - **Referencias**: songbpm (tempo y tonalidad), lacuerda y acordesweb (acordes: el
   recuento y una huella; no se guarda la transcripción). Petición normal, una cada
-  5 s (el Crawl-delay de lacuerda), y la página tiene que ser de ESA canción.
+  5 s (el Crawl-delay de lacuerda), y la página tiene que ser de ESA canción. El
+  script se identifica (`USER_AGENT`): Cloudflare de songbpm rechaza el agente por
+  defecto de Python desde diciembre de 2026, y no nos disfrazamos de navegador. Se
+  busca por el título y por el título sin coletilla: «Emparedado (Rock transgresivo)»
+  es «Emparedado» en esas webs.
 
 Qué se afirma lo decide `app.services.song_audio` en prod, no este script.
 
@@ -19,6 +23,9 @@ Uso (desde api/):
     python3 -m venv ~/.venvs/audio && ~/.venvs/audio/bin/pip install -r scripts/audio/requirements-mac.txt
     ~/.venvs/audio/bin/python -m scripts.audio.medir_canciones \
         --canciones canciones_audio.json --salida medidas_audio.json [--solo 54 94] [--limite 20]
+    # Rellenar solo las referencias de lo ya medido, sin volver a bajar el audio:
+    ~/.venvs/audio/bin/python -m scripts.audio.medir_canciones \
+        --canciones canciones_audio.json --salida medidas_audio.json --solo-referencias
 """
 from __future__ import annotations
 
@@ -43,6 +50,7 @@ HOP_S = 0.5
 PAUSA_WEB_S = 5          # Crawl-delay de lacuerda; se aplica a todas las webs
 PAUSA_YOUTUBE_S = 20
 MAX_BLOQUEOS_SEGUIDOS = 3
+USER_AGENT = "entreinteriores-medidor-audio/1.0 (+https://entreinteriores.com)"
 _ultima_peticion = 0.0
 
 
@@ -50,14 +58,15 @@ _ultima_peticion = 0.0
 # Web: petición normal y con pausa
 # --------------------------------------------------------------------------- #
 def pedir(url: str) -> tuple[int, str]:
-    """GET con el User-Agent de siempre de Python, una petición cada PAUSA_WEB_S."""
+    """GET identificado (`USER_AGENT`), una petición cada PAUSA_WEB_S."""
     global _ultima_peticion
     espera = PAUSA_WEB_S - (time.time() - _ultima_peticion)
     if espera > 0:
         time.sleep(espera)
     _ultima_peticion = time.time()
     try:
-        with urllib.request.urlopen(url, timeout=20) as r:
+        peticion = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(peticion, timeout=20) as r:
             crudo = r.read()
             codigo = r.status
     except urllib.error.HTTPError as e:
@@ -78,6 +87,12 @@ def slug_guiones(titulo: str) -> str:
     return _norm(titulo).replace(" ", "-")
 
 
+def titulos_de_busqueda(titulo: str) -> list[str]:
+    """El título y, si lleva coletilla entre paréntesis al final, el título sin ella."""
+    base = re.sub(r"\s*\([^()]*\)\s*$", "", titulo).strip()
+    return [titulo] + ([base] if base and base != titulo else [])
+
+
 def es_la_cancion(titulo_pagina: str, titulo: str) -> bool:
     """¿La página es de esta canción? Exacto si el título es corto; si no, parecido ≥ 0,85."""
     a, b = _norm(titulo_pagina), _norm(titulo)
@@ -92,13 +107,21 @@ def es_la_cancion(titulo_pagina: str, titulo: str) -> bool:
 # Referencias
 # --------------------------------------------------------------------------- #
 def songbpm(artista: str, titulo: str) -> dict | None:
+    for t in titulos_de_busqueda(titulo):
+        r = _songbpm(artista, t)
+        if r:
+            return r
+    return None
+
+
+def _songbpm(artista: str, titulo: str) -> dict | None:
     url = f"https://songbpm.com/@{artista}/{slug_guiones(titulo)}"
     codigo, s = pedir(url)
     if codigo != 200:
         return None
     t = re.sub(r"\s+", " ", _texto(s))
     m = re.search(r"(.+?) is an? [\w ]+ song by .+? with a tempo of (\d+) BPM.*?"
-                  r"long with an? ([A-G][#♯b♭]?) key and an? (\w+) mode", t)
+                  r"long with an? ([A-G][#♯b♭]?)(?:/[A-G][#♯b♭]?)? key and an? (\w+) mode", t)
     titulo_pag = re.search(r"<title>BPM and key for (.+?) by ", s)
     if not m or not titulo_pag or not es_la_cancion(html.unescape(titulo_pag.group(1)), titulo):
         return None
@@ -112,6 +135,14 @@ _listas_lacuerda: dict[str, list[tuple[str, str]]] = {}
 
 
 def lacuerda(artista: str, titulo: str) -> dict | None:
+    for t in titulos_de_busqueda(titulo):
+        r = _lacuerda(artista, t)
+        if r:
+            return r
+    return None
+
+
+def _lacuerda(artista: str, titulo: str) -> dict | None:
     if artista not in _listas_lacuerda:
         codigo, s = pedir(f"https://acordes.lacuerda.net/{artista}/")
         _listas_lacuerda[artista] = (re.findall(
@@ -129,6 +160,14 @@ def lacuerda(artista: str, titulo: str) -> dict | None:
 
 
 def acordesweb(artista: str, titulo: str) -> dict | None:
+    for t in titulos_de_busqueda(titulo):
+        r = _acordesweb(artista, t)
+        if r:
+            return r
+    return None
+
+
+def _acordesweb(artista: str, titulo: str) -> dict | None:
     url = f"https://www.acordesweb.com/cancion/{artista}/{slug_guiones(titulo)}"
     codigo, s = pedir(url)
     t = re.search(r"<title>([^<]+?) - ", s)
@@ -213,11 +252,15 @@ def medir(c: dict) -> dict:
         except Exception as exc:  # noqa: BLE001
             return {**fila, "estado": "error", "error": f"{type(exc).__name__}: {exc}"[:300]}
         medida = medir_audio(wav)
-    referencias = {"songbpm": songbpm(c["artista"], c["titulo"]),
-                   "acordes": [a for a in (lacuerda(c["artista"], c["titulo"]),
-                                           acordesweb(c["artista"], c["titulo"])) if a]}
     return {**fila, "estado": "medido", "duracion_audio": int(round(medida["duracion"])),
-            "medida": medida, "referencias": referencias}
+            "medida": medida, "referencias": referencias_de(c)}
+
+
+def referencias_de(c: dict) -> dict:
+    return {"songbpm": songbpm(c["artista"], c["titulo"]),
+            "acordes": [a for a in (lacuerda(c["artista"], c["titulo"]),
+                                    acordesweb(c["artista"], c["titulo"])) if a]}
+
 
 
 def main() -> None:
@@ -228,11 +271,16 @@ def main() -> None:
     ap.add_argument("--limite", type=int)
     ap.add_argument("--rehacer", action="store_true", help="vuelve a medir lo ya medido")
     ap.add_argument("--pausa-youtube", type=int, default=PAUSA_YOUTUBE_S)
+    ap.add_argument("--solo-referencias", action="store_true",
+                    help="vuelve a buscar las referencias de lo ya medido, sin bajar el audio")
     args = ap.parse_args()
 
     canciones = json.loads(Path(args.canciones).read_text())
     salida = Path(args.salida)
     hechas = json.loads(salida.read_text()) if salida.exists() else {}
+    if args.solo_referencias:
+        rellenar_referencias(canciones, hechas, salida, args.solo)
+        return
     pendientes = [c for c in canciones
                   if (not args.solo or c["id"] in args.solo)
                   and (args.rehacer or hechas.get(str(c["id"]), {}).get("estado")
@@ -258,6 +306,21 @@ def main() -> None:
             print(f"YouTube ha bloqueado {bloqueos} seguidas: paro. Lo pendiente se "
                   "reintenta en la próxima pasada.", flush=True)
             break
+
+
+def rellenar_referencias(canciones: list[dict], hechas: dict, salida: Path,
+                         solo: list[int] | None) -> None:
+    medidas = [c for c in canciones if (not solo or c["id"] in solo)
+               and hechas.get(str(c["id"]), {}).get("estado") == "medido"]
+    print(f"{len(medidas)} canciones medidas: busco sus referencias", flush=True)
+    for n, c in enumerate(medidas, 1):
+        refs = referencias_de(c)
+        hechas[str(c["id"])]["referencias"] = refs
+        salida.write_text(json.dumps(hechas, ensure_ascii=False))
+        bpm = refs.get("songbpm") or {}
+        print(f"[{n}/{len(medidas)}] #{c['id']} {c['titulo']}: songbpm "
+              f"{bpm.get('tempo', 'no')} {bpm.get('tonalidad') or ''}"
+              f" · acordes {len(refs.get('acordes') or [])}", flush=True)
 
 
 if __name__ == "__main__":
