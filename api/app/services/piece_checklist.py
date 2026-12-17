@@ -74,9 +74,11 @@ LISTAS["song-analysis"] = (
     Punto("significado", "una lectura propia y concreta que conecte los detalles de la letra "
           "(NO un resumen de escenas, NO una lista de lo que la letra no dice)"),
     # Cubierto por los datos de la grabación (`song_facts`: MusicBrainz por pista o el
-    # personal del disco), que van en los hechos duros con estos rótulos.
+    # personal del disco) y por el sonido medido en su audio (`song_audio`), que van en
+    # los hechos duros con estos rótulos.
     Punto("musica", "cómo suena: instrumentos, arreglos, quién toca, cómo se grabó",
-          ("Músicos de la grabación", "Grabación de la canción", "Músicos del disco"),
+          ("Músicos de la grabación", "Grabación de la canción", "Músicos del disco",
+           "Cómo suena la grabación"),
           ("arreglos e instrumentos de la canción {t}", "cómo suena {t} de {a}",
            "músicos que tocan en {t}"),
           web=("{t} {a} canción guitarra arreglos", "{t} {a} grabación músicos",

@@ -269,3 +269,47 @@ def test_las_webs_de_referencia_reciben_un_agente_identificado(monkeypatch):
     monkeypatch.setattr(mc.urllib.request, "urlopen", falso_urlopen)
     assert mc.pedir("https://songbpm.com/x") == (200, "ok")
     assert vistas == [mc.USER_AGENT] and "entreinteriores" in mc.USER_AGENT
+
+
+# --------------------------------------------------------------------------- #
+# Lo que le llega al redactor: sin cifras y con los momentos delante (17-12-2026)
+# --------------------------------------------------------------------------- #
+def test_al_redactor_no_le_llegan_decibelios():
+    medida = {"rms_db": _curva(140, [(0, 20, -24), (54, 80, -4), (124, 140, -30)]),
+              "hop_s": HOP}
+    lineas = _lineas(20, 50) + _lineas(80, 120)
+    frases = sa.intensidad(medida, lineas, 140, para_redactor=True)
+    assert frases and not any("dB" in f for f in frases)
+    assert frases[0].startswith("la introducción, antes de que entre la voz en el 0:20, "
+                                "suena mucho más baja")
+    assert any(f.startswith("el tramo sin voz del 0:52 al 1:20 suena bastante más fuerte")
+               for f in frases)
+    assert any(f.endswith("el final suena mucho más bajo que el resto") for f in frases)
+
+
+def test_al_redactor_la_subida_se_dice_como_se_oye():
+    medida = {"rms_db": _curva(120, [(0, 60, -18), (60, 120, -8)]), "hop_s": HOP}
+    lineas = _lineas(20, 56) + [(60.0, "y ahora entra el estribillo")] + _lineas(64, 100)
+    subida = [f for f in sa.intensidad(medida, lineas, 120, para_redactor=True) if "sube" in f]
+    assert subida == ["hacia el 1:00 la canción sube con fuerza, cuando arranca "
+                      "«y ahora entra el estribillo»"]
+
+
+def test_al_redactor_los_momentos_van_antes_que_la_tonalidad():
+    medida = {"croma": _croma("la mayor"), "tempo": 121.0,
+              "rms_db": _curva(120, [(0, 20, -24)]), "hop_s": HOP}
+    refs = {"songbpm": {"tonalidad": "la mayor", "tempo": 120}}
+    linea = sa.sonido(medida, refs, _lineas(20, 100), 120, para_redactor=True)
+    assert linea.startswith("la introducción")
+    assert linea.endswith("la grabación está en la mayor y va a unos 121 pulsos por minuto")
+    assert "dB" not in linea
+    # La revisión en seco conserva las cifras.
+    assert "dB" in sa.sonido(medida, refs, _lineas(20, 100), 120)
+
+
+def test_el_sonido_medido_cubre_la_musica_del_liston():
+    from app.services.piece_checklist import liston
+    hechos = ("«X» es una canción de Extremoduro, del disco «Y» (1996).\n"
+              "Cómo suena la grabación (medido sobre su audio de estudio): la introducción…")
+    lst = liston("song-analysis", hechos, set())
+    assert "musica" in {p.clave for p in lst.exigibles}

@@ -40,6 +40,7 @@ PERFIL_MAYOR = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3
 PERFIL_MENOR = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
 
 UMBRAL_DB = 6.0          # lo que se mueve menos que esto no se afirma
+FUERTE_DB = 10.0         # desde aquí, para el redactor, «mucho» / «con fuerza»
 MARGEN_TEMPO = 0.03      # tempo del audio frente al de referencia
 HUECO_S = 12             # sin verso nuevo durante esto = tramo sin voz
 LINEA_S = 4              # lo que dura, más o menos, una línea cantada
@@ -206,8 +207,20 @@ def subidas(rms: np.ndarray, hop: float) -> list[tuple[float, float]]:
     return out
 
 
-def intensidad(medida: dict, lineas: list[tuple[float, str]], duracion: float) -> list[str]:
-    """Las frases de intensidad que se pueden afirmar. `lineas`: (segundo, verso)."""
+def _cuanto(db: float) -> str:
+    """Cómo se oye una diferencia, para el redactor (que no escribe decibelios)."""
+    # Redondeado igual que la cifra de la revisión: «10 dB» allí es «mucho» aquí.
+    return "mucho" if round(db) >= FUERTE_DB else "bastante"
+
+
+def intensidad(medida: dict, lineas: list[tuple[float, str]], duracion: float,
+               *, para_redactor: bool = False) -> list[str]:
+    """Las frases de intensidad que se pueden afirmar. `lineas`: (segundo, verso).
+
+    Con `para_redactor`, sin cifras: «suena mucho más baja», «sube con fuerza». Las
+    cifras se quedan en la revisión en seco del importador. El 17-12-2026 el redactor
+    copiaba «9 dB por debajo de la media» aunque su encargo le pedía no hacerlo, y el
+    juez lo leía como ficha técnica, no como lectura de la canción."""
     rms = np.asarray((medida or {}).get("rms_db") or [], dtype=float)
     hop = float((medida or {}).get("hop_s") or 0.5)
     lineas = sorted((float(t), (v or "").strip()) for t, v in lineas if t is not None)
@@ -232,15 +245,29 @@ def intensidad(medida: dict, lineas: list[tuple[float, str]], duracion: float) -
             continue
         if tipo == "intro" and m - media <= -UMBRAL_DB:
             entra_la_voz = b
-            partes.append(f"la introducción, antes de que entre la voz en el {_mmss(b)}, va "
-                          f"{abs(m - media):.0f} dB por debajo de la media de la canción")
+            if para_redactor:
+                partes.append(f"la introducción, antes de que entre la voz en el {_mmss(b)}, "
+                              f"suena {_cuanto(abs(m - media))} más baja que el resto de la "
+                              "canción")
+            else:
+                partes.append(f"la introducción, antes de que entre la voz en el {_mmss(b)}, "
+                              f"va {abs(m - media):.0f} dB por debajo de la media de la canción")
         elif tipo == "sin_voz" and abs(m - media_estrofas) >= UMBRAL_DB:
-            lado = "por encima" if m > media_estrofas else "por debajo"
-            partes.append(f"el tramo sin voz del {_mmss(a)} al {_mmss(b)} va "
-                          f"{abs(m - media_estrofas):.0f} dB {lado} de las estrofas")
+            if para_redactor:
+                como = "fuerte" if m > media_estrofas else "bajo"
+                partes.append(f"el tramo sin voz del {_mmss(a)} al {_mmss(b)} suena "
+                              f"{_cuanto(abs(m - media_estrofas))} más {como} que las estrofas")
+            else:
+                lado = "por encima" if m > media_estrofas else "por debajo"
+                partes.append(f"el tramo sin voz del {_mmss(a)} al {_mmss(b)} va "
+                              f"{abs(m - media_estrofas):.0f} dB {lado} de las estrofas")
         elif tipo == "final" and m - media <= -UMBRAL_DB:
-            partes.append(f"tras el último verso la canción se apaga: el final va "
-                          f"{abs(m - media):.0f} dB por debajo de la media")
+            if para_redactor:
+                partes.append("tras el último verso la canción se apaga: el final suena "
+                              f"{_cuanto(abs(m - media))} más bajo que el resto")
+            else:
+                partes.append(f"tras el último verso la canción se apaga: el final va "
+                              f"{abs(m - media):.0f} dB por debajo de la media")
     for seg, db in subidas(rms, hop):
         if entra_la_voz is not None and abs(seg - entra_la_voz) <= 6:
             continue
@@ -249,23 +276,36 @@ def intensidad(medida: dict, lineas: list[tuple[float, str]], duracion: float) -
         cerca = [(abs(t - seg), v) for t, v in lineas if seg - 2 <= t <= seg + 6 and v]
         verso = min(cerca)[1] if cerca else None
         cuando = f", cuando arranca «{verso}»" if verso else ", en un tramo sin verso nuevo"
-        partes.append(f"hacia el {_mmss(seg)} la canción sube {db:.0f} dB{cuando}")
+        if para_redactor:
+            fuerza = "con fuerza" if round(db) >= FUERTE_DB else "de forma clara"
+            partes.append(f"hacia el {_mmss(seg)} la canción sube {fuerza}{cuando}")
+        else:
+            partes.append(f"hacia el {_mmss(seg)} la canción sube {db:.0f} dB{cuando}")
     return partes
 
 
 def sonido(medida: dict, referencias: dict, lineas: list[tuple[float, str]],
-           duracion: float | None) -> str | None:
-    """La línea de «cómo suena» de una canción, o None si no hay nada afirmable."""
+           duracion: float | None, *, para_redactor: bool = False) -> str | None:
+    """La línea de «cómo suena» de una canción, o None si no hay nada afirmable.
+
+    Con `para_redactor`: sin cifras de intensidad y con los momentos ligados a la letra
+    DELANTE. La tonalidad y el tempo van al final: si abren la línea, el redactor abre
+    el texto con ellos y el juez lo lee como ficha («los datos de tempo, tonalidad y
+    niveles no se conectan con una lectura de la canción», Correcaminos, 17-12-2026)."""
     duracion = float(duracion or (medida or {}).get("duracion") or 0)
-    partes: list[str] = []
+    ficha: list[str] = []
     tono = tonalidad_afirmable(medida, referencias)
     if tono:
-        partes.append(f"está en {tono}")
+        ficha.append(f"está en {tono}")
     tempo = tempo_afirmable(medida, referencias)
     if tempo:
-        partes.append(f"va a unos {tempo} pulsos por minuto")
-    if duracion:
-        partes += intensidad(medida, lineas, duracion)
+        ficha.append(f"va a unos {tempo} pulsos por minuto")
+    momentos = intensidad(medida, lineas, duracion, para_redactor=para_redactor) if duracion else []
+    if not para_redactor:
+        return "; ".join(ficha + momentos) or None
+    partes = list(momentos)
+    if ficha:
+        partes.append("la grabación " + " y ".join(ficha))
     return "; ".join(partes) or None
 
 
@@ -290,7 +330,7 @@ def sonido_de_cancion(db, song):
     lineas = db.execute(select(Line.start_seconds, Line.text).where(Line.song_id == song.id)
                         .order_by(Line.line_index)).all()
     valor = sonido(fila.medida, fila.referencias or {}, [tuple(x) for x in lineas],
-                   fila.duracion_audio)
+                   fila.duracion_audio, para_redactor=True)
     if not valor:
         return None
     return DatoCancion("sonido", valor, [{"fuente": "audio de estudio",
