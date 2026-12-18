@@ -232,6 +232,33 @@ def foco_persona(subject: str) -> str:
             "fue acotado.")
 
 
+# Medido el 18-12-2026: en 4 de 16 juicios de análisis de canción el JSON llegaba cortado
+# («Unterminated string» hacia el carácter 800-1100). El modelo razona y, si además
+# devuelve el texto tensado entero, no le llega el presupuesto. Era un «juez caído» que
+# dejaba la pieza sin veredicto; con más presupuesto, el segundo intento juzga.
+PRESUPUESTO_JUEZ = (3500, 8000)
+
+
+def _juzgar_json(key: str, sys: str, user: str) -> dict:
+    from openai import OpenAI
+
+    client = OpenAI(api_key=key)
+    for i, tope in enumerate(PRESUPUESTO_JUEZ):
+        resp = client.chat.completions.create(
+            messages=[{"role": "system", "content": sys}, {"role": "user", "content": user}],
+            response_format={"type": "json_object"},
+            **openai_chat_kwargs("chat", temperature=0.2, max_completion_tokens=tope),
+        )
+        try:
+            return json.loads(resp.choices[0].message.content or "{}")
+        except json.JSONDecodeError as exc:
+            if i == len(PRESUPUESTO_JUEZ) - 1:
+                raise
+            logger.info("[editorial_review] JSON cortado (%s, fin: %s): se reintenta con %d",
+                        exc, resp.choices[0].finish_reason, PRESUPUESTO_JUEZ[i + 1])
+    return {}
+
+
 def review(
     body_md: str,
     *,
@@ -244,6 +271,7 @@ def review(
     spotlight: str | None = None,  # el texto AÑADIDO, para que no se juzgue a ciegas
     repeats_per_1000: float | None = None,  # presupuesto de repetición relativo
     no_consta: str = "",  # lo que se buscó y no está en ninguna fuente (piece_checklist)
+    letra: str = "",  # la letra entera de la canción, en un análisis de canción
 ) -> EditorialVerdict:
     """Juzga el rigor de una pieza. Degrada a `pass` si no hay API key o el LLM
     falla (no bloquea la publicación por un fallo de infraestructura; el resto de
@@ -299,6 +327,19 @@ def review(
             "\nMATERIAL DISPONIBLE (para juzgar si lo genérico es por falta de "
             "material; NO lo uses para añadir nada al texto):\n"
             f"\"\"\"{material[:4000]}\"\"\"\n"
+        )
+
+    # La letra entera, en un análisis de canción. Sin ella el juez tumbaba lecturas que
+    # están en la letra («la sonrisa y el sueño no aparecen» de «Posado en un nenúfar»,
+    # que canta «Y al sonreír me has hecho otra vez soñar»): le llegaban solo los hechos
+    # duros, cortados a 4.000 caracteres (18-12-2026). Es lo que el artículo es a una
+    # noticia.
+    if letra.strip():
+        material_block += (
+            "\nLETRA DE LA CANCIÓN (para comprobar lo que el artículo dice de ella: un verso, "
+            "una imagen o una repetición que estén aquí NO son inventados; NO la uses para "
+            "añadir nada al texto):\n"
+            f"\"\"\"{letra.strip()[:5000]}\"\"\"\n"
         )
 
     # Linter léxico determinista (Eje E): pista concreta para el criterio 7, para
@@ -398,14 +439,7 @@ def review(
     )
 
     try:
-        from openai import OpenAI
-
-        resp = OpenAI(api_key=key).chat.completions.create(
-            messages=[{"role": "system", "content": sys}, {"role": "user", "content": user}],
-            response_format={"type": "json_object"},
-            **openai_chat_kwargs("chat", temperature=0.2, max_completion_tokens=3500),
-        )
-        data = json.loads(resp.choices[0].message.content or "{}")
+        data = _juzgar_json(key, sys, user)
     except Exception as exc:  # noqa: BLE001 — no bloquear por fallo del gate
         logger.warning("[editorial_review] falló: %s", exc)
         return EditorialVerdict("pass", 100, ["gate falló, omitido"], None)

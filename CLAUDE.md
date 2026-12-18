@@ -463,6 +463,18 @@ análisis están EN PAUSA** (`generate_proposals.SPOTLIGHTS_EN_PAUSA`, David, 01
 estaba lleno de cautelas. El fallo es del redactor, no del material: vuelven cuando se
 rehaga «por historias», como los discos y las noticias.
 
+**Método 3 del análisis de canción** (18-12-2026, listón de David: 6 de 8 en DOS tandas, ≥70
+en los tres juicios). El redactor «por historias» no llegó (v1 0/8; v2 0-1 de 4 en cuatro
+vueltas) y queda apagado tras `BLOG_CANCION_HISTORIAS`. Lo que sí llegó, con el redactor de
+fichas: el juez lee la letra (`review(letra=)`; antes tumbaba lecturas que están en ella),
+las guardas de canción también en ese redactor (`limpiar_cancion`: cuántas veces suena un
+verso y qué pista es, contado; un «N veces» sin cita vale si lo respalda la estructura), y
+**solo se proponen canciones con el sonido medido y ≥3 datos de la grabación**
+(`song_facts.elegible_para_analisis`): sin sonido no hay de dónde sacar cómo suena sin
+inventarlo. Se reescribe hasta 4 veces con objetivo interno 78 (`OBJETIVO_POR_TIPO`): el
+piso de 70 no cambia, el margen es para la varianza del juez. Medido en seco: **7 de 8 en
+las dos tandas**; los dos fallos, datos falsos bien cazados por el fact-check.
+
 **Un patrón SQL no lleva «¿¡»** (`corpus_for_queries.patron_palabra`). Postgres aplica
 `unaccent` también al patrón y convierte «¿» en «?»: con «¿Dónde están mis amigos?» salía
 `\m?Donde…`, la consulta fallaba («quantifier operand invalid»), la transacción quedaba

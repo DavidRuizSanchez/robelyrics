@@ -862,33 +862,142 @@ class _Song:
     lyrics_clean = "Correcaminos, estate al loro\nQue viene el coyote montado en un vespino"
 
 
-def test_una_cancion_necesita_la_letra_y_una_historia(monkeypatch):
-    """La lectura de la letra cuenta como sección: con UNA historia afirmable hay post;
-    sin ninguna, no."""
-    monkeypatch.setattr(hd, "trayectoria", lambda db, a: "")
+class _Db:
+    def execute(self, *a, **k):
+        class _R:
+            def all(self):
+                return []
+        return _R()
+
+
+class _Dato:
+    def __init__(self, campo, texto):
+        self.campo, self.texto = campo, texto
+
+    def linea(self):
+        return self.texto
+
+
+def _cancion_v2(monkeypatch, *, musica=(), letra_sale=True):
+    """Prepara `escribir_cancion` sin red ni BD: devuelve la lista de prompts que llegan
+    al modelo, en orden."""
+    monkeypatch.setattr(hd, "trayectoria", lambda db, a: "Agila (1996) va tras Pedrá.")
+    monkeypatch.setattr(hd, "posicion_en_disco", lambda db, s, a: hd.Posicion(
+        11, 12, "«Correcaminos» es la pista 11 de 12 de «Agila» (1996)."))
+    monkeypatch.setattr(hd, "datos_musicales", lambda db, s: list(musica))
+    monkeypatch.setattr("app.services.robe_facts.discography", lambda db: [])
+    monkeypatch.setattr(hd, "limpiar_seccion", lambda db, t: (t, []))
+    monkeypatch.setattr(hd, "plan_de_lectura", lambda *a, **k: [
+        {"parte": "arranque", "cita": "Correcaminos, estate al loro", "idea": "aviso"}] * 3)
+    prompts = []
+
+    def _sec(c, prompt, *a, **k):
+        prompts.append(prompt)
+        if "LECTURA DE LA LETRA" in prompt and not letra_sale:
+            return "", []
+        if "ENTRADILLA" in prompt:
+            return "Entradilla " + "x " * 40, []
+        return "## Algo\n" + "texto " * 80, ["dato"]
+    monkeypatch.setattr(hd, "_seccion", _sec)
+    return prompts
+
+
+def test_una_cancion_sin_historias_tiene_analisis_si_sale_la_letra(monkeypatch):
+    """La v2 (18-12-2026): la letra es la columna. Sin historias hay post; sin la lectura
+    de la letra, no."""
     pieza = hd.pieza_de_cancion(None, _Song(), _Album())
     assert pieza.letra and pieza.min_historias == hd.MIN_HISTORIAS_CANCION
-    assert "«Agila» (1996)" in pieza.entradilla_pide
+    prompts = _cancion_v2(monkeypatch)
+    cuerpo = hd.escribir_cancion(_Db(), None, _Song(), _Album(), [], hechos_duros="")
+    assert cuerpo and "LECTURA DE LA LETRA" in prompts[0]
+    assert not any("CÓMO ESTÁ HECHA" in p for p in prompts)   # sin datos musicales
 
-    llamadas = []
-    monkeypatch.setattr(hd, "_seccion_letra", lambda *a, **k: (
-        llamadas.append("letra") or ("## Qué cuenta\n" + "texto " * 80, ["v"])))
-    monkeypatch.setattr(hd, "_seccion", lambda c, prompt, *a, **k: (
-        llamadas.append("sec") or ("Entradilla " + "x " * 60 if "ENTRADILLA" in prompt
-                                   else "## Algo\n" + "texto " * 80, [])))
-    monkeypatch.setattr(hd, "limpiar_seccion", lambda db, t: (t, []))
-
-    class _Db:
-        def execute(self, *a, **k):
-            class _R:
-                def all(self):
-                    return []
-            return _R()
-    monkeypatch.setattr("app.services.robe_facts.discography", lambda db: [])
+    _cancion_v2(monkeypatch, letra_sale=False)
     una = [hd.Historia("Cómo nació", "declaracion", "P1", "x" * 40, "robe", True)]
-    cuerpo = hd.escribir_pieza(_Db(), None, pieza, una, hechos_duros="")
-    assert cuerpo and llamadas[0] == "letra"
-    assert hd.escribir_pieza(_Db(), None, pieza, [], hechos_duros="") is None
+    assert hd.escribir_cancion(_Db(), None, _Song(), _Album(), una, hechos_duros="") is None
+
+
+def test_como_esta_hecha_solo_con_datos_de_casa(monkeypatch):
+    musica = [_Dato("musicos", "Músicos de la grabación de la canción: Capi (batería)."),
+              _Dato("sonido", "Cómo suena la grabación: la grabación está en mi menor.")]
+    prompts = _cancion_v2(monkeypatch, musica=musica)
+    tercero = hd.Historia("Los coros", "grabacion", "P2", "unos coros de Fulana en el "
+                          "estribillo", "tercero", True, contexto="Fulana canta los coros.")
+    entorno = hd.Historia("El solo", "grabacion", "P3", "el solo central no es el que "
+                          "grabó Isaac", "entorno", True, contexto="El solo central…")
+    hd.escribir_cancion(_Db(), None, _Song(), _Album(), [tercero, entorno], hechos_duros="")
+    musica_p = next(p for p in prompts if "CÓMO ESTÁ HECHA" in p)
+    assert "Capi (batería)" in musica_p and "El solo central" in musica_p
+    # La grabación contada por un tercero no llega a ninguna sección.
+    assert not any("Fulana" in p for p in prompts)
+    # Con un solo dato musical no hay sección.
+    prompts = _cancion_v2(monkeypatch, musica=musica[:1])
+    hd.escribir_cancion(_Db(), None, _Song(), _Album(), [], hechos_duros="")
+    assert not any("CÓMO ESTÁ HECHA" in p for p in prompts)
+
+
+def test_de_un_tercero_solo_se_cuenta_el_tramo(monkeypatch):
+    prompts = _cancion_v2(monkeypatch)
+    h = hd.Historia("En directo", "directo", "P4", "la tocaron en Aranda antes del disco",
+                    "tercero", True, contexto="la tocaron en Aranda antes del disco. Y "
+                    "además Lourdes cantaba los coros.")
+    hd.escribir_cancion(_Db(), None, _Song(), _Album(), [h], hechos_duros="")
+    sec = next(p for p in prompts if "En directo" in p)
+    assert "Aranda" in sec and "Lourdes" not in sec
+
+
+def test_las_correcciones_del_juez_llegan_a_la_letra(monkeypatch):
+    prompts = _cancion_v2(monkeypatch)
+    hd.escribir_cancion(_Db(), None, _Song(), _Album(), [], hechos_duros="",
+                        encargo="Cita más versos de la segunda estrofa.")
+    assert "Cita más versos de la segunda estrofa." in prompts[0]
+    assert all("Cita más versos" in p for p in prompts)
+
+
+def test_cuantas_veces_suena_un_verso_se_cuenta_en_la_letra():
+    letra = ("Y en los nenúfares me aposaré\nSucio, miro suave y luego rompo\n"
+             "Y en los nenúfares me aposaré\nOtra cosa")
+    pos = hd.Posicion(8, 11, "")
+    assert hd.fallos_de_cancion("«Y en los nenúfares me aposaré» suena dos veces.", letra,
+                                pos) == []
+    assert hd.fallos_de_cancion("«Y en los nenúfares me aposaré» se repite cuatro veces "
+                                "seguidas.", letra, pos)
+    # Cuenta cualquier verso de la cita, no solo el primero.
+    assert hd.fallos_de_cancion("«Sucio, miro suave y luego rompo / Y en los nenúfares me "
+                                "aposaré» suena dos veces.", letra, pos) == []
+    # Sin el verso al lado no se puede contar: fuera.
+    assert hd.fallos_de_cancion("La frase vuelve tres veces.", letra, pos)
+
+
+def test_un_n_veces_sin_cita_vale_si_lo_respalda_la_estructura():
+    """Posado, 18-12-2026: la guarda quitaba dos frases ciertas por no llevar el verso."""
+    letra = ("Pegando brincos\nY en los nenúfares me aposaré\n"
+             "Y en los nenúfares me aposaré\nY en los nenúfares me aposaré\n"
+             "Y en los nenúfares me aposaré\n\nMiro el agua\nSucio y suave\n\n"
+             "Otra cosa\nOtra más\n\nMiro el agua\nSucio y suave")
+    pos = hd.Posicion(8, 11, "")
+    assert hd.fallos_de_cancion("La voz repite cuatro veces que se posará en los "
+                                "nenúfares.", letra, pos) == []
+    assert hd.fallos_de_cancion("Ese pasaje aparece dos veces, en la segunda y la cuarta "
+                                "estrofa.", letra, pos) == []
+    # Mal contado, o estrofas que no son iguales: sigue fuera.
+    assert hd.fallos_de_cancion("La voz repite tres veces que se posará en los nenúfares.",
+                                letra, pos)
+    assert hd.fallos_de_cancion("Aparece dos veces, en la primera y la tercera estrofa.",
+                                letra, pos)
+    assert hd.fallos_de_cancion("La frase vuelve cuatro veces.", letra, pos)
+
+
+def test_que_pista_es_se_comprueba_contra_la_bd():
+    pos = hd.Posicion(2, 11, "")
+    assert hd.fallos_de_cancion("«Viajando por el interior» abre el disco.", "", pos)
+    assert hd.fallos_de_cancion("Es la última canción del disco.", "", pos)
+    assert hd.fallos_de_cancion("Va en la pista 4.", "", pos)
+    assert hd.fallos_de_cancion("Es la cuarta pista.", "", pos)
+    assert hd.fallos_de_cancion("Es la segunda pista y la segunda estrofa vuelve.", "",
+                                pos) == []
+    assert hd.fallos_de_cancion("Abre el disco.", "", hd.Posicion(1, 11, "")) == []
+    assert hd.fallos_de_cancion("Cierra el disco.", "", hd.Posicion(11, 11, "")) == []
 
 
 def test_sin_letra_no_hay_analisis():
@@ -970,3 +1079,88 @@ def test_los_hechos_sin_claves_comunes_no_se_consultan(monkeypatch):
                         lambda *a: (_ for _ in ()).throw(AssertionError("sobra la llamada")))
     assert not hd._lo_dicen_los_hechos("Batiz puso el slide en Standby",
                                        "Duración de la canción: 3:30.")
+
+
+def test_la_lectura_no_recita_la_letra():
+    """Segunda muestra (18-12-2026): unos 20 versos en pares solapados. El juez lo leía
+    como paráfrasis."""
+    titulos = ["Standby", "Yo, minoría absoluta"]
+    bien = ("En «Standby» canta «Vive mirando una estrella / Siempre en estado de espera» y "
+            "luego «Bebe a la noche ginebra».")
+    assert hd.fallos_de_lectura(bien, titulos) == []
+    solapadas = ("Canta «Vive mirando una estrella / Siempre en estado de espera» y "
+                 "«Siempre en estado de espera / Bebe a la noche ginebra».")
+    assert any("dos citas" in f for f in hd.fallos_de_lectura(solapadas, titulos))
+    muchas = " ".join(f"«verso número {i}»" for i in range(hd.MAX_CITAS_LECTURA + 1))
+    assert any("como mucho" in f for f in hd.fallos_de_lectura(muchas, titulos))
+    largas = "Canta «uno / dos / tres»."
+    assert any("más de dos versos" in f for f in hd.fallos_de_lectura(largas, titulos))
+
+
+def test_la_letra_no_lleva_estructura_ni_pista_y_la_entradilla_no_da_la_pista(monkeypatch):
+    musica = [_Dato("estructura", "Estructura de la canción: 5 estrofas."),
+              _Dato("musicos", "Músicos de la grabación de la canción: Capi (batería).")]
+    prompts = _cancion_v2(monkeypatch, musica=musica)
+    hd.escribir_cancion(_Db(), None, _Song(), _Album(), [], hechos_duros="")
+    assert "5 estrofas" not in prompts[0]
+    assert "5 estrofas" in next(p for p in prompts if "CÓMO ESTÁ HECHA" in p)
+    entradilla = next(p for p in prompts if "ENTRADILLA" in p)
+    assert "pista 11" not in entradilla and "«Agila» (1996)" in entradilla
+
+
+LETRA_STANDBY = ("Vive mirando una estrella\nSiempre en estado de espera\n"
+                 "Bebe a la noche ginebra\nPara encontrarse con ella\n"
+                 "Sueña con su calavera\nY viene un perro, y se la lleva")
+
+
+def test_el_plan_de_lectura_se_comprueba_contra_la_letra():
+    """Tercera muestra (18-12-2026): pedir «como mucho 6 citas» no bastaba. Las citas se
+    eligen en un plan y el código las comprueba antes de escribir."""
+    bueno = [{"parte": "arranque", "cita": "Vive mirando una estrella / Siempre en estado "
+              "de espera", "idea": "la espera como forma de vida"},
+             {"parte": "giro", "cita": "Bebe a la noche ginebra", "idea": "la bebida"},
+             # Sin la coma y con otra mayúscula: es el mismo verso.
+             {"parte": "final", "cita": "y viene un perro y se la lleva", "idea": "la pérdida"}]
+    partes, fallos = hd.validar_plan(bueno, LETRA_STANDBY)
+    assert len(partes) == 3 and fallos == []
+    assert partes[2]["cita"] == "Y viene un perro, y se la lleva"   # la línea de la letra
+
+    malo = bueno + [{"parte": "x", "cita": "Siempre en estado de espera", "idea": "otra"},
+                    {"parte": "y", "cita": "Un verso que no existe", "idea": "inventado"},
+                    {"parte": "z", "cita": "Sueña con su calavera / Y viene un perro, y se "
+                     "la lleva / Vive mirando una estrella", "idea": "tres versos"},
+                    {"parte": "w", "cita": "Para encontrarse con ella", "idea": ""}]
+    partes, fallos = hd.validar_plan(malo, LETRA_STANDBY)
+    assert len(partes) == 3
+    assert any("repite" in f for f in fallos) and any("literal" in f for f in fallos)
+    assert any("dos versos" in f for f in fallos) and any("su idea" in f for f in fallos)
+    assert hd.validar_plan(bueno[:2], LETRA_STANDBY)[1]   # menos de tres partes
+
+
+def test_la_lectura_solo_cita_lo_del_plan():
+    plan = [{"parte": "a", "cita": "Vive mirando una estrella", "idea": "x"}]
+    assert hd.citas_fuera_del_plan("En «Standby» canta «Vive mirando una estrella».", plan,
+                                   ["Standby"]) == []
+    assert hd.citas_fuera_del_plan("Canta «Bebe a la noche ginebra».", plan, ["Standby"])
+
+
+def test_sin_plan_de_lectura_no_hay_analisis(monkeypatch):
+    _cancion_v2(monkeypatch)
+    monkeypatch.setattr(hd, "plan_de_lectura", lambda *a, **k: [])
+    assert hd.escribir_cancion(_Db(), None, _Song(), _Album(), [], hechos_duros="") is None
+
+
+def test_una_frase_sobre_otra_cancion_no_se_mira_por_su_posicion():
+    pos = hd.Posicion(2, 10, "", otros=("El hombre pájaro", "Nada que perder"))
+    assert hd.fallos_de_cancion("Va tras «El hombre pájaro», que abre el disco.", "", pos) == []
+    assert hd.fallos_de_cancion("«Viajando por el interior» abre el disco.", "", pos)
+
+
+def test_el_redactor_de_fichas_pierde_solo_la_frase_que_falla():
+    pos = hd.Posicion(2, 10, "")
+    texto = ("Primera frase con su sustancia y sus versos. «Viajando por el interior» abre el "
+             "disco con un ay. Tercera frase que se queda. Cuarta frase que también se queda.")
+    limpio, quitadas = hd.limpiar_cancion(texto, "", pos)
+    assert "abre el disco" not in limpio and "Tercera frase" in limpio
+    assert quitadas and "pista 2" in quitadas[0]
+    assert hd.limpiar_cancion("Nada que quitar aquí.", "", pos) == ("Nada que quitar aquí.", [])

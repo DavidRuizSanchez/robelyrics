@@ -1001,13 +1001,7 @@ def escribir_pieza(db, client, pieza: Pieza, historias: list[Historia], *,
     hechas = 0
     bloque_letra = (f"[LETRA · «{pieza.titulo}»] (verso citable LITERAL, nombrando la "
                     f"canción)\n{pieza.letra.strip()[:3000]}") if pieza.letra else ""
-    if pieza.letra:
-        sec, datos = _seccion_letra(client, db, pieza, bloque_letra, hechos_duros, titulos,
-                                    otras="; ".join(h.gancho for h in buenas))
-        if sec:
-            partes.append(sec)
-            usados += datos
-            hechas += 1
+    # Una canción ya no pasa por aquí: tiene su propio redactor (`escribir_cancion`).
     for h in buenas:
         letras = _letras(db, h.canciones, pieza.album_id) or bloque_letra
         otras = "; ".join(x.gancho for x in buenas if x is not h)
@@ -1102,6 +1096,10 @@ def escribir_pieza(db, client, pieza: Pieza, historias: list[Historia], *,
         cierre = ""
     if cierre:
         partes.append(cierre)
+    return _red_final(db, partes)
+
+
+def _red_final(db, partes: list[str]) -> str | None:
     # Última red, parte a parte: si alguna limpieza quitaría algo, la parte entera fuera
     # (quitar la frase dejaría otra coja). Con la limpieza ya dentro de cada sección,
     # aquí no debería caer nada.
@@ -1186,7 +1184,29 @@ def inventario_cancion_congelado(db, song, album, *, hechos_duros: str, rondas: 
                      consultas, song.title)
 
 
-MIN_HISTORIAS_CANCION = 2   # la lectura de la letra + una historia, como mínimo
+# Versión 2 (18-12-2026). La primera escribía la canción como un disco —historias y una
+# sección de letra— y sacó 0 de 7 el 16-12, frente a 4 de 8 del redactor de fichas: la
+# letra se quedaba en 150-300 palabras, la música sin desarrollar y un tercero coló un
+# dato sin confirmar (unos coros de «Standby»: el redactor leía el pasaje entero, no el
+# tramo corroborado). Lo que pasa el juez tiene otra forma, medida en los borradores que
+# pasaron: la letra en una o dos secciones, cómo está hecha la canción y su sitio en el
+# disco. Las anécdotas no hacen falta. Lo que tumba es el rigor: «la frase se repite
+# cuatro veces», «abre el disco» siendo la pista 2.
+#
+# - La LETRA es la columna y es obligatoria: sin ella no hay análisis.
+# - CÓMO ESTÁ HECHA se escribe SOLO con los datos de casa (`song_facts`: quién toca,
+#   dónde y cuándo se grabó, la estructura y el sonido medido) y con lo que contaron Robe
+#   o su entorno de la grabación. Sin dos datos musicales, no hay sección.
+# - Las HISTORIAS (dos como mucho) son un añadido: de un tercero solo se cuenta el TRAMO
+#   corroborado, nunca el resto de su pasaje.
+# - Las correcciones del juez (`encargo`) llegan a todas las secciones: con la versión 1
+#   solo llegaban a la entradilla y al cierre, y la reescritura no podía arreglar nada.
+# - `fallos_de_cancion` comprueba por texto cuántas veces suena un verso y en qué pista
+#   va la canción.
+MIN_HISTORIAS_CANCION = 1   # la lectura de la letra; lo demás suma
+MAX_HISTORIAS_CANCION = 2
+MIN_DATOS_MUSICALES = 2
+_CAMPOS_MUSICALES = ("musicos", "musicos_disco", "grabacion", "estructura", "sonido")
 
 
 def pieza_de_cancion(db, song, album) -> Pieza:
@@ -1198,9 +1218,9 @@ def pieza_de_cancion(db, song, album) -> Pieza:
                          if album else "di de qué disco es"),
         aviso_seccion=("El disco y su año van en la entradilla y la lectura de la letra "
                        "tiene su propia sección: NO repitas ni lo uno ni lo otro."),
-        cierre_pide=("dos o tres frases que sitúen la canción en su disco y el disco en la "
-                     "obra de Robe (el de antes y el de después) y, si encaja, que Robe "
-                     "murió: solo el dato, sin comentarlo"),
+        cierre_pide=("dos o tres frases que sitúen la canción en su disco (qué pista es, "
+                     "entre cuáles va) y el disco en la obra de Robe (el de antes y el de "
+                     "después) y, si encaja, que Robe murió: solo el dato, sin comentarlo"),
         cierre_datos=tray, album_id=album.id if album else None,
         release_date=getattr(album, "release_date", None),
         es_ultimo=("ÚLTIMO" in tray) if album else None,
@@ -1209,38 +1229,471 @@ def pieza_de_cancion(db, song, album) -> Pieza:
         min_historias=MIN_HISTORIAS_CANCION, letra=song.lyrics_clean or "")
 
 
+@dataclass
+class Posicion:
+    pista: int | None
+    total: int | None
+    texto: str          # la frase afirmable, o ""
+    otros: tuple[str, ...] = ()   # los demás títulos del disco
+
+
+def posicion_en_disco(db, song, album) -> Posicion:
+    """Qué pista es y entre cuáles va, de la BD. Solo para discos con sus canciones."""
+    from sqlalchemy import select
+
+    from app.db.models import Song
+
+    pista = getattr(song, "track_number", None)
+    if album is None or not pista:
+        return Posicion(None, None, "")
+    filas = db.execute(select(Song.title, Song.track_number)
+                       .where(Song.album_id == album.id, Song.track_number.isnot(None))
+                       ).all()
+    por_pista = {n: t for t, n in filas}
+    total = max(por_pista) if por_pista else None
+    if not total or pista > total:
+        return Posicion(pista, None, "")
+    frase = f"«{song.title}» es la pista {pista} de {total} de «{album.title}» ({album.year})"
+    if pista == 1:
+        frase += ": abre el disco"
+    elif pista == total:
+        frase += ": cierra el disco"
+    vecinas = []
+    if por_pista.get(pista - 1):
+        vecinas.append(f"antes va «{por_pista[pista - 1]}»")
+    if por_pista.get(pista + 1):
+        vecinas.append(f"después va «{por_pista[pista + 1]}»")
+    if vecinas:
+        frase += "; " + " y ".join(vecinas)
+    otros = tuple(t for n, t in por_pista.items() if n != pista)
+    return Posicion(pista, total, frase + ".", otros)
+
+
+_NUMERO = {"una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7,
+           "ocho": 8, "nueve": 9, "diez": 10}
+_ORDINAL = {"primera": 1, "segunda": 2, "tercera": 3, "cuarta": 4, "quinta": 5, "sexta": 6,
+            "séptima": 7, "septima": 7, "octava": 8, "novena": 9, "décima": 10, "decima": 10,
+            "undécima": 11, "undecima": 11, "duodécima": 12, "duodecima": 12}
+_VECES = re.compile(r"\b(una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|\d+)\s+veces\b",
+                    re.I)
+_ABRE = re.compile(r"\b(abre|inaugura|arranca)\s+(el|ese|aquel)\s+disco\b"
+                   r"|\b(primera|primer)\s+(canción|pista|tema|corte)\s+del\s+disco\b", re.I)
+_CIERRA = re.compile(r"\b(cierra|clausura|remata)\s+(el|ese|aquel)\s+disco\b"
+                     r"|\búltim[ao]\s+(canción|pista|tema|corte)\s+del\s+disco\b", re.I)
+_PISTA_N = re.compile(r"\bpista\s+(?:n\.?º\s*)?(\d+)\b"
+                      r"|\b(" + "|".join(_ORDINAL) + r")\s+(?:pista|canción|corte)\b", re.I)
+_CITA = re.compile(r"«([^»]{4,})»")
+
+
+def _frases(texto: str) -> list[str]:
+    return [f for f in re.split(r"(?<=[.!?])\s+|\n+", texto) if f.strip()]
+
+
+def _prefijos(texto: str, minimo: int = 6) -> set[str]:
+    return {w[:5] for w in _plano(texto).split() if len(w) >= minimo}
+
+
+def _veces_por_estructura(frase: str, n: int, letra: str) -> bool:
+    """¿Cuadra un «N veces» SIN cita al lado con la letra? Dos casos, los dos de Posado
+    (18-12-2026), que la guarda quitaba siendo ciertos: «aparece dos veces, en la segunda
+    y la cuarta estrofa» (N estrofas nombradas, e idénticas) y «la voz repite cuatro veces
+    que se posará en los nenúfares» (un verso que suena exactamente N veces y comparte
+    con la frase una palabra larga)."""
+    estrofas = [_plano(e) for e in re.split(r"\n\s*\n", letra or "") if e.strip()]
+    if "estrofa" in frase.lower():
+        nombradas = sorted({_ORDINAL[o.lower()] for o in
+                            re.findall(r"\b(" + "|".join(_ORDINAL) + r")\b", frase, re.I)})
+        if (len(nombradas) == n and n >= 2 and nombradas[-1] <= len(estrofas)
+                and len({estrofas[i - 1] for i in nombradas}) == 1):
+            return True
+    lineas = [_plano(x) for x in (letra or "").splitlines() if x.strip()]
+    palabras = _prefijos(frase)
+    return any(lineas.count(verso) == n and palabras & _prefijos(verso)
+               for verso in set(lineas))
+
+
+def frases_que_fallan_en_cancion(texto: str, letra: str, pos: Posicion
+                                 ) -> list[tuple[str, str]]:
+    """(frase, motivo) de lo que se puede comprobar por texto y el juez tumbaba por rigor:
+    cuántas veces suena un verso (contado en la letra) y qué pista es la canción (contado
+    en la BD). Una frase que nombra otra canción del disco no se mira por su posición: «va
+    tras «El hombre pájaro», que abre el disco» es cierto."""
+    fallos: list[tuple[str, str]] = []
+    lineas = [_plano(x) for x in (letra or "").splitlines() if x.strip()]
+    otros = {_plano(t) for t in pos.otros}
+    for frase in _frases(texto):
+        citas_frase = _CITA.findall(frase)
+        motivo = ""
+        for m in _VECES.finditer(frase):
+            n = m.group(1).lower()
+            n = int(n) if n.isdigit() else _NUMERO[n]
+            # Cada verso de cada cita: en «Pegando brincos… / Y en los nenúfares me
+            # aposaré», el que suena cuatro veces es el segundo (Posado, 18-12-2026).
+            citas = [v for c in citas_frase for v in c.split(" / ") if v.strip()]
+            cuentas = [sum(1 for x in lineas if _plano(c) and _plano(c) in x) for c in citas]
+            if not any(c == n for c in cuentas) and not _veces_por_estructura(
+                    frase, n, letra):
+                motivo = (f"«{m.group(0)}» no cuadra con la letra: quítalo o di solo qué "
+                          "estrofa vuelve, con sus números de ESTRUCTURA")
+                break
+        if not motivo and pos.pista and not any(_plano(c) in otros for c in citas_frase):
+            if _ABRE.search(frase) and pos.pista != 1:
+                motivo = f"la canción NO abre el disco: es la pista {pos.pista}"
+            elif _CIERRA.search(frase) and pos.pista != pos.total:
+                motivo = (f"la canción NO cierra el disco: es la pista {pos.pista}"
+                          + (f" de {pos.total}" if pos.total else ""))
+            else:
+                for m in _PISTA_N.finditer(frase):
+                    n = int(m.group(1)) if m.group(1) else _ORDINAL[m.group(2).lower()]
+                    if n != pos.pista and "estrofa" not in frase[max(0, m.start() - 20):
+                                                                 m.start()]:
+                        motivo = f"«{m.group(0)}»: la canción es la pista {pos.pista}"
+                        break
+        if motivo:
+            fallos.append((frase.strip(), motivo))
+    return fallos
+
+
+def fallos_de_cancion(texto: str, letra: str, pos: Posicion) -> list[str]:
+    return [m for _, m in frases_que_fallan_en_cancion(texto, letra, pos)]
+
+
+def limpiar_cancion(texto: str, letra: str, pos: Posicion) -> tuple[str, list[str]]:
+    """El cuerpo sin las frases que fallan esas comprobaciones (para el redactor de fichas,
+    que no reescribe por secciones). Si no se pueden quitar limpias, el texto se queda
+    como está y el juez decide."""
+    malas = frases_que_fallan_en_cancion(texto, letra, pos)
+    if not malas:
+        return texto, []
+    limpio = quitar_frases(texto, [f for f, _ in malas])
+    return (limpio, [f"{f} → {m}" for f, m in malas]) if limpio else (texto, [])
+
+
+MAX_CITAS_LECTURA = 6
+
+
+def fallos_de_lectura(texto: str, titulos: list[str]) -> list[str]:
+    """La lectura de la letra cita pocos versos y cada uno una vez. En la segunda muestra
+    (18-12-2026) encadenaba unos 20 en pares solapados y el juez la daba por paráfrasis."""
+    planos_titulos = {_plano(t) for t in titulos}
+    citas = [c for c in _CITA.findall(texto) if _plano(c) not in planos_titulos]
+    fallos: list[str] = []
+    if len(citas) > MAX_CITAS_LECTURA:
+        fallos.append(f"citas {len(citas)} veces la letra: deja como mucho "
+                      f"{MAX_CITAS_LECTURA} citas, las que más dicen, y lee en vez de recitar")
+    vistos: dict[str, str] = {}
+    for c in citas:
+        trozos = [x for x in (_plano(t) for t in c.split(" / ")) if x]
+        if len(trozos) > 2:
+            fallos.append(f"«{c[:60]}…» cita más de dos versos seguidos: corta")
+        for t in trozos:
+            if t in vistos:
+                fallos.append(f"el verso «{t[:50]}» sale en dos citas: cada verso, una vez")
+                return fallos
+            vistos[t] = c
+    return fallos
+
+
+MIN_PARTES_LECTURA, MAX_PARTES_LECTURA = 3, 5
+
+
+def _clave_verso(s: str) -> str:
+    """Un verso sin puntuación: el modelo se come las comas y los «¿?» al citar."""
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", _plano(s))).strip()
+
+
+def validar_plan(partes: list, letra: str) -> tuple[list[dict], list[str]]:
+    """El plan de la lectura, comprobado contra la letra: cada cita son uno o dos versos
+    LITERALES (líneas enteras de la letra), ningún verso se repite y cada parte trae su
+    idea. Devuelve (partes limpias, fallos)."""
+    lineas = {_clave_verso(x): x.strip() for x in (letra or "").splitlines() if x.strip()}
+    limpias: list[dict] = []
+    fallos: list[str] = []
+    vistos: set[str] = set()
+    for p in partes or []:
+        if not isinstance(p, dict):
+            continue
+        cita = str(p.get("cita") or "").strip().strip("«»\"")
+        idea = str(p.get("idea") or "").strip()
+        versos = [v.strip() for v in re.split(r"\s*/\s*|\n", cita) if v.strip()]
+        if not versos or not idea:
+            fallos.append("cada parte necesita su cita y su idea")
+            continue
+        if len(versos) > 2:
+            fallos.append(f"«{cita[:50]}…»: como mucho dos versos por cita")
+            continue
+        planos = [_clave_verso(v) for v in versos]
+        if any(v not in lineas for v in planos):
+            fallos.append(f"«{cita[:60]}» no es una línea literal de la letra")
+            continue
+        if any(v in vistos for v in planos):
+            fallos.append(f"«{cita[:60]}» repite un verso de otra parte")
+            continue
+        vistos.update(planos)
+        limpias.append({"parte": str(p.get("parte") or "").strip(),
+                        "cita": " / ".join(lineas[v] for v in planos), "idea": idea})
+    if len(limpias) < MIN_PARTES_LECTURA:
+        fallos.append(f"hacen falta al menos {MIN_PARTES_LECTURA} partes válidas")
+    return limpias[:MAX_PARTES_LECTURA], fallos
+
+
+def plan_de_lectura(client, pieza: Pieza, bloque_letra: str, encargo: str,
+                    intentos: int = 3) -> list[dict]:
+    """Qué partes tiene la lectura, con qué cita y qué idea. Tercera muestra (18-12-2026):
+    pedirle «como mucho 6 citas» al redactor no bastaba (citaba 7-9 y repetía), así que
+    las citas se eligen aquí y el código las comprueba antes de escribir."""
+    from scripts.seo.generate_deep import _chat
+
+    fallos: list[str] = []
+    for _ in range(intentos):
+        extra = ("\nEL PLAN ANTERIOR TENÍA ESTOS FALLOS:\n- " + "\n- ".join(fallos)
+                 if fallos else "")
+        try:
+            data = _chat(client, (
+                f"Planifica la LECTURA DE LA LETRA de {pieza.objeto}.\n{_encargo(encargo)}"
+                f"Divide la canción en entre {MIN_PARTES_LECTURA} y {MAX_PARTES_LECTURA} "
+                "PARTES, en orden (cómo arranca, dónde gira, cómo acaba). Para cada parte:\n"
+                "- «cita»: UNO o DOS versos seguidos, copiados LITERALES de la [LETRA] (líneas "
+                "enteras, separadas por « / »), los que más dicen de esa parte. Ningún verso en "
+                "dos partes.\n"
+                "- «idea»: en una o dos frases, qué significa esa cita y cómo cambia respecto a "
+                "la parte anterior. Una lectura propia y concreta, sostenida por la cita: nada "
+                "de «metáfora poderosa» ni de lo que la letra no dice.\n"
+                f"{bloque_letra}\n"
+                'Devuelve JSON {"partes": [{"parte": "...", "cita": "...", "idea": "..."}]}'
+                + extra), max_tokens=1500, temp=0.4)
+        except Exception as exc:  # noqa: BLE001 — un fallo del modelo es un intento
+            fallos = [f"fallo técnico: {exc}"]
+            continue
+        partes, fallos = validar_plan(data.get("partes") or [], pieza.letra)
+        if len(partes) >= MIN_PARTES_LECTURA:
+            return partes
+    logger.info("[historias] «%s»: sin plan de lectura: %s", pieza.titulo,
+                " || ".join(fallos)[:800])
+    return []
+
+
+def citas_fuera_del_plan(texto: str, plan: list[dict], titulos: list[str]) -> list[str]:
+    """Un verso citado en la lectura que no está en su plan."""
+    permitidos = {_clave_verso(v) for p in plan for v in p["cita"].split(" / ")}
+    planos_titulos = {_plano(t) for t in titulos}
+    fuera = []
+    for c in _CITA.findall(texto):
+        if _plano(c) in planos_titulos:
+            continue
+        if any(_clave_verso(v) not in permitidos for v in c.split(" / ") if v.strip()):
+            fuera.append(f"«{c[:60]}» no está entre las citas del plan: quítala")
+    return fuera
+
+
+def datos_musicales(db, song) -> list:
+    """Las líneas de `song_facts` que cuentan cómo está hecha la canción."""
+    try:
+        from app.services.song_facts import datos_de_cancion
+        return [d for d in datos_de_cancion(db, song) if d.campo in _CAMPOS_MUSICALES]
+    except Exception as exc:  # noqa: BLE001 — sin datos, sin sección de música
+        logger.warning("[historias] datos musicales de «%s»: %s", song.title, exc)
+        return []
+
+
+def _historias_de_cancion(historias: list[Historia]) -> tuple[list[Historia], list[Historia]]:
+    """(de la grabación, contadas por Robe o su entorno) y (las demás, como mucho dos).
+    Lo que viene de los datos duros ya lo cuenta la sección de cómo está hecha."""
+    grabacion, otras = [], []
+    for h in historias:
+        if not h.afirmable or h.quien == "hechos":
+            continue
+        if h.ancla == "grabacion":
+            if h.quien in ("robe", "entorno"):
+                grabacion.append(h)
+            # La grabación contada por un tercero, fuera: era la vía de los coros de
+            # «Standby» que nadie había confirmado.
+            continue
+        otras.append(h)
+    return grabacion, otras[:MAX_HISTORIAS_CANCION]
+
+
+def _contexto_de(h: Historia) -> str:
+    """De un tercero, solo lo corroborado: su tramo. El resto del pasaje no se ha
+    comprobado."""
+    return h.contexto if h.quien in ("robe", "entorno") else f"«{h.tramo}»"
+
+
+def _encargo(encargo: str) -> str:
+    return (f"CORRECCIONES DEL EDITOR para esta versión (cúmplelas): {encargo}\n"
+            if encargo.strip() else "")
+
+
 def escribir_cancion(db, client, song, album, historias: list[Historia], *,
                      hechos_duros: str, encargo: str = "") -> str | None:
     """El cuerpo del análisis de una canción, o None si no da para un post."""
     if not (song.lyrics_clean or "").strip():
         return None
-    return escribir_pieza(db, client, pieza_de_cancion(db, song, album), historias,
-                          hechos_duros=hechos_duros, encargo=encargo)
+    from sqlalchemy import select
 
+    from app.db.models import Song
+    from app.services import robe_facts
 
-def _seccion_letra(client, db, pieza: Pieza, bloque_letra: str, hechos_duros: str,
-                   titulos: list[str], *, otras: str) -> tuple[str, list[str]]:
-    """La lectura de la letra: lo que cuenta y lo que quiere decir, con sus versos."""
-    return _seccion(client, (
-        f"Escribe UNA sección de un post sobre {pieza.objeto}: la LECTURA DE SU LETRA, qué "
-        "cuenta y qué quiere decir.\n"
-        + (f"Las otras secciones cuentan (no las invadas): {otras}\n" if otras else "")
-        + "INSTRUCCIONES:\n- Empieza con «## » y un encabezado natural, como lo escribiría "
-        "una persona (sin dos puntos ni «Sujeto: tema»).\n"
-        "- 150-300 palabras.\n"
-        "- Cita entre dos y cuatro versos LITERALES de la [LETRA], cada uno entre «» y "
-        "presentado como verso («canta», «el verso», «el estribillo»), y di qué hace cada "
-        "uno: la imagen, a quién habla, el giro, cómo cambia de principio a fin.\n"
-        "- Es la lectura de un fan que se la sabe: di con claridad lo que la letra cuenta y "
-        "lo que significa. NUNCA digas lo que la letra no dice, no aclara o no explica, ni "
-        "que admite varias lecturas: elige la tuya y sostenla con los versos.\n"
-        "- No afirmes nada de fuera de la letra (fechas, personas, cómo se compuso): eso va "
-        "en otras secciones.\n"
+    pieza = pieza_de_cancion(db, song, album)
+    pos = posicion_en_disco(db, song, album)
+    titulos = ([pieza.titulo, *pieza.otros_titulos]
+               + [x.title for x in robe_facts.discography(db)]
+               + [t for (t,) in db.execute(select(Song.title)).all()])
+    musica = datos_musicales(db, song)
+    lineas_musica = "\n".join(d.linea() for d in musica)
+    bloque_letra = (f"[LETRA · «{pieza.titulo}»] (verso citable LITERAL, nombrando la "
+                    f"canción)\n{pieza.letra.strip()[:3500]}")
+
+    def comprobar(texto: str) -> list[str]:
+        return fallos_de_cancion(texto, pieza.letra, pos)
+
+    usados: list[str] = []
+    partes: list[str] = []
+
+    # 1. La letra: la columna. Sin ella no hay análisis. Sin la estructura ni el sonido
+    # delante: en la segunda muestra (18-12) los contaba aquí y otra vez en «cómo está
+    # hecha», y el juez lo tumbaba por repetir. Tampoco verso a verso: encadenaba unos 20
+    # versos en pares solapados («A / B», «B / C») y el juez lo leía como paráfrasis.
+    plan = plan_de_lectura(client, pieza, bloque_letra, encargo)
+    if not plan:
+        return None
+    guion = "\n".join(f"{i}. ({p['parte']}) cita «{p['cita']}» — {p['idea']}"
+                       for i, p in enumerate(plan, 1))
+    letra_md, datos = _seccion(client, (
+        f"Escribe la LECTURA DE LA LETRA de {pieza.objeto}: el corazón de un análisis de "
+        "canción. Dos secciones, cada una con «## » y un encabezado natural (como lo "
+        "escribiría una persona: sin dos puntos ni «Sujeto: tema»).\n"
+        f"{_encargo(encargo)}"
+        "INSTRUCCIONES:\n"
+        "- 250-400 palabras entre las dos.\n"
+        "- Sigue ESTE PLAN, en su orden: cada parte con SU cita, entre «» y presentada como "
+        "verso («canta», «el verso», «el estribillo»), y su idea desarrollada en tu voz.\n"
+        "- NO cites ningún otro verso ni repitas una cita. Lo que no está en el plan, no lo "
+        "cites ni lo resumas.\n"
+        "- Cada interpretación va pegada a su cita. La lectura nace de los versos, no de "
+        "tópicos («metáfora poderosa», «símbolo de»).\n"
+        "- NUNCA digas lo que la letra no dice, no aclara o no explica, ni que admite varias "
+        "lecturas.\n"
+        "- Nada de fuera de la letra: ni fechas, ni personas, ni cómo se compuso, ni cómo "
+        "suena, ni qué estrofa se repite, ni qué pista es. No cuentes cuántas veces suena "
+        "un verso.\n"
         f"- {_REGLAS_VOZ}\n"
-        f"{bloque_letra}\n\nDATOS DUROS:\n{hechos_duros}\n"
+        f"PLAN:\n{guion}\n\n{bloque_letra}\n\n"
         'Devuelve JSON {"body_md": "...", "datos": ["cada verso o idea que has usado"]}'),
-        f"{hechos_duros}\n\n{bloque_letra}", titulos, max_tokens=1500, db=db,
-        versos=pieza.letra)
+        bloque_letra, titulos, max_tokens=2500, db=db, versos=pieza.letra, intentos=3,
+        extra_check=lambda t: (comprobar(t) + fallos_de_lectura(t, titulos)
+                               + citas_fuera_del_plan(t, plan, titulos)))
+    if not letra_md:
+        logger.info("[historias] «%s»: la lectura de la letra no salió limpia", song.title)
+        return None
+    partes.append(letra_md)
+    usados += datos
+
+    # 2. Cómo está hecha: solo datos de casa y lo que contaron Robe o su entorno.
+    de_grabacion, otras = _historias_de_cancion(historias)
+    if len(musica) >= MIN_DATOS_MUSICALES:
+        relatos = "\n\n".join(f"[{h.fuente}] {h.contexto}" for h in de_grabacion)
+        musica_md, datos = _seccion(client, (
+            f"Escribe UNA sección de un post sobre {pieza.objeto}: CÓMO ESTÁ HECHA la "
+            "canción. Empieza con «## » y un encabezado natural.\n"
+            f"{_encargo(encargo)}"
+            "INSTRUCCIONES:\n- 90-200 palabras.\n"
+            "- Quién toca y con qué, dónde y cuándo se grabó y quién la produjo, JUNTOS en "
+            "un párrafo. Si los músicos son «del disco», dilo así en una sola frase: no "
+            "digas quién toca en esta canción.\n"
+            "- La tonalidad y el tempo, si vienen, tal cual y junto a quién toca.\n"
+            "- Cómo suena sale SOLO de «Cómo suena la grabación»: llévalo al verso donde "
+            "ocurre y di qué le hace a lo que cuenta la letra en ese punto, sin cifras de "
+            "decibelios.\n"
+            "- La estructura (qué estrofa vuelve, tramos sin verso nuevo) va AQUÍ y una sola "
+            "vez: di qué peso le da a la canción, no la enumeres. Si citas el comienzo de una "
+            "estrofa que vuelve, usa los números de estrofa de los DATOS y no cuentes cuántas "
+            "veces suena un verso.\n"
+            "- De un tramo sin verso nuevo no digas qué suena ni quién lo toca: no lo "
+            "sabes. Nunca un instrumento que los DATOS no nombren.\n"
+            + ("- Lo que contaron Robe o su entorno de la grabación (RELATOS) va aquí, con "
+               "su sentido, en tu voz.\n" if relatos else "")
+            + "- No digas qué pista es ni entre cuáles va: eso va al final.\n"
+            + (f"- DATOS YA DICHOS en la lectura de la letra (NO los repitas): "
+               f"{'; '.join(usados)}\n" if usados else "")
+            + f"- {_REGLAS_VOZ}\n"
+            f"DATOS:\n{lineas_musica}\n"
+            + (f"\nRELATOS:\n{relatos}\n" if relatos else "")
+            + 'Devuelve JSON {"body_md": "...", "datos": ["cada dato concreto que has '
+            'usado"]}'),
+            f"{lineas_musica}\n\n{relatos}\n\n{bloque_letra}", titulos, max_tokens=1500,
+            db=db, versos=pieza.letra, extra_check=comprobar)
+        if musica_md:
+            partes.append(musica_md)
+            usados += datos
+
+    # 3. Las historias que suman (origen, lo que contó Robe, directo, vídeo).
+    for h in otras:
+        contexto = _contexto_de(h)
+        resto = "; ".join(x.gancho for x in otras if x is not h)
+        sec, datos = _seccion(client, (
+            f"Escribe UNA sección de un post sobre {pieza.objeto}. Cuenta esta historia: "
+            f"{h.gancho}\nSe apoya en: «{h.tramo}».\n"
+            + (f"Otra sección cuenta (no la invadas): {resto}\n" if resto else "")
+            + f"{_encargo(encargo)}"
+            + (f"DATOS YA DICHOS (NO los repitas): {'; '.join(usados)}\n" if usados else "")
+            + "INSTRUCCIONES:\n- Empieza con «## » y un encabezado natural.\n"
+            "- 60-180 palabras. Abre con lo curioso, no con el dato. Si da para poco, que "
+            "sea corta: NUNCA repitas ni resumas al final lo que ya has dicho.\n"
+            "- Lo que dijo alguien se cuenta con SU sentido, sin darle la vuelta. "
+            + ("Si lo citas, quién lo dice y dónde va DELANTE y la cita va ENTERA entre «» "
+               "y copiada LITERAL del pasaje.\n" if h.citable else
+               "Cuéntalo en tu voz, SIN comillas y sin nombrar el medio ni a quien lo "
+               "escribió.\n")
+            + "- Cuenta SOLO lo que dice el PASAJE; nada de cómo suena ni de qué pista es.\n"
+            f"- {_REGLAS_VOZ}\n"
+            f"PASAJE:\n\"\"\"{contexto}\"\"\"\n\n{bloque_letra}\n"
+            'Devuelve JSON {"body_md": "...", "datos": ["cada dato concreto que has usado"]}'),
+            f"{contexto}\n\n{bloque_letra}", titulos, max_tokens=1200, db=db,
+            no_citable="" if h.citable else contexto, versos=pieza.letra,
+            extra_check=lambda t, c=contexto: comprobar(t) + cifras_ajenas(t, c, pieza))
+        if sec:
+            partes.append(sec)
+            usados += datos
+
+    # 4. Su sitio en el disco y en la obra.
+    cierre_datos = "\n".join(x for x in (pos.texto, pieza.cierre_datos) if x)
+    if cierre_datos:
+        cierre, _ = _seccion(client, (
+            f"Escribe el CIERRE de un post sobre {pieza.objeto}: empieza con «## » y un "
+            f"encabezado natural, y luego {pieza.cierre_pide}.\n{_encargo(encargo)}"
+            f"{_REGLAS_VOZ}\nDATOS (solo estos):\n{cierre_datos}\n"
+            f"DATOS YA DICHOS (no los repitas): {'; '.join(usados)}\n"
+            'Devuelve JSON {"body_md": "..."}'), cierre_datos, titulos, max_tokens=500,
+            extra_check=comprobar)
+        if cierre and pieza.es_ultimo is not None and cierre_falso(cierre, pieza.titulo,
+                                                                    pieza.es_ultimo):
+            logger.info("[historias] cierre fuera (confunde el último disco): %s",
+                        cierre.replace("\n", " ⏎ ")[:400])
+            cierre = ""
+        if cierre:
+            partes.append(cierre)
+
+    # 5. La entradilla, la última: sabiendo qué cuentan ya las secciones. Sin la pista,
+    # que es del cierre: salía en los dos sitios (18-12-2026).
+    disco_y_anio = (f"«{song.title}» es una canción del disco «{album.title}» ({album.year})."
+                    if album else f"«{song.title}» es una canción de {pieza.objeto}.")
+    resto_texto = "\n\n".join(partes)
+    entradilla, _ = _seccion(client, (
+        f"Escribe la ENTRADILLA de un análisis de {pieza.objeto}. {_encargo(encargo)}"
+        "Dos o tres frases, sin encabezado: engancha con lo más curioso de lo que cuenta la "
+        f"canción y {pieza.entradilla_pide}. NO repitas ningún dato ni verso de las "
+        "secciones. No resumas el post ni digas lo que el post NO cuenta.\n"
+        f"{_REGLAS_VOZ}\nLAS SECCIONES YA CUENTAN ESTO (no lo repitas):\n{'; '.join(usados)}\n"
+        f"DATOS DUROS:\n{disco_y_anio}\n"
+        "- No digas qué pista es ni entre cuáles va: eso va en el cierre.\n"
+        'Devuelve JSON {"body_md": "..."}'),
+        f"{disco_y_anio}\n{hechos_duros}", titulos, max_tokens=500, db=db,
+        extra_check=lambda t: comprobar(t) + cifras_repetidas(t, resto_texto, pieza))
+    entradilla = re.sub(r"^\s*#+\s*[^\n]*\n?", "", entradilla.strip()).strip()
+    if entradilla:
+        partes.insert(0, entradilla)
+    return _red_final(db, partes)
 
 
 # --------------------------------------------------------------------------- #

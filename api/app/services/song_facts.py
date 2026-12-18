@@ -333,6 +333,8 @@ def datos_del_disco_por_pista(db, album, *, refrescar: bool = False) -> dict:
 MIN_HUECO_S = 12      # segundos de más sobre el ritmo habitual entre versos
 MIN_ENTRADA_S = 8     # una voz que entra antes no es una intro que contar
 MIN_CIERRE_S = 15
+MIN_RACHA = 3         # un verso cantado tantas veces seguidas se cuenta
+_VECES_TXT = {3: "tres", 4: "cuatro", 5: "cinco", 6: "seis"}
 _ANOTACION = re.compile(r"^\s*[\[*(].*[\]*)]\s*$")
 
 
@@ -357,15 +359,47 @@ def estructura(lineas: list[tuple[int, str, int | None]], duracion: int | None
         firmas.setdefault(tuple(ls), []).append(e)
     orden = list(estrofas)  # estrofas en orden de aparición
     partes.append(f"{len(estrofas)} estrofas")
+    # Con su número y sus DOS primeros versos: dando solo el primero, el redactor le pegaba
+    # delante el último de la estrofa anterior («Un pedacito del cielo / ¿Quién me
+    # registra…», «Y en los nenúfares me aposaré / Sucio…», 11-12-2026).
+    por_inicio: dict[str, list[list[int]]] = {}
     for firma, cuales in firmas.items():
         if len(cuales) >= 2 and len(firma) >= 2:
-            # Con su número y sus DOS primeros versos: dando solo el primero, el redactor
-            # le pegaba delante el último de la estrofa anterior («Un pedacito del cielo /
-            # ¿Quién me registra…», «Y en los nenúfares me aposaré / Sucio…», 11-12-2026).
             inicio = " / ".join(t for e, t, _ in versos if e == cuales[0])
-            inicio = " / ".join(inicio.split(" / ")[:2])
-            numeros = _y([f"la {orden.index(c) + 1}.ª" for c in cuales])
-            partes.append(f"{numeros} estrofa son la misma, la que empieza «{inicio}»")
+            por_inicio.setdefault(" / ".join(inicio.split(" / ")[:2]), []).append(cuales)
+
+    def _num(cuales: list[int]) -> str:
+        return _y([f"la {orden.index(c) + 1}.ª" for c in cuales])
+
+    for inicio, grupos in por_inicio.items():
+        if len(grupos) == 1:
+            # «Son la misma, la que empieza…»: el juez lo leía como que solo se repetía el
+            # arranque, y el redactor citaba de más (Menamoro, 18-12-2026).
+            partes.append(f"{_num(grupos[0])} estrofa son idénticas de principio a fin "
+                          f"(empiezan «{inicio}»)")
+            continue
+        # Dos bloques repetidos que empiezan igual y cambian después (So payaso: la 2.ª=4.ª
+        # y la 6.ª=8.ª). Dichos por separado con el mismo inicio, el redactor leía dos
+        # estribillos distintos o uno solo repetido cuatro veces (18-12-2026).
+        todas = sorted((c for g in grupos for c in g), key=orden.index)
+        iguales = [f"{_num(g[:1])} es igual que {_num(g[1:])}" if len(g) == 2
+                   else f"{_num(g)} son iguales" for g in grupos]
+        partes.append(f"{_num(todas)} estrofa empiezan igual, «{inicio}», pero no son "
+                      f"todas idénticas: {', y '.join(iguales)}")
+    # Un verso que se canta varias veces seguidas dentro de su estrofa (Posado: el último
+    # de la primera, cuatro veces). Sin el dato, el juez tumbaba «cuatro veces» por no
+    # poder comprobarlo y el redactor lo contaba a ojo (18-12-2026).
+    for e in orden:
+        racha_txt, racha = None, 0
+        filas = [t for ee, t, _ in versos if ee == e] + [None]
+        for t in filas:
+            if t is not None and racha_txt is not None and _norm(t) == _norm(racha_txt):
+                racha += 1
+                continue
+            if racha >= MIN_RACHA:
+                partes.append(f"en la {orden.index(e) + 1}.ª estrofa, «{racha_txt}» se canta "
+                              f"{_VECES_TXT.get(racha, racha)} veces seguidas")
+            racha_txt, racha = t, 1
     tiempos = [(t, s) for _, t, s in versos if s is not None]
     if len(tiempos) >= 0.7 * len(versos):
         if tiempos[0][1] >= MIN_ENTRADA_S:
@@ -399,6 +433,19 @@ def estructura_de_cancion(db, song) -> DatoCancion | None:
     filas = db.execute(select(Line.stanza_index, Line.text, Line.start_seconds)
                        .where(Line.song_id == song.id).order_by(Line.line_index)).all()
     return estructura([tuple(f) for f in filas], getattr(song, "duration_sec", None))
+
+
+# Un análisis de canción solo se propone si hay de qué escribir la música (método 3,
+# David, 18-12-2026). En dos tandas con el redactor viejo, las que pasaban tenían el sonido
+# medido; Menamoro, Jesucristo García y Viajando no pasaron nunca: sin sonido, o con solo
+# la tonalidad, no hay de dónde sacar cómo suena sin inventarlo.
+MIN_DATOS_ANALISIS = 3
+_CAMPOS_ANALISIS = {"musicos", "musicos_disco", "grabacion", "estructura", "sonido"}
+
+
+def elegible_para_analisis(datos: list[DatoCancion]) -> bool:
+    campos = {d.campo for d in datos} & _CAMPOS_ANALISIS
+    return "sonido" in campos and len(campos) >= MIN_DATOS_ANALISIS
 
 
 def datos_de_cancion(db, song, *, refrescar: bool = False) -> list[DatoCancion]:
