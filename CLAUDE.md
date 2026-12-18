@@ -244,7 +244,11 @@ así que se mide en la Mac y se guarda EN BRUTO (tempo, croma medio, intensidad 
 - **Intensidad** solo lo que se mueve 6 dB o más, ligado a la letra: intro baja, tramo sin
   voz que destaca, subida con el verso que arranca ahí, final que se apaga. Si el último
   verso cae fuera del audio, la letra es de otra toma y no se liga nada. Nunca un
-  instrumento. El redactor no escribe los dB.
+  instrumento. El redactor no escribe los dB. **El silencio digital de los bordes no es la
+  canción** (18-12-2026): los audios de YouTube traen 1-4 s a −65/−80 dB (Standby, 36 s al
+  final) y fabricaban subidas («Lucha contigo sube 27 dB hacia el 0:08») y finales que «se
+  apagan». Se mide solo lo que suena (`sonando`, −50 dB), y una subida en la primera
+  frontera de la ventana (el 0:08) no se da: no se puede fechar.
 - Circuito: `exportar_canciones` (prod, JSON a stdout) → `medir_canciones` (Mac, venv
   aparte con `scripts/audio/requirements-mac.txt`) → `importar_medidas` (prod, en seco
   imprime la línea de cada canción; `--aplicar` escribe). Sin cookies: si YouTube pide

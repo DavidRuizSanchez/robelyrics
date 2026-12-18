@@ -142,6 +142,43 @@ def test_el_final_que_se_apaga():
     assert any(f.startswith("tras el último verso la canción se apaga") for f in frases)
 
 
+def test_el_silencio_del_principio_no_fabrica_una_subida():
+    # Lucha contigo (18-12-2026): silencio digital hasta el 0:03 y la canción plana daba
+    # «hacia el 0:08 la canción sube 27 dB».
+    medida = {"rms_db": _curva(120, [(0, 3.5, -70)]), "hop_s": HOP}
+    assert sa.intensidad(medida, _lineas(10, 100), 120) == []
+
+
+def test_el_silencio_del_final_no_es_que_se_apague():
+    # Standby trae 36 s de silencio tras la última nota: acabar en seco no es apagarse.
+    medida = {"rms_db": _curva(150, [(104, 150, -80)]), "hop_s": HOP}
+    assert sa.intensidad(medida, _lineas(10, 100), 150) == []
+
+
+def test_el_final_que_se_apaga_antes_del_silencio():
+    medida = {"rms_db": _curva(150, [(104, 124, -30), (124, 150, -80)]), "hop_s": HOP}
+    frases = sa.intensidad(medida, _lineas(10, 100), 150)
+    assert any(f.startswith("tras el último verso la canción se apaga") for f in frases)
+
+
+def test_la_intro_baja_no_cuenta_el_silencio_de_delante():
+    medida = {"rms_db": _curva(120, [(0, 3, -70), (3, 20, -24)]), "hop_s": HOP}
+    frases = sa.intensidad(medida, _lineas(20, 100), 120)
+    # Contando el silencio, la intro salía 16 dB por debajo; sin él, 10.
+    assert frases == ["la introducción, antes de que entre la voz en el 0:20, va 10 dB "
+                      "por debajo de la media de la canción"]
+
+
+def test_una_subida_en_la_primera_frontera_no_se_puede_fechar():
+    rms = np.asarray(_curva(120, [(0, 6, -30)]))
+    assert sa.subidas(rms, HOP) == []
+
+
+def test_sin_nada_que_suene_no_hay_intensidad():
+    medida = {"rms_db": _curva(120, [], base=-80), "hop_s": HOP}
+    assert sa.intensidad(medida, _lineas(10, 100), 120) == []
+
+
 def test_tramo_sin_voz_que_destaca():
     medida = {"rms_db": _curva(140, [(54, 80, -4)]), "hop_s": HOP}
     lineas = _lineas(10, 50) + _lineas(80, 120)

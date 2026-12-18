@@ -46,6 +46,7 @@ HUECO_S = 12             # sin verso nuevo durante esto = tramo sin voz
 LINEA_S = 4              # lo que dura, más o menos, una línea cantada
 MIN_TRAMO_S = 8          # un tramo más corto no da para decir nada
 VENTANA = 16             # ventanas de intensidad para suavizar (16 × 0,5 s = 8 s)
+SILENCIO_DB = -50.0      # por debajo, en los bordes del audio, no suena nada (silencio digital)
 
 
 # --------------------------------------------------------------------------- #
@@ -185,7 +186,11 @@ def subidas(rms: np.ndarray, hop: float) -> list[tuple[float, float]]:
     la ataba al verso de antes). Una por cada 20 s como mucho.
 
     Las medias son de ventanas enteras: rellenar los bordes con ceros (0 dB, el máximo)
-    fabricaba una subida en el último tramo de todas las canciones."""
+    fabricaba una subida en el último tramo de todas las canciones.
+
+    Una subida cuyo pico cae en la PRIMERA frontera posible no se da: la subida empieza
+    antes de lo que la ventana alcanza a fechar, y todas salían «hacia el 0:08» (23 de
+    92 canciones medidas el 18-12-2026). Lo que se oye ahí lo cuenta la intro baja."""
     if rms.size < 3 * VENTANA:
         return []
     media = np.convolve(rms, np.ones(VENTANA) / VENTANA, mode="valid")  # media[k] = rms[k:k+V]
@@ -201,10 +206,23 @@ def subidas(rms: np.ndarray, hop: float) -> list[tuple[float, float]]:
             fin += 1
         pico = k + int(np.argmax(sube[k:fin + 1]))
         seg = (pico + VENTANA) * hop
-        if not out or seg - out[-1][0] > 20:
+        if pico > 0 and (not out or seg - out[-1][0] > 20):
             out.append((seg, float(sube[pico])))
         k = fin + 1
     return out
+
+
+def sonando(rms: np.ndarray) -> tuple[int, int] | None:
+    """Primer y último índice en que suena algo (por encima de SILENCIO_DB), o None.
+
+    Los audios de YouTube traen a menudo 1-4 s de silencio digital (−65 a −80 dB) al
+    principio y al final, y Standby 36 s al final. Contado como música, ese silencio
+    fabricaba subidas («Lucha contigo sube 27 dB hacia el 0:08»: silencio hasta el 0:03
+    y la canción plana) y finales que «se apagan» donde la canción acaba en seco."""
+    suena = np.flatnonzero(rms > SILENCIO_DB)
+    if suena.size == 0:
+        return None
+    return int(suena[0]), int(suena[-1])
 
 
 def _cuanto(db: float) -> str:
@@ -226,12 +244,19 @@ def intensidad(medida: dict, lineas: list[tuple[float, str]], duracion: float,
     lineas = sorted((float(t), (v or "").strip()) for t, v in lineas if t is not None)
     if rms.size == 0 or len(lineas) < 4:
         return []
-    if lineas[-1][0] >= min(duracion, rms.size * hop) - 2:
+    bordes = sonando(rms)
+    if bordes is None:
+        return []
+    # Solo cuenta lo que suena: el silencio digital de los bordes no es la canción.
+    i0, i1 = bordes
+    desde, hasta = i0 * hop, (i1 + 1) * hop
+    if lineas[-1][0] >= min(duracion, hasta) - 2:
         # La letra está sincronizada con otra grabación (más larga): ligar la intensidad
         # a sus versos los ataría a lo que no suena ahí.
         return []
-    media = float(rms.mean())
-    ts = tramos([t for t, _ in lineas], duracion)
+    media = float(rms[i0:i1 + 1].mean())
+    ts = [(tipo, max(a, desde), min(b, hasta))
+          for tipo, a, b in tramos([t for t, _ in lineas], duracion)]
     estrofas = [m for tipo, a, b in ts if tipo == "versos"
                 for m in [_media(rms, hop, a, b)] if m is not None]
     media_estrofas = float(np.mean(estrofas)) if estrofas else media
@@ -268,7 +293,8 @@ def intensidad(medida: dict, lineas: list[tuple[float, str]], duracion: float,
             else:
                 partes.append(f"tras el último verso la canción se apaga: el final va "
                               f"{abs(m - media):.0f} dB por debajo de la media")
-    for seg, db in subidas(rms, hop):
+    for seg_rel, db in subidas(rms[i0:i1 + 1], hop):
+        seg = desde + seg_rel
         if entra_la_voz is not None and abs(seg - entra_la_voz) <= 6:
             continue
         # El verso que la recibe es el que arranca junto a la frontera (un redoble suele
