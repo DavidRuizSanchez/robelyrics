@@ -1055,3 +1055,30 @@ def test_los_hechos_sin_claves_comunes_no_se_consultan(monkeypatch):
                         lambda *a: (_ for _ in ()).throw(AssertionError("sobra la llamada")))
     assert not hd._lo_dicen_los_hechos("Batiz puso el slide en Standby",
                                        "Duración de la canción: 3:30.")
+
+
+def test_la_lectura_no_recita_la_letra():
+    """Segunda muestra (18-12-2026): unos 20 versos en pares solapados. El juez lo leía
+    como paráfrasis."""
+    titulos = ["Standby", "Yo, minoría absoluta"]
+    bien = ("En «Standby» canta «Vive mirando una estrella / Siempre en estado de espera» y "
+            "luego «Bebe a la noche ginebra».")
+    assert hd.fallos_de_lectura(bien, titulos) == []
+    solapadas = ("Canta «Vive mirando una estrella / Siempre en estado de espera» y "
+                 "«Siempre en estado de espera / Bebe a la noche ginebra».")
+    assert any("dos citas" in f for f in hd.fallos_de_lectura(solapadas, titulos))
+    muchas = " ".join(f"«verso número {i}»" for i in range(hd.MAX_CITAS_LECTURA + 1))
+    assert any("como mucho" in f for f in hd.fallos_de_lectura(muchas, titulos))
+    largas = "Canta «uno / dos / tres»."
+    assert any("más de dos versos" in f for f in hd.fallos_de_lectura(largas, titulos))
+
+
+def test_la_letra_no_lleva_estructura_ni_pista_y_la_entradilla_no_da_la_pista(monkeypatch):
+    musica = [_Dato("estructura", "Estructura de la canción: 5 estrofas."),
+              _Dato("musicos", "Músicos de la grabación de la canción: Capi (batería).")]
+    prompts = _cancion_v2(monkeypatch, musica=musica)
+    hd.escribir_cancion(_Db(), None, _Song(), _Album(), [], hechos_duros="")
+    assert "5 estrofas" not in prompts[0]
+    assert "5 estrofas" in next(p for p in prompts if "CÓMO ESTÁ HECHA" in p)
+    entradilla = next(p for p in prompts if "ENTRADILLA" in p)
+    assert "pista 11" not in entradilla and "«Agila» (1996)" in entradilla

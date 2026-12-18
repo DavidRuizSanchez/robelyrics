@@ -1315,6 +1315,31 @@ def fallos_de_cancion(texto: str, letra: str, pos: Posicion) -> list[str]:
     return fallos
 
 
+MAX_CITAS_LECTURA = 6
+
+
+def fallos_de_lectura(texto: str, titulos: list[str]) -> list[str]:
+    """La lectura de la letra cita pocos versos y cada uno una vez. En la segunda muestra
+    (18-12-2026) encadenaba unos 20 en pares solapados y el juez la daba por paráfrasis."""
+    planos_titulos = {_plano(t) for t in titulos}
+    citas = [c for c in _CITA.findall(texto) if _plano(c) not in planos_titulos]
+    fallos: list[str] = []
+    if len(citas) > MAX_CITAS_LECTURA:
+        fallos.append(f"citas {len(citas)} veces la letra: deja como mucho "
+                      f"{MAX_CITAS_LECTURA} citas, las que más dicen, y lee en vez de recitar")
+    vistos: dict[str, str] = {}
+    for c in citas:
+        trozos = [x for x in (_plano(t) for t in c.split(" / ")) if x]
+        if len(trozos) > 2:
+            fallos.append(f"«{c[:60]}…» cita más de dos versos seguidos: corta")
+        for t in trozos:
+            if t in vistos:
+                fallos.append(f"el verso «{t[:50]}» sale en dos citas: cada verso, una vez")
+                return fallos
+            vistos[t] = c
+    return fallos
+
+
 def datos_musicales(db, song) -> list:
     """Las líneas de `song_facts` que cuentan cómo está hecha la canción."""
     try:
@@ -1370,8 +1395,6 @@ def escribir_cancion(db, client, song, album, historias: list[Historia], *,
                + [t for (t,) in db.execute(select(Song.title)).all()])
     musica = datos_musicales(db, song)
     lineas_musica = "\n".join(d.linea() for d in musica)
-    estructura = next((d.linea() for d in musica if d.campo == "estructura"), "")
-    sonido = next((d.linea() for d in musica if d.campo == "sonido"), "")
     bloque_letra = (f"[LETRA · «{pieza.titulo}»] (verso citable LITERAL, nombrando la "
                     f"canción)\n{pieza.letra.strip()[:3500]}")
 
@@ -1381,37 +1404,38 @@ def escribir_cancion(db, client, song, album, historias: list[Historia], *,
     usados: list[str] = []
     partes: list[str] = []
 
-    # 1. La letra: la columna. Sin ella no hay análisis.
+    # 1. La letra: la columna. Sin ella no hay análisis. Sin la estructura ni el sonido
+    # delante: en la segunda muestra (18-12) los contaba aquí y otra vez en «cómo está
+    # hecha», y el juez lo tumbaba por repetir. Tampoco verso a verso: encadenaba unos 20
+    # versos en pares solapados («A / B», «B / C») y el juez lo leía como paráfrasis.
     letra_md, datos = _seccion(client, (
         f"Escribe la LECTURA DE LA LETRA de {pieza.objeto}: el corazón de un análisis de "
         "canción. Dos secciones, cada una con «## » y un encabezado natural (como lo "
         "escribiría una persona: sin dos puntos ni «Sujeto: tema»).\n"
         f"{_encargo(encargo)}"
         "INSTRUCCIONES:\n"
-        "- 250-450 palabras entre las dos. Recorre la canción de principio a fin: qué "
-        "cuenta al empezar, cómo gira y cómo acaba.\n"
-        "- Cita entre cuatro y seis versos LITERALES de la [LETRA], cada uno entre «» y "
-        "presentado como verso («canta», «el verso», «el estribillo»), y di qué hace cada "
-        "uno: la imagen, a quién habla, el giro. La lectura nace de los versos, no de "
-        "tópicos («metáfora poderosa», «símbolo de»).\n"
+        "- 250-400 palabras entre las dos.\n"
+        "- Organízala por PARTES de la canción (cómo arranca, dónde gira, cómo acaba), NO "
+        "verso a verso. En cada parte: UNA cita y lo que significa, y cómo cambia respecto a "
+        "lo anterior. Lo que no vayas a interpretar, no lo cites ni lo resumas.\n"
+        f"- Entre cuatro y {MAX_CITAS_LECTURA} citas en TOTAL, cada una de uno o dos versos "
+        "seguidos y LITERALES de la [LETRA], entre «» y presentada como verso («canta», «el "
+        "verso», «el estribillo»). Cada verso se cita UNA sola vez: nunca encadenes citas "
+        "que se solapan.\n"
+        "- Cada interpretación va pegada a la cita que la sostiene. Si no puedes citar el "
+        "verso que la sostiene, no la escribas. La lectura nace de los versos, no de tópicos "
+        "(«metáfora poderosa», «símbolo de»).\n"
         "- Es la lectura de un fan que se la sabe: di con claridad lo que cuenta y lo que "
         "significa. NUNCA digas lo que la letra no dice, no aclara o no explica, ni que "
         "admite varias lecturas: elige la tuya y sostenla con los versos.\n"
-        "- Si hablas de qué estrofa vuelve, usa SOLO lo que dice ESTRUCTURA, con sus "
-        "números de estrofa, y cita solo los dos versos con que empieza. No cuentes cuántas "
-        "veces suena un verso.\n"
-        + ("- Si SONIDO liga un momento a un verso (una subida cuando arranca tal verso, "
-           "la introducción baja antes de la voz), puedes contar qué le hace eso a la letra "
-           "en ese punto, sin cifras.\n" if sonido else "")
-        + "- No afirmes nada de fuera de la letra (fechas, personas, cómo se compuso, qué "
-        "pista es).\n"
+        "- Nada de fuera de la letra: ni fechas, ni personas, ni cómo se compuso, ni cómo "
+        "suena, ni qué estrofa se repite, ni qué pista es (todo eso va en otras secciones). "
+        "No cuentes cuántas veces suena un verso.\n"
         f"- {_REGLAS_VOZ}\n"
         f"{bloque_letra}\n\n"
-        + (f"ESTRUCTURA:\n{estructura}\n" if estructura else "")
-        + (f"SONIDO:\n{sonido}\n" if sonido else "")
-        + 'Devuelve JSON {"body_md": "...", "datos": ["cada verso o idea que has usado"]}'),
-        f"{estructura}\n{sonido}\n\n{bloque_letra}", titulos, max_tokens=2500, db=db,
-        versos=pieza.letra, extra_check=comprobar)
+        'Devuelve JSON {"body_md": "...", "datos": ["cada verso o idea que has usado"]}'),
+        bloque_letra, titulos, max_tokens=2500, db=db, versos=pieza.letra,
+        extra_check=lambda t: comprobar(t) + fallos_de_lectura(t, titulos))
     if not letra_md:
         logger.info("[historias] «%s»: la lectura de la letra no salió limpia", song.title)
         return None
@@ -1432,7 +1456,12 @@ def escribir_cancion(db, client, song, album, historias: list[Historia], *,
             "digas quién toca en esta canción.\n"
             "- La tonalidad y el tempo, si vienen, tal cual y junto a quién toca.\n"
             "- Cómo suena sale SOLO de «Cómo suena la grabación»: llévalo al verso donde "
-            "ocurre y di qué le hace a la canción, sin cifras de decibelios.\n"
+            "ocurre y di qué le hace a lo que cuenta la letra en ese punto, sin cifras de "
+            "decibelios.\n"
+            "- La estructura (qué estrofa vuelve, tramos sin verso nuevo) va AQUÍ y una sola "
+            "vez: di qué peso le da a la canción, no la enumeres. Si citas el comienzo de una "
+            "estrofa que vuelve, usa los números de estrofa de los DATOS y no cuentes cuántas "
+            "veces suena un verso.\n"
             "- De un tramo sin verso nuevo no digas qué suena ni quién lo toca: no lo "
             "sabes. Nunca un instrumento que los DATOS no nombren.\n"
             + ("- Lo que contaron Robe o su entorno de la grabación (RELATOS) va aquí, con "
@@ -1498,7 +1527,10 @@ def escribir_cancion(db, client, song, album, historias: list[Historia], *,
         if cierre:
             partes.append(cierre)
 
-    # 5. La entradilla, la última: sabiendo qué cuentan ya las secciones.
+    # 5. La entradilla, la última: sabiendo qué cuentan ya las secciones. Sin la pista,
+    # que es del cierre: salía en los dos sitios (18-12-2026).
+    disco_y_anio = (f"«{song.title}» es una canción del disco «{album.title}» ({album.year})."
+                    if album else f"«{song.title}» es una canción de {pieza.objeto}.")
     resto_texto = "\n\n".join(partes)
     entradilla, _ = _seccion(client, (
         f"Escribe la ENTRADILLA de un análisis de {pieza.objeto}. {_encargo(encargo)}"
@@ -1506,9 +1538,10 @@ def escribir_cancion(db, client, song, album, historias: list[Historia], *,
         f"canción y {pieza.entradilla_pide}. NO repitas ningún dato ni verso de las "
         "secciones. No resumas el post ni digas lo que el post NO cuenta.\n"
         f"{_REGLAS_VOZ}\nLAS SECCIONES YA CUENTAN ESTO (no lo repitas):\n{'; '.join(usados)}\n"
-        f"DATOS DUROS:\n{pos.texto or hechos_duros[:1500]}\n"
+        f"DATOS DUROS:\n{disco_y_anio}\n"
+        "- No digas qué pista es ni entre cuáles va: eso va en el cierre.\n"
         'Devuelve JSON {"body_md": "..."}'),
-        f"{pos.texto}\n{hechos_duros}", titulos, max_tokens=500, db=db,
+        f"{disco_y_anio}\n{hechos_duros}", titulos, max_tokens=500, db=db,
         extra_check=lambda t: comprobar(t) + cifras_repetidas(t, resto_texto, pieza))
     entradilla = re.sub(r"^\s*#+\s*[^\n]*\n?", "", entradilla.strip()).strip()
     if entradilla:
