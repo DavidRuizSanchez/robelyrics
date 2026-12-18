@@ -969,6 +969,25 @@ def test_cuantas_veces_suena_un_verso_se_cuenta_en_la_letra():
     assert hd.fallos_de_cancion("La frase vuelve tres veces.", letra, pos)
 
 
+def test_un_n_veces_sin_cita_vale_si_lo_respalda_la_estructura():
+    """Posado, 18-12-2026: la guarda quitaba dos frases ciertas por no llevar el verso."""
+    letra = ("Pegando brincos\nY en los nenúfares me aposaré\n"
+             "Y en los nenúfares me aposaré\nY en los nenúfares me aposaré\n"
+             "Y en los nenúfares me aposaré\n\nMiro el agua\nSucio y suave\n\n"
+             "Otra cosa\nOtra más\n\nMiro el agua\nSucio y suave")
+    pos = hd.Posicion(8, 11, "")
+    assert hd.fallos_de_cancion("La voz repite cuatro veces que se posará en los "
+                                "nenúfares.", letra, pos) == []
+    assert hd.fallos_de_cancion("Ese pasaje aparece dos veces, en la segunda y la cuarta "
+                                "estrofa.", letra, pos) == []
+    # Mal contado, o estrofas que no son iguales: sigue fuera.
+    assert hd.fallos_de_cancion("La voz repite tres veces que se posará en los nenúfares.",
+                                letra, pos)
+    assert hd.fallos_de_cancion("Aparece dos veces, en la primera y la tercera estrofa.",
+                                letra, pos)
+    assert hd.fallos_de_cancion("La frase vuelve cuatro veces.", letra, pos)
+
+
 def test_que_pista_es_se_comprueba_contra_la_bd():
     pos = hd.Posicion(2, 11, "")
     assert hd.fallos_de_cancion("«Viajando por el interior» abre el disco.", "", pos)

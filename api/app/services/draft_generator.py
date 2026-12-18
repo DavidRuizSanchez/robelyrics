@@ -326,6 +326,12 @@ ESTILO_DISCO = (
 # todos los generadores por kind.
 _CORRECCIONES: ContextVar[str] = ContextVar("_CORRECCIONES", default="")
 MAX_REESCRITURAS = 2
+# Un análisis de canción se reescribe más y apunta más alto que el piso (18-12-2026). La
+# varianza que manda es la del borrador: las 8 canciones de prueba pasaron alguna vez y
+# ninguna las dos tandas; el bucle paraba con un 72 que en los tres juicios de después
+# daba 68. El listón no se toca: se apunta por encima para que un juicio peor no lo tumbe.
+MAX_REESCRITURAS_POR_TIPO = {"song-analysis": 4}
+OBJETIVO_POR_TIPO = {"song-analysis": 78}
 # Veces que se quitan las frases que el fact-check no confirma y se vuelve a juzgar.
 MAX_LIMPIEZAS_HECHOS = 2
 # Una pieza con listón que tras verificar se queda en menos de esto no tiene material
@@ -1401,6 +1407,13 @@ def bajo_el_piso(p, juicio) -> bool:
     return bool(piso and juicio.pasa and (juicio.score or 0) < piso)
 
 
+def bajo_el_objetivo(p, juicio) -> bool:
+    """¿Pasa, pero sin el margen que pide su tipo (`OBJETIVO_POR_TIPO`)? Solo mueve el
+    bucle de reescritura: lo que sale solo lo sigue decidiendo `PISO_POR_KIND`."""
+    objetivo = OBJETIVO_POR_TIPO.get(tipo_pieza_de(p))
+    return bool(objetivo and juicio.pasa and (juicio.score or 0) < objetivo)
+
+
 def repeticiones_para_el_redactor(p) -> list[str]:
     """Las repeticiones que ve el linter, dichas al redactor. Antes solo llegaban al
     juez («"calma" ×4, como señala el aviso del linter»), y el redactor volvía a
@@ -1461,10 +1474,11 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
             f"se queda en {len((p.body_md or '').strip())} caracteres tras verificar: no hay "
             "material afirmable para más (lo que solo contaban terceros sin corroborar se "
             "quitó)"], juicio.score, juicio.cuerpo)
-    while (not corta and reescribir and intentos <= MAX_REESCRITURAS
+    max_reescrituras = MAX_REESCRITURAS_POR_TIPO.get(tipo_pieza_de(p), MAX_REESCRITURAS)
+    while (not corta and reescribir and intentos <= max_reescrituras
            and ((not juicio.pasa and juicio.bloquea in ("rigor", "foco", "fuentes",
                                                         "completeness"))
-                or bajo_el_piso(p, juicio))):
+                or bajo_el_piso(p, juicio) or bajo_el_objetivo(p, juicio))):
         # Solo los motivos de ESTILO van al redactor. Pedirle «falta el sello» sin
         # material nuevo le enseña a esquivar o a inventar (asesor, 18-11-2026): los
         # datos se buscan antes de escribir (`_buscar_lo_que_falta`), no se reclaman aquí.

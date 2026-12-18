@@ -172,3 +172,13 @@ def test_un_verso_cantado_varias_veces_seguidas_se_cuenta():
     assert "en la 1.ª estrofa, «Y en los nenúfares me aposaré» se canta cuatro veces " \
            "seguidas" in v
     assert "«Dos veces» se canta" not in v   # dos seguidas no se cuentan
+
+
+def test_solo_es_elegible_para_analisis_con_sonido_y_tres_datos():
+    from app.services.song_facts import DatoCancion, elegible_para_analisis
+
+    def d(campo):
+        return DatoCancion(campo, "x", [])
+    assert elegible_para_analisis([d("musicos"), d("grabacion"), d("sonido")])
+    assert not elegible_para_analisis([d("musicos"), d("grabacion"), d("estructura")])
+    assert not elegible_para_analisis([d("grabacion"), d("sonido")])

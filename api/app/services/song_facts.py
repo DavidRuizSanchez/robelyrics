@@ -435,6 +435,19 @@ def estructura_de_cancion(db, song) -> DatoCancion | None:
     return estructura([tuple(f) for f in filas], getattr(song, "duration_sec", None))
 
 
+# Un análisis de canción solo se propone si hay de qué escribir la música (método 3,
+# David, 18-12-2026). En dos tandas con el redactor viejo, las que pasaban tenían el sonido
+# medido; Menamoro, Jesucristo García y Viajando no pasaron nunca: sin sonido, o con solo
+# la tonalidad, no hay de dónde sacar cómo suena sin inventarlo.
+MIN_DATOS_ANALISIS = 3
+_CAMPOS_ANALISIS = {"musicos", "musicos_disco", "grabacion", "estructura", "sonido"}
+
+
+def elegible_para_analisis(datos: list[DatoCancion]) -> bool:
+    campos = {d.campo for d in datos} & _CAMPOS_ANALISIS
+    return "sonido" in campos and len(campos) >= MIN_DATOS_ANALISIS
+
+
 def datos_de_cancion(db, song, *, refrescar: bool = False) -> list[DatoCancion]:
     """Los datos de la grabación de una canción de estudio. Si la pista no tiene músicos
     en MusicBrainz, van los del disco, dichos como del disco. Y su estructura, de la

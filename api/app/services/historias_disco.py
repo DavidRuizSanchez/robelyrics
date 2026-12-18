@@ -1289,6 +1289,29 @@ def _frases(texto: str) -> list[str]:
     return [f for f in re.split(r"(?<=[.!?])\s+|\n+", texto) if f.strip()]
 
 
+def _prefijos(texto: str, minimo: int = 6) -> set[str]:
+    return {w[:5] for w in _plano(texto).split() if len(w) >= minimo}
+
+
+def _veces_por_estructura(frase: str, n: int, letra: str) -> bool:
+    """¿Cuadra un «N veces» SIN cita al lado con la letra? Dos casos, los dos de Posado
+    (18-12-2026), que la guarda quitaba siendo ciertos: «aparece dos veces, en la segunda
+    y la cuarta estrofa» (N estrofas nombradas, e idénticas) y «la voz repite cuatro veces
+    que se posará en los nenúfares» (un verso que suena exactamente N veces y comparte
+    con la frase una palabra larga)."""
+    estrofas = [_plano(e) for e in re.split(r"\n\s*\n", letra or "") if e.strip()]
+    if "estrofa" in frase.lower():
+        nombradas = sorted({_ORDINAL[o.lower()] for o in
+                            re.findall(r"\b(" + "|".join(_ORDINAL) + r")\b", frase, re.I)})
+        if (len(nombradas) == n and n >= 2 and nombradas[-1] <= len(estrofas)
+                and len({estrofas[i - 1] for i in nombradas}) == 1):
+            return True
+    lineas = [_plano(x) for x in (letra or "").splitlines() if x.strip()]
+    palabras = _prefijos(frase)
+    return any(lineas.count(verso) == n and palabras & _prefijos(verso)
+               for verso in set(lineas))
+
+
 def frases_que_fallan_en_cancion(texto: str, letra: str, pos: Posicion
                                  ) -> list[tuple[str, str]]:
     """(frase, motivo) de lo que se puede comprobar por texto y el juez tumbaba por rigor:
@@ -1308,7 +1331,8 @@ def frases_que_fallan_en_cancion(texto: str, letra: str, pos: Posicion
             # aposaré», el que suena cuatro veces es el segundo (Posado, 18-12-2026).
             citas = [v for c in citas_frase for v in c.split(" / ") if v.strip()]
             cuentas = [sum(1 for x in lineas if _plano(c) and _plano(c) in x) for c in citas]
-            if not any(c == n for c in cuentas):
+            if not any(c == n for c in cuentas) and not _veces_por_estructura(
+                    frase, n, letra):
                 motivo = (f"«{m.group(0)}» no cuadra con la letra: quítalo o di solo qué "
                           "estrofa vuelve, con sus números de ESTRUCTURA")
                 break

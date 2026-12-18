@@ -101,6 +101,16 @@ def _pick_spotlight_song(db, today: date, excluir: frozenset[int] = frozenset())
         # toca (David, 01-12-2026): se mide antes de proponer, como un «Cómo se hizo».
         # Medir cuesta (Google + LLM), así que se prueban pocas por semana; si ninguna
         # tiene material, esa semana no hay canción de la semana.
+        # Antes, lo que no cuesta nada: sin el sonido medido y tres datos de la grabación,
+        # no se propone (método 3, 18-12-2026).
+        from app.services.song_facts import datos_de_cancion, elegible_para_analisis
+        try:
+            datos = datos_de_cancion(db, cand)
+        except Exception as exc:  # noqa: BLE001 — sin datos, no es elegible
+            print(f"  spotlight «{cand.title}»: datos de la grabación fallaron: {exc}")
+            datos = []
+        if not elegible_para_analisis(datos):
+            continue
         if medidas >= SPOTLIGHT_MEDIDAS_MAX:
             break
         medidas += 1
