@@ -66,7 +66,7 @@ def _juzgar_con(monkeypatch, veredictos, *, repeticiones=None, metodo3=False):
 
     seq = iter(veredictos)
     monkeypatch.setattr(dg, "hechos_de_propuesta", lambda db, p: "")
-    monkeypatch.setattr(dg, "_juzgar", lambda db, p, hard: next(seq))
+    monkeypatch.setattr(dg, "_juzgar", lambda db, p, hard, **kw: next(seq))
     monkeypatch.setattr(dg, "generate_proposal_draft", regenera)
     monkeypatch.setattr(dg, "_corta", lambda p: False)
     monkeypatch.setattr(dg, "repeticiones_para_el_redactor",
@@ -321,7 +321,7 @@ def _limpiar_con(monkeypatch, veredictos, *, limpiar=True, cuerpo=CUERPO_466):
     vistos = []
     seq = iter(veredictos)
 
-    def juzgar(db, p, hard):
+    def juzgar(db, p, hard, **kw):
         vistos.append(p.body_md)
         j = next(seq)
         j.cuerpo = j.cuerpo or p.body_md
@@ -369,7 +369,7 @@ def test_juzgar_borrador_limpia_antes_de_decidir(monkeypatch):
     seq = iter([Juicio(False, "facts", ["Hammond"], 82, sin_confirmar=[HAMMOND]),
                 Juicio(True, None, [], 82)])
 
-    def juzgar(db, p, hard):
+    def juzgar(db, p, hard, **kw):
         j = next(seq)
         j.cuerpo = p.body_md
         return j
@@ -384,30 +384,53 @@ def test_juzgar_borrador_limpia_antes_de_decidir(monkeypatch):
 
 
 # --------------------------------------------------------------------------- #
-# Método 3 (18-12-2026): objetivo 78, hasta cuatro vueltas y tres juicios al final
+# Método 3 (18-12-2026): objetivo 78, hasta cuatro vueltas y la decisión de la medición
 # --------------------------------------------------------------------------- #
-def test_un_74_que_pasa_se_reescribe_hasta_el_objetivo(monkeypatch):
-    p, vistos = _juzgar_con(monkeypatch, [
-        Juicio(True, None, ["plana"], 74, "v0"),
-        Juicio(True, None, [], 80, "v1"),
-        Juicio(True, None, [], 78, "v1"),      # confirmación 1
-        Juicio(True, None, [], 82, "v1"),      # confirmación 2
-    ], metodo3=True)
-    assert vistos == ["plana"]
-    assert p.review_verdict == "pasa" and p.review_score == 82
+def test_decide_con_tres_juicios_del_texto_que_se_guarda(monkeypatch):
+    """Entre interiores: 58 en el bucle (borrador en crudo), 82/82/82 su versión tensada."""
+    from app.services import draft_generator as dg
+
+    vistos = []
+
+    def juzgar(db, p, hard, tensar=None):
+        vistos.append((p.body_md, tensar))
+        if tensar is False:
+            return Juicio(True, None, [], 82, "re-tensado")
+        return Juicio(True, None, ["plana"], 58, "tensado")
+
+    monkeypatch.setattr(dg, "MAX_REESCRITURAS_POR_TIPO", {})
+    monkeypatch.setattr(dg, "OBJETIVO_POR_TIPO", {})
+    monkeypatch.setattr(dg, "hechos_de_propuesta", lambda db, p: "")
+    monkeypatch.setattr(dg, "_juzgar", juzgar)
+    monkeypatch.setattr(dg, "_corta", lambda p: False)
+    monkeypatch.setattr(dg, "generate_proposal_draft", lambda *a, **k: False)
+    p = _propuesta(body_md="crudo")
+    dg.juzgar_borrador(None, p)
+    # Se juzga y se guarda la versión tensada, sin volver a tensarla.
+    assert vistos[1:] == [("tensado", False)] * 3
+    assert p.body_md == "tensado" and p.review_verdict == "pasa" and p.review_score == 82
 
 
-def test_una_confirmacion_que_no_pasa_lo_retiene(monkeypatch):
+def test_cuenta_el_peor_de_los_tres(monkeypatch):
     p, _ = _juzgar_con(monkeypatch, [
         Juicio(True, None, [], 80, "v0"),
-        Juicio(True, None, [], 78, "v0"),
-        Juicio(False, "rigor", ["no dice cómo suena"], 60, "v0"),
+        Juicio(True, None, [], 82, "x"), Juicio(True, None, [], 68, "x"),
+        Juicio(True, None, [], 80, "x"),
+    ], metodo3=True)
+    assert p.review_score == 68 and p.body_md == "v0"
+
+
+def test_un_juicio_que_no_pasa_lo_retiene(monkeypatch):
+    p, _ = _juzgar_con(monkeypatch, [
+        Juicio(True, None, [], 80, "v0"),
+        Juicio(True, None, [], 78, "x"),
+        Juicio(False, "rigor", ["no dice cómo suena"], 60, "x"),
     ], metodo3=True)
     assert p.review_verdict != "pasa"
 
 
-def test_lo_que_una_confirmacion_no_confirma_se_quita(monkeypatch):
-    """Cabezabajo, 18-12-2026: solo una tirada de tres cazó a Milindris."""
+def test_lo_que_un_juicio_no_confirma_se_quita(monkeypatch):
+    """Cabezabajo, 18-12-2026: solo un juicio de tres cazó a Milindris."""
     from app.services import draft_generator as dg
 
     milindris = "Milindris toca otro instrumento en «Cabezabajo»."
@@ -415,10 +438,10 @@ def test_lo_que_una_confirmacion_no_confirma_se_quita(monkeypatch):
               + milindris + " " + "Y vuelve la tempestad al final de cada estrofa. " * 6)
     seq = iter([Juicio(True, None, [], 80),
                 Juicio(False, "facts", ["sin confirmar"], 80, sin_confirmar=[milindris]),
-                Juicio(True, None, [], 80),
+                Juicio(True, None, [], 80), Juicio(True, None, [], 80),
                 Juicio(True, None, [], 82)])
 
-    def juzgar(db, p, hard):
+    def juzgar(db, p, hard, **kw):
         j = next(seq)
         j.cuerpo = p.body_md
         return j

@@ -332,10 +332,13 @@ MAX_REESCRITURAS = 2
 # daba 68. El listón no se toca: se apunta por encima para que un juicio peor no lo tumbe.
 MAX_REESCRITURAS_POR_TIPO = {"song-analysis": 4}
 OBJETIVO_POR_TIPO = {"song-analysis": 78}
-# Juicios de más sobre el texto final, como en la medición (pasa si pasan los tres). Con
-# uno solo se guardaba «pasa 74» un texto con «Milindris toca otro instrumento», que solo
-# cazó una tirada de tres (asesor, 18-12-2026).
-CONFIRMACIONES_POR_TIPO = {"song-analysis": 2}
+# La decisión de un análisis de canción es la de la medición (18-12-2026): tres juicios
+# sobre el texto QUE SE GUARDA, sin volver a tensarlo, y cuenta el peor. El bucle puntúa
+# el borrador en crudo y se guarda su versión tensada, que saca unos 20 puntos más
+# (Entre interiores: 58 en el bucle, 82/82/82 al final): con la nota del bucle salían
+# 6 y 3 de 8, no 7 y 7. Y una sola tirada guardaba «pasa 74» con «Milindris toca otro
+# instrumento», que solo cazó un juicio de tres.
+CONFIRMACIONES_POR_TIPO = {"song-analysis": 3}
 # Veces que se quitan las frases que el fact-check no confirma y se vuelve a juzgar.
 MAX_LIMPIEZAS_HECHOS = 2
 # Una pieza con listón que tras verificar se queda en menos de esto no tiene material
@@ -1298,15 +1301,46 @@ def con_nota(veredicto: dict, previas) -> dict:
     return {**veredicto, **conservar}
 
 
-def _juzgar(db, p: ContentProposal, hard: str):
+def _juzgar(db, p: ContentProposal, hard: str, *, tensar: bool | None = None):
     from app.services.blog_gates import cascada_en_seco
 
+    if tensar is None:
+        tensar = not escrita_por_historias(p)
     return cascada_en_seco(db, kind=p.kind, subject=(p.target_keyword or p.title or "").strip(),
                            title=p.title or "", body_md=p.body_md or "", hard_facts=hard,
                            tipo_pieza=tipo_pieza_de(p),
                            material_propio=material_propio_de_propuesta(db, p),
-                           tensar=not escrita_por_historias(p), cancion=cancion_de(db, p),
-                           letra=letra_de(db, p))
+                           tensar=tensar, cancion=cancion_de(db, p), letra=letra_de(db, p))
+
+
+def _confirmar(db, p: ContentProposal, hard: str, veces: int):
+    """`veces` juicios sobre el texto tal cual se va a guardar (sin tensar), y el peor
+    manda. Lo que un juicio no confirma se quita y ese juicio se repite; si la pieza se
+    quedaría corta, no se quita y cuenta el juicio que la frenó."""
+    from dataclasses import replace
+
+    from app.services.historias_disco import quitar_frases
+
+    juicios = []
+    for _ in range(veces):
+        j = _juzgar(db, p, hard, tensar=False)
+        if not j.pasa and j.bloquea == "facts" and j.sin_confirmar:
+            limpio = quitar_frases(p.body_md or "", j.sin_confirmar)
+            if limpio:
+                previo, p.body_md = p.body_md, limpio
+                if _corta(p):
+                    p.body_md = previo
+                else:
+                    logger.info("draft: propuesta %s sin %d frase(s) sin confirmar",
+                                p.id, len(j.sin_confirmar))
+                    j = _juzgar(db, p, hard, tensar=False)
+        logger.info("draft: propuesta %s confirmación: %s (%s)", p.id, j.score,
+                    "pasa" if j.pasa else j.bloquea)
+        juicios.append(j)
+        if not j.pasa:
+            break
+    peor = min(juicios, key=lambda j: (j.pasa, j.score or 0))
+    return replace(peor, cuerpo="")
 
 
 def letra_de(db, p: ContentProposal) -> str:
@@ -1519,14 +1553,11 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
         else:
             for k, v in previo.items():
                 setattr(p, k, v)
-    for _ in range(CONFIRMACIONES_POR_TIPO.get(tipo_pieza_de(p), 0)):
-        # Lo que una tirada no confirma se quita y se vuelve a juzgar; lo que no pasa por
-        # otro motivo, o baja del piso, no sale solo.
-        if not (reescribir and juicio.pasa and not bajo_el_piso(p, juicio)):
-            break
-        juicio = _juzgar_sin_lo_no_confirmado(db, p, hard)
-        logger.info("draft: propuesta %s confirmación: %s (%s)", p.id, juicio.score,
-                    "pasa" if juicio.pasa else juicio.bloquea)
+    confirmaciones = CONFIRMACIONES_POR_TIPO.get(tipo_pieza_de(p), 0)
+    if confirmaciones and reescribir and not corta:
+        if juicio.cuerpo:
+            p.body_md = juicio.cuerpo
+        juicio = _confirmar(db, p, hard, confirmaciones)
     if juicio.cuerpo and reescribir:
         # Con el recorte del foco y el tensado del juez. Con `reescribir=False` (el backlog
         # del cron) no se toca el texto: solo se juzga (es lo que se le dijo a David).
