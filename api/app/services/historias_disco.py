@@ -1340,6 +1340,98 @@ def fallos_de_lectura(texto: str, titulos: list[str]) -> list[str]:
     return fallos
 
 
+MIN_PARTES_LECTURA, MAX_PARTES_LECTURA = 3, 5
+
+
+def _clave_verso(s: str) -> str:
+    """Un verso sin puntuación: el modelo se come las comas y los «¿?» al citar."""
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", _plano(s))).strip()
+
+
+def validar_plan(partes: list, letra: str) -> tuple[list[dict], list[str]]:
+    """El plan de la lectura, comprobado contra la letra: cada cita son uno o dos versos
+    LITERALES (líneas enteras de la letra), ningún verso se repite y cada parte trae su
+    idea. Devuelve (partes limpias, fallos)."""
+    lineas = {_clave_verso(x): x.strip() for x in (letra or "").splitlines() if x.strip()}
+    limpias: list[dict] = []
+    fallos: list[str] = []
+    vistos: set[str] = set()
+    for p in partes or []:
+        if not isinstance(p, dict):
+            continue
+        cita = str(p.get("cita") or "").strip().strip("«»\"")
+        idea = str(p.get("idea") or "").strip()
+        versos = [v.strip() for v in re.split(r"\s*/\s*|\n", cita) if v.strip()]
+        if not versos or not idea:
+            fallos.append("cada parte necesita su cita y su idea")
+            continue
+        if len(versos) > 2:
+            fallos.append(f"«{cita[:50]}…»: como mucho dos versos por cita")
+            continue
+        planos = [_clave_verso(v) for v in versos]
+        if any(v not in lineas for v in planos):
+            fallos.append(f"«{cita[:60]}» no es una línea literal de la letra")
+            continue
+        if any(v in vistos for v in planos):
+            fallos.append(f"«{cita[:60]}» repite un verso de otra parte")
+            continue
+        vistos.update(planos)
+        limpias.append({"parte": str(p.get("parte") or "").strip(),
+                        "cita": " / ".join(lineas[v] for v in planos), "idea": idea})
+    if len(limpias) < MIN_PARTES_LECTURA:
+        fallos.append(f"hacen falta al menos {MIN_PARTES_LECTURA} partes válidas")
+    return limpias[:MAX_PARTES_LECTURA], fallos
+
+
+def plan_de_lectura(client, pieza: Pieza, bloque_letra: str, encargo: str,
+                    intentos: int = 3) -> list[dict]:
+    """Qué partes tiene la lectura, con qué cita y qué idea. Tercera muestra (18-12-2026):
+    pedirle «como mucho 6 citas» al redactor no bastaba (citaba 7-9 y repetía), así que
+    las citas se eligen aquí y el código las comprueba antes de escribir."""
+    from scripts.seo.generate_deep import _chat
+
+    fallos: list[str] = []
+    for _ in range(intentos):
+        extra = ("\nEL PLAN ANTERIOR TENÍA ESTOS FALLOS:\n- " + "\n- ".join(fallos)
+                 if fallos else "")
+        try:
+            data = _chat(client, (
+                f"Planifica la LECTURA DE LA LETRA de {pieza.objeto}.\n{_encargo(encargo)}"
+                f"Divide la canción en entre {MIN_PARTES_LECTURA} y {MAX_PARTES_LECTURA} "
+                "PARTES, en orden (cómo arranca, dónde gira, cómo acaba). Para cada parte:\n"
+                "- «cita»: UNO o DOS versos seguidos, copiados LITERALES de la [LETRA] (líneas "
+                "enteras, separadas por « / »), los que más dicen de esa parte. Ningún verso en "
+                "dos partes.\n"
+                "- «idea»: en una o dos frases, qué significa esa cita y cómo cambia respecto a "
+                "la parte anterior. Una lectura propia y concreta, sostenida por la cita: nada "
+                "de «metáfora poderosa» ni de lo que la letra no dice.\n"
+                f"{bloque_letra}\n"
+                'Devuelve JSON {"partes": [{"parte": "...", "cita": "...", "idea": "..."}]}'
+                + extra), max_tokens=1500, temp=0.4)
+        except Exception as exc:  # noqa: BLE001 — un fallo del modelo es un intento
+            fallos = [f"fallo técnico: {exc}"]
+            continue
+        partes, fallos = validar_plan(data.get("partes") or [], pieza.letra)
+        if len(partes) >= MIN_PARTES_LECTURA:
+            return partes
+    logger.info("[historias] «%s»: sin plan de lectura: %s", pieza.titulo,
+                " || ".join(fallos)[:800])
+    return []
+
+
+def citas_fuera_del_plan(texto: str, plan: list[dict], titulos: list[str]) -> list[str]:
+    """Un verso citado en la lectura que no está en su plan."""
+    permitidos = {_clave_verso(v) for p in plan for v in p["cita"].split(" / ")}
+    planos_titulos = {_plano(t) for t in titulos}
+    fuera = []
+    for c in _CITA.findall(texto):
+        if _plano(c) in planos_titulos:
+            continue
+        if any(_clave_verso(v) not in permitidos for v in c.split(" / ") if v.strip()):
+            fuera.append(f"«{c[:60]}» no está entre las citas del plan: quítala")
+    return fuera
+
+
 def datos_musicales(db, song) -> list:
     """Las líneas de `song_facts` que cuentan cómo está hecha la canción."""
     try:
@@ -1408,6 +1500,11 @@ def escribir_cancion(db, client, song, album, historias: list[Historia], *,
     # delante: en la segunda muestra (18-12) los contaba aquí y otra vez en «cómo está
     # hecha», y el juez lo tumbaba por repetir. Tampoco verso a verso: encadenaba unos 20
     # versos en pares solapados («A / B», «B / C») y el juez lo leía como paráfrasis.
+    plan = plan_de_lectura(client, pieza, bloque_letra, encargo)
+    if not plan:
+        return None
+    guion = "\n".join(f"{i}. ({p['parte']}) cita «{p['cita']}» — {p['idea']}"
+                       for i, p in enumerate(plan, 1))
     letra_md, datos = _seccion(client, (
         f"Escribe la LECTURA DE LA LETRA de {pieza.objeto}: el corazón de un análisis de "
         "canción. Dos secciones, cada una con «## » y un encabezado natural (como lo "
@@ -1415,27 +1512,23 @@ def escribir_cancion(db, client, song, album, historias: list[Historia], *,
         f"{_encargo(encargo)}"
         "INSTRUCCIONES:\n"
         "- 250-400 palabras entre las dos.\n"
-        "- Organízala por PARTES de la canción (cómo arranca, dónde gira, cómo acaba), NO "
-        "verso a verso. En cada parte: UNA cita y lo que significa, y cómo cambia respecto a "
-        "lo anterior. Lo que no vayas a interpretar, no lo cites ni lo resumas.\n"
-        f"- Entre cuatro y {MAX_CITAS_LECTURA} citas en TOTAL, cada una de uno o dos versos "
-        "seguidos y LITERALES de la [LETRA], entre «» y presentada como verso («canta», «el "
-        "verso», «el estribillo»). Cada verso se cita UNA sola vez: nunca encadenes citas "
-        "que se solapan.\n"
-        "- Cada interpretación va pegada a la cita que la sostiene. Si no puedes citar el "
-        "verso que la sostiene, no la escribas. La lectura nace de los versos, no de tópicos "
-        "(«metáfora poderosa», «símbolo de»).\n"
-        "- Es la lectura de un fan que se la sabe: di con claridad lo que cuenta y lo que "
-        "significa. NUNCA digas lo que la letra no dice, no aclara o no explica, ni que "
-        "admite varias lecturas: elige la tuya y sostenla con los versos.\n"
+        "- Sigue ESTE PLAN, en su orden: cada parte con SU cita, entre «» y presentada como "
+        "verso («canta», «el verso», «el estribillo»), y su idea desarrollada en tu voz.\n"
+        "- NO cites ningún otro verso ni repitas una cita. Lo que no está en el plan, no lo "
+        "cites ni lo resumas.\n"
+        "- Cada interpretación va pegada a su cita. La lectura nace de los versos, no de "
+        "tópicos («metáfora poderosa», «símbolo de»).\n"
+        "- NUNCA digas lo que la letra no dice, no aclara o no explica, ni que admite varias "
+        "lecturas.\n"
         "- Nada de fuera de la letra: ni fechas, ni personas, ni cómo se compuso, ni cómo "
-        "suena, ni qué estrofa se repite, ni qué pista es (todo eso va en otras secciones). "
-        "No cuentes cuántas veces suena un verso.\n"
+        "suena, ni qué estrofa se repite, ni qué pista es. No cuentes cuántas veces suena "
+        "un verso.\n"
         f"- {_REGLAS_VOZ}\n"
-        f"{bloque_letra}\n\n"
+        f"PLAN:\n{guion}\n\n{bloque_letra}\n\n"
         'Devuelve JSON {"body_md": "...", "datos": ["cada verso o idea que has usado"]}'),
-        bloque_letra, titulos, max_tokens=2500, db=db, versos=pieza.letra,
-        extra_check=lambda t: comprobar(t) + fallos_de_lectura(t, titulos))
+        bloque_letra, titulos, max_tokens=2500, db=db, versos=pieza.letra, intentos=3,
+        extra_check=lambda t: (comprobar(t) + fallos_de_lectura(t, titulos)
+                               + citas_fuera_del_plan(t, plan, titulos)))
     if not letra_md:
         logger.info("[historias] «%s»: la lectura de la letra no salió limpia", song.title)
         return None

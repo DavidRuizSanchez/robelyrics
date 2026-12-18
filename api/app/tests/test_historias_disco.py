@@ -887,6 +887,8 @@ def _cancion_v2(monkeypatch, *, musica=(), letra_sale=True):
     monkeypatch.setattr(hd, "datos_musicales", lambda db, s: list(musica))
     monkeypatch.setattr("app.services.robe_facts.discography", lambda db: [])
     monkeypatch.setattr(hd, "limpiar_seccion", lambda db, t: (t, []))
+    monkeypatch.setattr(hd, "plan_de_lectura", lambda *a, **k: [
+        {"parte": "arranque", "cita": "Correcaminos, estate al loro", "idea": "aviso"}] * 3)
     prompts = []
 
     def _sec(c, prompt, *a, **k):
@@ -1082,3 +1084,45 @@ def test_la_letra_no_lleva_estructura_ni_pista_y_la_entradilla_no_da_la_pista(mo
     assert "5 estrofas" in next(p for p in prompts if "CÓMO ESTÁ HECHA" in p)
     entradilla = next(p for p in prompts if "ENTRADILLA" in p)
     assert "pista 11" not in entradilla and "«Agila» (1996)" in entradilla
+
+
+LETRA_STANDBY = ("Vive mirando una estrella\nSiempre en estado de espera\n"
+                 "Bebe a la noche ginebra\nPara encontrarse con ella\n"
+                 "Sueña con su calavera\nY viene un perro, y se la lleva")
+
+
+def test_el_plan_de_lectura_se_comprueba_contra_la_letra():
+    """Tercera muestra (18-12-2026): pedir «como mucho 6 citas» no bastaba. Las citas se
+    eligen en un plan y el código las comprueba antes de escribir."""
+    bueno = [{"parte": "arranque", "cita": "Vive mirando una estrella / Siempre en estado "
+              "de espera", "idea": "la espera como forma de vida"},
+             {"parte": "giro", "cita": "Bebe a la noche ginebra", "idea": "la bebida"},
+             # Sin la coma y con otra mayúscula: es el mismo verso.
+             {"parte": "final", "cita": "y viene un perro y se la lleva", "idea": "la pérdida"}]
+    partes, fallos = hd.validar_plan(bueno, LETRA_STANDBY)
+    assert len(partes) == 3 and fallos == []
+    assert partes[2]["cita"] == "Y viene un perro, y se la lleva"   # la línea de la letra
+
+    malo = bueno + [{"parte": "x", "cita": "Siempre en estado de espera", "idea": "otra"},
+                    {"parte": "y", "cita": "Un verso que no existe", "idea": "inventado"},
+                    {"parte": "z", "cita": "Sueña con su calavera / Y viene un perro, y se "
+                     "la lleva / Vive mirando una estrella", "idea": "tres versos"},
+                    {"parte": "w", "cita": "Para encontrarse con ella", "idea": ""}]
+    partes, fallos = hd.validar_plan(malo, LETRA_STANDBY)
+    assert len(partes) == 3
+    assert any("repite" in f for f in fallos) and any("literal" in f for f in fallos)
+    assert any("dos versos" in f for f in fallos) and any("su idea" in f for f in fallos)
+    assert hd.validar_plan(bueno[:2], LETRA_STANDBY)[1]   # menos de tres partes
+
+
+def test_la_lectura_solo_cita_lo_del_plan():
+    plan = [{"parte": "a", "cita": "Vive mirando una estrella", "idea": "x"}]
+    assert hd.citas_fuera_del_plan("En «Standby» canta «Vive mirando una estrella».", plan,
+                                   ["Standby"]) == []
+    assert hd.citas_fuera_del_plan("Canta «Bebe a la noche ginebra».", plan, ["Standby"])
+
+
+def test_sin_plan_de_lectura_no_hay_analisis(monkeypatch):
+    _cancion_v2(monkeypatch)
+    monkeypatch.setattr(hd, "plan_de_lectura", lambda *a, **k: [])
+    assert hd.escribir_cancion(_Db(), None, _Song(), _Album(), [], hechos_duros="") is None
