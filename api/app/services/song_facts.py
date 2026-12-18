@@ -439,13 +439,23 @@ def estructura_de_cancion(db, song) -> DatoCancion | None:
 # David, 18-12-2026). En dos tandas con el redactor viejo, las que pasaban tenían el sonido
 # medido; Menamoro, Jesucristo García y Viajando no pasaron nunca: sin sonido, o con solo
 # la tonalidad, no hay de dónde sacar cómo suena sin inventarlo.
-MIN_DATOS_ANALISIS = 3
-_CAMPOS_ANALISIS = {"musicos", "musicos_disco", "grabacion", "estructura", "sonido"}
+# Lo medido el 18-12-2026 (7 de 8 en dos tandas) eran canciones con los cuatro datos y
+# un momento de sonido ligado a la canción; con solo la tonalidad (Viajando) no hay cómo
+# suena. Si se quiere bajar a tres, medir antes una muestra de tres.
+MIN_DATOS_ANALISIS = 4
+_CAMPOS_ANALISIS = {"musicos", "grabacion", "estructura", "sonido"}
+
+
+def _tiene_momento(dato: DatoCancion) -> bool:
+    """El sonido trae algo más que la ficha (tonalidad y tempo van al final y empiezan
+    por «la grabación»: ver `song_audio.sonido`)."""
+    return bool(dato.valor) and not dato.valor.startswith("la grabación ")
 
 
 def elegible_para_analisis(datos: list[DatoCancion]) -> bool:
-    campos = {d.campo for d in datos} & _CAMPOS_ANALISIS
-    return "sonido" in campos and len(campos) >= MIN_DATOS_ANALISIS
+    campos = {("musicos" if d.campo == "musicos_disco" else d.campo) for d in datos}
+    return (len(campos & _CAMPOS_ANALISIS) >= MIN_DATOS_ANALISIS
+            and any(d.campo == "sonido" and _tiene_momento(d) for d in datos))
 
 
 def datos_de_cancion(db, song, *, refrescar: bool = False) -> list[DatoCancion]:

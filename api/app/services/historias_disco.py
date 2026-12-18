@@ -1331,8 +1331,9 @@ def frases_que_fallan_en_cancion(texto: str, letra: str, pos: Posicion
             # aposaré», el que suena cuatro veces es el segundo (Posado, 18-12-2026).
             citas = [v for c in citas_frase for v in c.split(" / ") if v.strip()]
             cuentas = [sum(1 for x in lineas if _plano(c) and _plano(c) in x) for c in citas]
-            if not any(c == n for c in cuentas) and not _veces_por_estructura(
-                    frase, n, letra):
+            # Por estructura solo sin cita: con cita, cuenta el verso citado.
+            if not any(c == n for c in cuentas) and not (
+                    not citas_frase and _veces_por_estructura(frase, n, letra)):
                 motivo = (f"«{m.group(0)}» no cuadra con la letra: quítalo o di solo qué "
                           "estrofa vuelve, con sus números de ESTRUCTURA")
                 break

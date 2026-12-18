@@ -42,8 +42,20 @@ def test_bajo_el_piso():
     assert not bajo_el_piso(_propuesta(kind="album-anniversary"), Juicio(True, None, [], 58))
 
 
-def _juzgar_con(monkeypatch, veredictos, *, repeticiones=None):
+def _sin_metodo3(monkeypatch):
+    """Los tests de antes del método 3 (18-12-2026): dos vueltas, piso 70 y un juicio."""
     from app.services import draft_generator as dg
+
+    monkeypatch.setattr(dg, "MAX_REESCRITURAS_POR_TIPO", {})
+    monkeypatch.setattr(dg, "OBJETIVO_POR_TIPO", {})
+    monkeypatch.setattr(dg, "CONFIRMACIONES_POR_TIPO", {})
+
+
+def _juzgar_con(monkeypatch, veredictos, *, repeticiones=None, metodo3=False):
+    from app.services import draft_generator as dg
+
+    if not metodo3:
+        _sin_metodo3(monkeypatch)
 
     vistos = []
 
@@ -362,9 +374,58 @@ def test_juzgar_borrador_limpia_antes_de_decidir(monkeypatch):
         j.cuerpo = p.body_md
         return j
 
+    _sin_metodo3(monkeypatch)
     monkeypatch.setattr(dg, "hechos_de_propuesta", lambda db, p: "")
     monkeypatch.setattr(dg, "_juzgar", juzgar)
     monkeypatch.setattr(dg, "_corta", lambda p: False)
     p = _propuesta(body_md=CUERPO_466)
     dg.juzgar_borrador(None, p)
     assert p.review_verdict == "pasa" and "Hammond" not in p.body_md
+
+
+# --------------------------------------------------------------------------- #
+# Método 3 (18-12-2026): objetivo 78, hasta cuatro vueltas y tres juicios al final
+# --------------------------------------------------------------------------- #
+def test_un_74_que_pasa_se_reescribe_hasta_el_objetivo(monkeypatch):
+    p, vistos = _juzgar_con(monkeypatch, [
+        Juicio(True, None, ["plana"], 74, "v0"),
+        Juicio(True, None, [], 80, "v1"),
+        Juicio(True, None, [], 78, "v1"),      # confirmación 1
+        Juicio(True, None, [], 82, "v1"),      # confirmación 2
+    ], metodo3=True)
+    assert vistos == ["plana"]
+    assert p.review_verdict == "pasa" and p.review_score == 82
+
+
+def test_una_confirmacion_que_no_pasa_lo_retiene(monkeypatch):
+    p, _ = _juzgar_con(monkeypatch, [
+        Juicio(True, None, [], 80, "v0"),
+        Juicio(True, None, [], 78, "v0"),
+        Juicio(False, "rigor", ["no dice cómo suena"], 60, "v0"),
+    ], metodo3=True)
+    assert p.review_verdict != "pasa"
+
+
+def test_lo_que_una_confirmacion_no_confirma_se_quita(monkeypatch):
+    """Cabezabajo, 18-12-2026: solo una tirada de tres cazó a Milindris."""
+    from app.services import draft_generator as dg
+
+    milindris = "Milindris toca otro instrumento en «Cabezabajo»."
+    cuerpo = ("La canción abre con la tempestad y no la suelta en toda la letra. " * 6
+              + milindris + " " + "Y vuelve la tempestad al final de cada estrofa. " * 6)
+    seq = iter([Juicio(True, None, [], 80),
+                Juicio(False, "facts", ["sin confirmar"], 80, sin_confirmar=[milindris]),
+                Juicio(True, None, [], 80),
+                Juicio(True, None, [], 82)])
+
+    def juzgar(db, p, hard):
+        j = next(seq)
+        j.cuerpo = p.body_md
+        return j
+
+    monkeypatch.setattr(dg, "hechos_de_propuesta", lambda db, p: "")
+    monkeypatch.setattr(dg, "_juzgar", juzgar)
+    monkeypatch.setattr(dg, "_corta", lambda p: False)
+    p = _propuesta(body_md=cuerpo)
+    dg.juzgar_borrador(None, p)
+    assert p.review_verdict == "pasa" and "Milindris" not in p.body_md

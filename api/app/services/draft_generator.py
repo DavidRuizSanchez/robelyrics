@@ -332,6 +332,10 @@ MAX_REESCRITURAS = 2
 # daba 68. El listón no se toca: se apunta por encima para que un juicio peor no lo tumbe.
 MAX_REESCRITURAS_POR_TIPO = {"song-analysis": 4}
 OBJETIVO_POR_TIPO = {"song-analysis": 78}
+# Juicios de más sobre el texto final, como en la medición (pasa si pasan los tres). Con
+# uno solo se guardaba «pasa 74» un texto con «Milindris toca otro instrumento», que solo
+# cazó una tirada de tres (asesor, 18-12-2026).
+CONFIRMACIONES_POR_TIPO = {"song-analysis": 2}
 # Veces que se quitan las frases que el fact-check no confirma y se vuelve a juzgar.
 MAX_LIMPIEZAS_HECHOS = 2
 # Una pieza con listón que tras verificar se queda en menos de esto no tiene material
@@ -1515,6 +1519,14 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
         else:
             for k, v in previo.items():
                 setattr(p, k, v)
+    for _ in range(CONFIRMACIONES_POR_TIPO.get(tipo_pieza_de(p), 0)):
+        # Lo que una tirada no confirma se quita y se vuelve a juzgar; lo que no pasa por
+        # otro motivo, o baja del piso, no sale solo.
+        if not (reescribir and juicio.pasa and not bajo_el_piso(p, juicio)):
+            break
+        juicio = _juzgar_sin_lo_no_confirmado(db, p, hard)
+        logger.info("draft: propuesta %s confirmación: %s (%s)", p.id, juicio.score,
+                    "pasa" if juicio.pasa else juicio.bloquea)
     if juicio.cuerpo and reescribir:
         # Con el recorte del foco y el tensado del juez. Con `reescribir=False` (el backlog
         # del cron) no se toca el texto: solo se juzga (es lo que se le dijo a David).
