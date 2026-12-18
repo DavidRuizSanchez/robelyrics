@@ -962,6 +962,9 @@ def test_cuantas_veces_suena_un_verso_se_cuenta_en_la_letra():
                                 pos) == []
     assert hd.fallos_de_cancion("«Y en los nenúfares me aposaré» se repite cuatro veces "
                                 "seguidas.", letra, pos)
+    # Cuenta cualquier verso de la cita, no solo el primero.
+    assert hd.fallos_de_cancion("«Sucio, miro suave y luego rompo / Y en los nenúfares me "
+                                "aposaré» suena dos veces.", letra, pos) == []
     # Sin el verso al lado no se puede contar: fuera.
     assert hd.fallos_de_cancion("La frase vuelve tres veces.", letra, pos)
 
@@ -1126,3 +1129,19 @@ def test_sin_plan_de_lectura_no_hay_analisis(monkeypatch):
     _cancion_v2(monkeypatch)
     monkeypatch.setattr(hd, "plan_de_lectura", lambda *a, **k: [])
     assert hd.escribir_cancion(_Db(), None, _Song(), _Album(), [], hechos_duros="") is None
+
+
+def test_una_frase_sobre_otra_cancion_no_se_mira_por_su_posicion():
+    pos = hd.Posicion(2, 10, "", otros=("El hombre pájaro", "Nada que perder"))
+    assert hd.fallos_de_cancion("Va tras «El hombre pájaro», que abre el disco.", "", pos) == []
+    assert hd.fallos_de_cancion("«Viajando por el interior» abre el disco.", "", pos)
+
+
+def test_el_redactor_de_fichas_pierde_solo_la_frase_que_falla():
+    pos = hd.Posicion(2, 10, "")
+    texto = ("Primera frase con su sustancia y sus versos. «Viajando por el interior» abre el "
+             "disco con un ay. Tercera frase que se queda. Cuarta frase que también se queda.")
+    limpio, quitadas = hd.limpiar_cancion(texto, "", pos)
+    assert "abre el disco" not in limpio and "Tercera frase" in limpio
+    assert quitadas and "pista 2" in quitadas[0]
+    assert hd.limpiar_cancion("Nada que quitar aquí.", "", pos) == ("Nada que quitar aquí.", [])

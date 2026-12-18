@@ -129,7 +129,8 @@ def recorte_pierde_lo_exigido(original: str, recortado: str, hard_facts: str, ls
 def cascada_en_seco(db, *, kind: str, subject: str, title: str, body_md: str,
                     hard_facts: str = "", tipo_pieza: str | None = None,
                     usar_web: bool = True, material_propio: str = "",
-                    tensar: bool = True, foco: bool = True, cancion: str = "") -> Juicio:
+                    tensar: bool = True, foco: bool = True, cancion: str = "",
+                    letra: str = "") -> Juicio:
     from app.services.editorial_review import review, sin_juicio
     from app.services.focus_check import check_focus
     from app.services.piece_checklist import liston
@@ -160,7 +161,7 @@ def cascada_en_seco(db, *, kind: str, subject: str, title: str, body_md: str,
     # después se rechazó tres de tres veces (asesor, 18-11-2026).
     def _tirada():
         t = review(cuerpo, kind=kind, subject=subject, material=hard_facts or None,
-                   no_consta=lst.para_el_juez() if lst else "")
+                   no_consta=lst.para_el_juez() if lst else "", letra=letra)
         if sin_juicio(t):
             # Sin clave o con el LLM caído, `review` deja pasar. Al preparar eso no es un
             # juicio, y guardarlo como «pasa» haría que el día D no juzgara nunca.

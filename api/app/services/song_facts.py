@@ -333,6 +333,8 @@ def datos_del_disco_por_pista(db, album, *, refrescar: bool = False) -> dict:
 MIN_HUECO_S = 12      # segundos de más sobre el ritmo habitual entre versos
 MIN_ENTRADA_S = 8     # una voz que entra antes no es una intro que contar
 MIN_CIERRE_S = 15
+MIN_RACHA = 3         # un verso cantado tantas veces seguidas se cuenta
+_VECES_TXT = {3: "tres", 4: "cuatro", 5: "cinco", 6: "seis"}
 _ANOTACION = re.compile(r"^\s*[\[*(].*[\]*)]\s*$")
 
 
@@ -371,7 +373,10 @@ def estructura(lineas: list[tuple[int, str, int | None]], duracion: int | None
 
     for inicio, grupos in por_inicio.items():
         if len(grupos) == 1:
-            partes.append(f"{_num(grupos[0])} estrofa son la misma, la que empieza «{inicio}»")
+            # «Son la misma, la que empieza…»: el juez lo leía como que solo se repetía el
+            # arranque, y el redactor citaba de más (Menamoro, 18-12-2026).
+            partes.append(f"{_num(grupos[0])} estrofa son idénticas de principio a fin "
+                          f"(empiezan «{inicio}»)")
             continue
         # Dos bloques repetidos que empiezan igual y cambian después (So payaso: la 2.ª=4.ª
         # y la 6.ª=8.ª). Dichos por separado con el mismo inicio, el redactor leía dos
@@ -381,6 +386,20 @@ def estructura(lineas: list[tuple[int, str, int | None]], duracion: int | None
                    else f"{_num(g)} son iguales" for g in grupos]
         partes.append(f"{_num(todas)} estrofa empiezan igual, «{inicio}», pero no son "
                       f"todas idénticas: {', y '.join(iguales)}")
+    # Un verso que se canta varias veces seguidas dentro de su estrofa (Posado: el último
+    # de la primera, cuatro veces). Sin el dato, el juez tumbaba «cuatro veces» por no
+    # poder comprobarlo y el redactor lo contaba a ojo (18-12-2026).
+    for e in orden:
+        racha_txt, racha = None, 0
+        filas = [t for ee, t, _ in versos if ee == e] + [None]
+        for t in filas:
+            if t is not None and racha_txt is not None and _norm(t) == _norm(racha_txt):
+                racha += 1
+                continue
+            if racha >= MIN_RACHA:
+                partes.append(f"en la {orden.index(e) + 1}.ª estrofa, «{racha_txt}» se canta "
+                              f"{_VECES_TXT.get(racha, racha)} veces seguidas")
+            racha_txt, racha = t, 1
     tiempos = [(t, s) for _, t, s in versos if s is not None]
     if len(tiempos) >= 0.7 * len(versos):
         if tiempos[0][1] >= MIN_ENTRADA_S:

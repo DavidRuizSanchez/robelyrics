@@ -1234,6 +1234,7 @@ class Posicion:
     pista: int | None
     total: int | None
     texto: str          # la frase afirmable, o ""
+    otros: tuple[str, ...] = ()   # los demás títulos del disco
 
 
 def posicion_en_disco(db, song, album) -> Posicion:
@@ -1264,7 +1265,8 @@ def posicion_en_disco(db, song, album) -> Posicion:
         vecinas.append(f"después va «{por_pista[pista + 1]}»")
     if vecinas:
         frase += "; " + " y ".join(vecinas)
-    return Posicion(pista, total, frase + ".")
+    otros = tuple(t for n, t in por_pista.items() if n != pista)
+    return Posicion(pista, total, frase + ".", otros)
 
 
 _NUMERO = {"una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7,
@@ -1287,32 +1289,60 @@ def _frases(texto: str) -> list[str]:
     return [f for f in re.split(r"(?<=[.!?])\s+|\n+", texto) if f.strip()]
 
 
-def fallos_de_cancion(texto: str, letra: str, pos: Posicion) -> list[str]:
-    """Lo que se puede comprobar por texto y el juez tumbaba por rigor: cuántas veces
-    suena un verso (contado en la letra) y qué pista es la canción (contado en la BD)."""
-    fallos: list[str] = []
+def frases_que_fallan_en_cancion(texto: str, letra: str, pos: Posicion
+                                 ) -> list[tuple[str, str]]:
+    """(frase, motivo) de lo que se puede comprobar por texto y el juez tumbaba por rigor:
+    cuántas veces suena un verso (contado en la letra) y qué pista es la canción (contado
+    en la BD). Una frase que nombra otra canción del disco no se mira por su posición: «va
+    tras «El hombre pájaro», que abre el disco» es cierto."""
+    fallos: list[tuple[str, str]] = []
     lineas = [_plano(x) for x in (letra or "").splitlines() if x.strip()]
+    otros = {_plano(t) for t in pos.otros}
     for frase in _frases(texto):
+        citas_frase = _CITA.findall(frase)
+        motivo = ""
         for m in _VECES.finditer(frase):
             n = m.group(1).lower()
             n = int(n) if n.isdigit() else _NUMERO[n]
-            citas = [c.split(" / ")[0] for c in _CITA.findall(frase)]
+            # Cada verso de cada cita: en «Pegando brincos… / Y en los nenúfares me
+            # aposaré», el que suena cuatro veces es el segundo (Posado, 18-12-2026).
+            citas = [v for c in citas_frase for v in c.split(" / ") if v.strip()]
             cuentas = [sum(1 for x in lineas if _plano(c) and _plano(c) in x) for c in citas]
             if not any(c == n for c in cuentas):
-                fallos.append(f"«{m.group(0)}» no cuadra con la letra: quítalo o di solo qué "
-                              "estrofa vuelve, con sus números de ESTRUCTURA")
+                motivo = (f"«{m.group(0)}» no cuadra con la letra: quítalo o di solo qué "
+                          "estrofa vuelve, con sus números de ESTRUCTURA")
                 break
-        if pos.pista:
+        if not motivo and pos.pista and not any(_plano(c) in otros for c in citas_frase):
             if _ABRE.search(frase) and pos.pista != 1:
-                fallos.append(f"la canción NO abre el disco: es la pista {pos.pista}")
-            if _CIERRA.search(frase) and pos.pista != pos.total:
-                fallos.append(f"la canción NO cierra el disco: es la pista {pos.pista}"
-                              + (f" de {pos.total}" if pos.total else ""))
-            for m in _PISTA_N.finditer(frase):
-                n = int(m.group(1)) if m.group(1) else _ORDINAL[m.group(2).lower()]
-                if n != pos.pista and "estrofa" not in frase[max(0, m.start() - 20):m.start()]:
-                    fallos.append(f"«{m.group(0)}»: la canción es la pista {pos.pista}")
+                motivo = f"la canción NO abre el disco: es la pista {pos.pista}"
+            elif _CIERRA.search(frase) and pos.pista != pos.total:
+                motivo = (f"la canción NO cierra el disco: es la pista {pos.pista}"
+                          + (f" de {pos.total}" if pos.total else ""))
+            else:
+                for m in _PISTA_N.finditer(frase):
+                    n = int(m.group(1)) if m.group(1) else _ORDINAL[m.group(2).lower()]
+                    if n != pos.pista and "estrofa" not in frase[max(0, m.start() - 20):
+                                                                 m.start()]:
+                        motivo = f"«{m.group(0)}»: la canción es la pista {pos.pista}"
+                        break
+        if motivo:
+            fallos.append((frase.strip(), motivo))
     return fallos
+
+
+def fallos_de_cancion(texto: str, letra: str, pos: Posicion) -> list[str]:
+    return [m for _, m in frases_que_fallan_en_cancion(texto, letra, pos)]
+
+
+def limpiar_cancion(texto: str, letra: str, pos: Posicion) -> tuple[str, list[str]]:
+    """El cuerpo sin las frases que fallan esas comprobaciones (para el redactor de fichas,
+    que no reescribe por secciones). Si no se pueden quitar limpias, el texto se queda
+    como está y el juez decide."""
+    malas = frases_que_fallan_en_cancion(texto, letra, pos)
+    if not malas:
+        return texto, []
+    limpio = quitar_frases(texto, [f for f, _ in malas])
+    return (limpio, [f"{f} → {m}" for f, m in malas]) if limpio else (texto, [])
 
 
 MAX_CITAS_LECTURA = 6

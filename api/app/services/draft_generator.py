@@ -277,6 +277,17 @@ def _deep_body(
         if _quitadas or _confesiones:
             logger.info("[draft] limpieza: %d frase(s) de fuentes/metatexto, %d confesión(es)",
                         len(_quitadas), len(_confesiones))
+        if tipo_pieza == "song-analysis" and entity_type == "song":
+            # Cuántas veces suena un verso y qué pista es: lo que el juez tumbaba por rigor
+            # («cuatro veces seguidas», «abre el disco» siendo la pista 2, 18-12-2026). Se
+            # quita la frase; `_polish` reescribe sin verificar, así que va después.
+            from app.services import historias_disco
+            pos = historias_disco.posicion_en_disco(
+                db, entity, db.get(Album, entity.album_id) if entity.album_id else None)
+            body, _fuera = historias_disco.limpiar_cancion(body, entity.lyrics_clean or "",
+                                                           pos)
+            if _fuera:
+                logger.info("[draft] guardas de canción: fuera %s", " || ".join(_fuera)[:800])
         if len(body.strip()) < 300:
             return None
         meta = _news_meta(subject, body)
@@ -1284,7 +1295,20 @@ def _juzgar(db, p: ContentProposal, hard: str):
                            title=p.title or "", body_md=p.body_md or "", hard_facts=hard,
                            tipo_pieza=tipo_pieza_de(p),
                            material_propio=material_propio_de_propuesta(db, p),
-                           tensar=not escrita_por_historias(p), cancion=cancion_de(db, p))
+                           tensar=not escrita_por_historias(p), cancion=cancion_de(db, p),
+                           letra=letra_de(db, p))
+
+
+def letra_de(db, p: ContentProposal) -> str:
+    """La letra de la canción de un análisis de canción, o "" en cualquier otra pieza: el
+    juez la necesita para no tumbar lecturas que están en ella (18-12-2026)."""
+    if tipo_pieza_de(p) != "song-analysis" or not getattr(p, "source_id", None):
+        return ""
+    try:
+        song = db.get(Song, p.source_id)
+    except Exception:  # noqa: BLE001 — sin la canción, el juez sigue como antes
+        return ""
+    return (song.lyrics_clean or "") if song is not None else ""
 
 
 def cancion_de(db, p: ContentProposal) -> str:

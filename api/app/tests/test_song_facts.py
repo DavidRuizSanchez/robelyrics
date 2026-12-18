@@ -122,8 +122,8 @@ def test_la_estructura_sale_de_la_letra_sincronizada():
     assert d is not None and d.campo == "estructura"
     v = d.valor
     assert v.startswith("4 estrofas")  # la acotación «*Robe tosiendo*» no es estrofa
-    assert ("la 2.ª y la 4.ª estrofa son la misma, la que empieza «¿Quién me registra en "
-            "los controles? / ¿Dónde esta el dedo acusador?»") in v
+    assert ("la 2.ª y la 4.ª estrofa son idénticas de principio a fin (empiezan «¿Quién me "
+            "registra en los controles? / ¿Dónde esta el dedo acusador?»)") in v
     assert "la voz entra en el 0:33" in v
     assert "del 0:47 al 1:04" in v and "del 1:38 al 1:54" in v and "del 2:07 al 2:24" in v
     assert "solo" not in v and "guitarra" not in v  # un hueco no dice qué suena
@@ -135,7 +135,7 @@ def test_sin_tiempos_no_se_inventa_el_ritmo():
     sin = [(e, t, None) for e, t, _ in MENAMORO_LINEAS]
     v = sf.estructura(sin, 190).valor
     assert "voz entra" not in v and "sin un verso nuevo" not in v
-    assert "son la misma" in v
+    assert "son idénticas de principio a fin" in v
     assert sf.estructura(sin[:3], 190) is None
 
 
@@ -157,4 +157,18 @@ def test_dos_bloques_que_empiezan_igual_se_cuentan_juntos():
     assert ("la 2.ª, la 4.ª, la 6.ª y la 8.ª estrofa empiezan igual, «So payaso / Y me "
             "tiemblan los pies a su lado», pero no son todas idénticas: la 2.ª es igual que "
             "la 4.ª, y la 6.ª es igual que la 8.ª") in v
-    assert "son la misma" not in v
+    assert "de principio a fin" not in v
+
+
+def test_un_verso_cantado_varias_veces_seguidas_se_cuenta():
+    """Posado: el último verso de la primera estrofa va cuatro veces seguidas. Sin el dato
+    el juez tumbaba «cuatro veces» por no poder comprobarlo (18-12-2026)."""
+    lineas = [(0, "¿Y qué me importa si te marchas mañana?", None),
+              (0, "Pegando brincos me iré como una rana", None)]
+    lineas += [(0, "Y en los nenúfares me aposaré", None)] * 4
+    lineas += [(1, "Sucio, miro suave y luego rompo", None), (1, "Y calma", None),
+               (1, "Dos veces", None), (1, "Dos veces", None)]
+    v = sf.estructura(lineas, None).valor
+    assert "en la 1.ª estrofa, «Y en los nenúfares me aposaré» se canta cuatro veces " \
+           "seguidas" in v
+    assert "«Dos veces» se canta" not in v   # dos seguidas no se cuentan
