@@ -142,3 +142,19 @@ def test_sin_tiempos_no_se_inventa_el_ritmo():
 def test_el_cierre_se_dice_aproximado():
     v = sf.estructura(MENAMORO_LINEAS, 230).valor
     assert "tras el último verso (arranca en el 2:58) quedan unos 50 segundos" in v
+
+
+def test_dos_bloques_que_empiezan_igual_se_cuentan_juntos():
+    """So payaso: la 2.ª=4.ª y la 6.ª=8.ª empiezan igual y cambian después. Dichos por
+    separado con el mismo inicio, el redactor leía otra cosa (18-12-2026)."""
+    a = ["So payaso", "Y me tiemblan los pies a su lado", "Y le doy lo que quiere"]
+    b = ["So payaso", "Y me tiemblan los pies a su lado", "Y me voy de su lado"]
+    lineas = []
+    for e, versos in enumerate([["Intro uno", "Intro dos"], a, ["Otra", "Más"], a,
+                                ["Hago casas de cartón", "Y bebo"], b, ["Una", "Dos"], b]):
+        lineas += [(e, v, None) for v in versos]
+    v = sf.estructura(lineas, None).valor
+    assert ("la 2.ª, la 4.ª, la 6.ª y la 8.ª estrofa empiezan igual, «So payaso / Y me "
+            "tiemblan los pies a su lado», pero no son todas idénticas: la 2.ª es igual que "
+            "la 4.ª, y la 6.ª es igual que la 8.ª") in v
+    assert "son la misma" not in v

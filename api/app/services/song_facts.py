@@ -357,15 +357,30 @@ def estructura(lineas: list[tuple[int, str, int | None]], duracion: int | None
         firmas.setdefault(tuple(ls), []).append(e)
     orden = list(estrofas)  # estrofas en orden de aparición
     partes.append(f"{len(estrofas)} estrofas")
+    # Con su número y sus DOS primeros versos: dando solo el primero, el redactor le pegaba
+    # delante el último de la estrofa anterior («Un pedacito del cielo / ¿Quién me
+    # registra…», «Y en los nenúfares me aposaré / Sucio…», 11-12-2026).
+    por_inicio: dict[str, list[list[int]]] = {}
     for firma, cuales in firmas.items():
         if len(cuales) >= 2 and len(firma) >= 2:
-            # Con su número y sus DOS primeros versos: dando solo el primero, el redactor
-            # le pegaba delante el último de la estrofa anterior («Un pedacito del cielo /
-            # ¿Quién me registra…», «Y en los nenúfares me aposaré / Sucio…», 11-12-2026).
             inicio = " / ".join(t for e, t, _ in versos if e == cuales[0])
-            inicio = " / ".join(inicio.split(" / ")[:2])
-            numeros = _y([f"la {orden.index(c) + 1}.ª" for c in cuales])
-            partes.append(f"{numeros} estrofa son la misma, la que empieza «{inicio}»")
+            por_inicio.setdefault(" / ".join(inicio.split(" / ")[:2]), []).append(cuales)
+
+    def _num(cuales: list[int]) -> str:
+        return _y([f"la {orden.index(c) + 1}.ª" for c in cuales])
+
+    for inicio, grupos in por_inicio.items():
+        if len(grupos) == 1:
+            partes.append(f"{_num(grupos[0])} estrofa son la misma, la que empieza «{inicio}»")
+            continue
+        # Dos bloques repetidos que empiezan igual y cambian después (So payaso: la 2.ª=4.ª
+        # y la 6.ª=8.ª). Dichos por separado con el mismo inicio, el redactor leía dos
+        # estribillos distintos o uno solo repetido cuatro veces (18-12-2026).
+        todas = sorted((c for g in grupos for c in g), key=orden.index)
+        iguales = [f"{_num(g[:1])} es igual que {_num(g[1:])}" if len(g) == 2
+                   else f"{_num(g)} son iguales" for g in grupos]
+        partes.append(f"{_num(todas)} estrofa empiezan igual, «{inicio}», pero no son "
+                      f"todas idénticas: {', y '.join(iguales)}")
     tiempos = [(t, s) for _, t, s in versos if s is not None]
     if len(tiempos) >= 0.7 * len(versos):
         if tiempos[0][1] >= MIN_ENTRADA_S:
