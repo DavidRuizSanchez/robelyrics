@@ -87,8 +87,14 @@ def main() -> None:
                 linea = sonido(fila.get("medida") or {}, fila.get("referencias") or {},
                                [tuple(x) for x in lineas], fila.get("duracion_audio"))
                 cuenta["con_sonido"] += bool(linea)
+                redactor = sonido(fila.get("medida") or {}, fila.get("referencias") or {},
+                                  [tuple(x) for x in lineas], fila.get("duracion_audio"),
+                                  para_redactor=True)
             print(f"{'✓' if linea else '–'} #{song_id} {titulo} [{fila['estado']}]: "
                   + (linea or fila.get("error") or "nada afirmable"))
+            if linea:
+                # Lo que de verdad le llega al redactor: sin cifras de intensidad.
+                print(f"    al redactor: {redactor}")
 
             cuenta["importadas"] += 1
             if not args.aplicar:
