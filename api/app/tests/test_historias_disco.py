@@ -986,6 +986,9 @@ def test_un_n_veces_sin_cita_vale_si_lo_respalda_la_estructura():
     assert hd.fallos_de_cancion("Aparece dos veces, en la primera y la tercera estrofa.",
                                 letra, pos)
     assert hd.fallos_de_cancion("La frase vuelve cuatro veces.", letra, pos)
+    # Con cita cuenta el verso citado, aunque otro verso sume N y comparta palabra.
+    assert hd.fallos_de_cancion("«Pegando brincos» suena cuatro veces, como los nenúfares.",
+                                letra, pos)
 
 
 def test_que_pista_es_se_comprueba_contra_la_bd():

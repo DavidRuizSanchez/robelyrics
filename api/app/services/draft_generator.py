@@ -332,6 +332,13 @@ MAX_REESCRITURAS = 2
 # daba 68. El listón no se toca: se apunta por encima para que un juicio peor no lo tumbe.
 MAX_REESCRITURAS_POR_TIPO = {"song-analysis": 4}
 OBJETIVO_POR_TIPO = {"song-analysis": 78}
+# La decisión de un análisis de canción es la de la medición (18-12-2026): tres juicios
+# sobre el texto QUE SE GUARDA, sin volver a tensarlo, y cuenta el peor. El bucle puntúa
+# el borrador en crudo y se guarda su versión tensada, que saca unos 20 puntos más
+# (Entre interiores: 58 en el bucle, 82/82/82 al final): con la nota del bucle salían
+# 6 y 3 de 8, no 7 y 7. Y una sola tirada guardaba «pasa 74» con «Milindris toca otro
+# instrumento», que solo cazó un juicio de tres.
+CONFIRMACIONES_POR_TIPO = {"song-analysis": 3}
 # Veces que se quitan las frases que el fact-check no confirma y se vuelve a juzgar.
 MAX_LIMPIEZAS_HECHOS = 2
 # Una pieza con listón que tras verificar se queda en menos de esto no tiene material
@@ -376,7 +383,9 @@ ENCARGO_ANALISIS_CANCION = (
     "cifras de decibelios. La tonalidad y el tempo, si vienen, tal cual y en el párrafo "
     "de cómo está hecha la canción, junto a quién toca: nunca abren el texto ni una "
     "sección. Nunca un instrumento que el material no nombre. "
-    "(3) Comprométete con una lectura: di qué construyen los versos que citas. Interpretar "
+    "(3) Como mucho CUATRO versos entre comillas en todo el texto: los que más dicen. "
+    "Lo demás de la letra, contado con tus palabras y sin calcarla. "
+    "Comprométete con una lectura: di qué construyen los versos que citas. Interpretar "
     "está permitido si sale de los versos citados; NO escribas «no tiene un sentido "
     "preciso», «no hay un sentido único», «sugiere un límite o un paso» ni cautelas por el "
     "estilo. (4) No compares con otras canciones salvo que digas el rasgo concreto que "
@@ -783,9 +792,10 @@ def generate_body(db, p: ContentProposal) -> dict | None:
             framing=(
                 f"Análisis a fondo de la canción «{song.title}»"
                 + (f" del disco «{album.title}»" if album else "")
-                + ". CITA versos textuales concretos entre comillas (copiados LITERAL "
-                "de la letra real que tienes en el material [LETRA]; nunca inventes un "
-                "verso), explica su significado, la música y su contexto. Nada genérico. "
+                + ". CITA pocos versos textuales entre comillas, COMO MUCHO "
+                "CUATRO en todo el texto contando cada línea (copiados LITERAL de la letra "
+                "real que tienes en el material [LETRA]; nunca inventes un verso); el resto "
+                "de la letra se cuenta con tus palabras. Explica su significado, la música y su contexto. Nada genérico. "
                 "Nunca enumeres lo que la letra NO dice, NO aclara o NO explica: di lo que "
                 "sí dice y lo que significa."
                 + ENCARGO_ANALISIS_CANCION
@@ -1294,15 +1304,84 @@ def con_nota(veredicto: dict, previas) -> dict:
     return {**veredicto, **conservar}
 
 
-def _juzgar(db, p: ContentProposal, hard: str):
+def _juzgar(db, p: ContentProposal, hard: str, *, tensar: bool | None = None):
     from app.services.blog_gates import cascada_en_seco
 
-    return cascada_en_seco(db, kind=p.kind, subject=(p.target_keyword or p.title or "").strip(),
-                           title=p.title or "", body_md=p.body_md or "", hard_facts=hard,
-                           tipo_pieza=tipo_pieza_de(p),
-                           material_propio=material_propio_de_propuesta(db, p),
-                           tensar=not escrita_por_historias(p), cancion=cancion_de(db, p),
-                           letra=letra_de(db, p))
+    if tensar is None:
+        tensar = not escrita_por_historias(p)
+    letra = letra_de(db, p)
+    juicio = cascada_en_seco(db, kind=p.kind, subject=(p.target_keyword or p.title or "").strip(),
+                             title=p.title or "", body_md=p.body_md or "", hard_facts=hard,
+                             tipo_pieza=tipo_pieza_de(p),
+                             material_propio=material_propio_de_propuesta(db, p),
+                             tensar=tensar, cancion=cancion_de(db, p), letra=letra)
+    return con_tope_de_versos(db, p, juicio, letra)
+
+
+def _titulos_de_la_cancion(db, p: ContentProposal) -> list[str]:
+    """La canción, su disco y las otras pistas del disco: citarlos no es recitar letra."""
+    try:
+        song = db.get(Song, p.source_id)
+        if song is None:
+            return []
+        titulos = [song.title or ""]
+        if song.album_id:
+            album = db.get(Album, song.album_id)
+            titulos.append(getattr(album, "title", "") or "")
+            titulos += [t for (t,) in db.execute(
+                select(Song.title).where(Song.album_id == song.album_id)).all()]
+        return [t for t in titulos if t]
+    except Exception:  # noqa: BLE001 — sin títulos se cuenta igual; un título es raro como verso
+        return []
+
+
+def con_tope_de_versos(db, p: ContentProposal, juicio, letra: str):
+    """Un análisis de canción no pasa de `MAX_VERSOS_TEXTO` versos en todo el texto
+    (David, 19-12-2026). Se cuenta sobre lo que se juzgó y sobre lo que se guardaría (el
+    juez puede tensar), y si sobra, la pieza no pasa: el bucle de `juzgar_borrador` se la
+    devuelve al redactor con el motivo, y si no lo arregla, queda retenida."""
+    from dataclasses import replace
+
+    from app.services.historias_disco import exceso_de_versos
+
+    if not letra:
+        return juicio
+    titulos = _titulos_de_la_cancion(db, p)
+    motivo = (exceso_de_versos(p.body_md or "", letra, titulos)
+              or exceso_de_versos(juicio.cuerpo or "", letra, titulos))
+    if not motivo:
+        return juicio
+    return replace(juicio, pasa=False, bloquea="versos", motivos=[motivo, *juicio.motivos])
+
+
+def _confirmar(db, p: ContentProposal, hard: str, veces: int):
+    """`veces` juicios sobre el texto tal cual se va a guardar (sin tensar), y el peor
+    manda. Lo que un juicio no confirma se quita y ese juicio se repite; si la pieza se
+    quedaría corta, no se quita y cuenta el juicio que la frenó."""
+    from dataclasses import replace
+
+    from app.services.historias_disco import quitar_frases
+
+    juicios = []
+    for _ in range(veces):
+        j = _juzgar(db, p, hard, tensar=False)
+        if not j.pasa and j.bloquea == "facts" and j.sin_confirmar:
+            limpio = quitar_frases(p.body_md or "", j.sin_confirmar)
+            if limpio:
+                previo, p.body_md = p.body_md, limpio
+                if _corta(p):
+                    p.body_md = previo
+                else:
+                    logger.info("draft: propuesta %s sin %d frase(s) sin confirmar",
+                                p.id, len(j.sin_confirmar))
+                    j = _juzgar(db, p, hard, tensar=False)
+        logger.info("draft: propuesta %s confirmación: %s (%s)", p.id, j.score,
+                    "pasa" if j.pasa else j.bloquea)
+        juicios.append(j)
+        if not j.pasa:
+            break
+    peor = min(juicios, key=lambda j: (j.pasa, j.score or 0))
+    return replace(peor, cuerpo="")
 
 
 def letra_de(db, p: ContentProposal) -> str:
@@ -1477,7 +1556,7 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
     max_reescrituras = MAX_REESCRITURAS_POR_TIPO.get(tipo_pieza_de(p), MAX_REESCRITURAS)
     while (not corta and reescribir and intentos <= max_reescrituras
            and ((not juicio.pasa and juicio.bloquea in ("rigor", "foco", "fuentes",
-                                                        "completeness"))
+                                                        "completeness", "versos"))
                 or bajo_el_piso(p, juicio) or bajo_el_objetivo(p, juicio))):
         # Solo los motivos de ESTILO van al redactor. Pedirle «falta el sello» sin
         # material nuevo le enseña a esquivar o a inventar (asesor, 18-11-2026): los
@@ -1515,6 +1594,11 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
         else:
             for k, v in previo.items():
                 setattr(p, k, v)
+    confirmaciones = CONFIRMACIONES_POR_TIPO.get(tipo_pieza_de(p), 0)
+    if confirmaciones and reescribir and not corta:
+        if juicio.cuerpo:
+            p.body_md = juicio.cuerpo
+        juicio = _confirmar(db, p, hard, confirmaciones)
     if juicio.cuerpo and reescribir:
         # Con el recorte del foco y el tensado del juez. Con `reescribir=False` (el backlog
         # del cron) no se toca el texto: solo se juzga (es lo que se le dijo a David).

@@ -174,11 +174,16 @@ def test_un_verso_cantado_varias_veces_seguidas_se_cuenta():
     assert "«Dos veces» se canta" not in v   # dos seguidas no se cuentan
 
 
-def test_solo_es_elegible_para_analisis_con_sonido_y_tres_datos():
+def test_solo_es_elegible_para_analisis_con_los_cuatro_datos_y_un_momento_de_sonido():
     from app.services.song_facts import DatoCancion, elegible_para_analisis
 
-    def d(campo):
-        return DatoCancion(campo, "x", [])
-    assert elegible_para_analisis([d("musicos"), d("grabacion"), d("sonido")])
-    assert not elegible_para_analisis([d("musicos"), d("grabacion"), d("estructura")])
-    assert not elegible_para_analisis([d("grabacion"), d("sonido")])
+    def d(campo, valor="x"):
+        return DatoCancion(campo, valor, [])
+    momento = d("sonido", "hacia el 0:49 la canción sube de forma clara")
+    assert elegible_para_analisis([d("musicos"), d("grabacion"), d("estructura"), momento])
+    assert elegible_para_analisis([d("musicos_disco"), d("grabacion"), d("estructura"),
+                                   momento])
+    # Solo la tonalidad (Viajando, 18-12-2026): no hay cómo suena.
+    assert not elegible_para_analisis([d("musicos"), d("grabacion"), d("estructura"),
+                                       d("sonido", "la grabación está en mi menor")])
+    assert not elegible_para_analisis([d("musicos"), d("grabacion"), momento])

@@ -69,8 +69,10 @@ LISTAS["album-historia"] = LISTAS["album-anniversary"]
 # respondía «la letra no aclara…». Cinco retenidas (34-58) el 01-12-2026. Criterio de
 # David: el listón NO se toca; el material musical se busca online.
 LISTAS["song-analysis"] = (
-    Punto("versos", "dos a cuatro versos LITERALES de [LETRA], cada uno explicado, nombrando "
-          "la canción"),
+    # Como mucho cuatro en TODO el texto (David, 19-12-2026): lo cuenta
+    # `historias_disco.versos_citados` al juzgar.
+    Punto("versos", "dos a cuatro versos LITERALES de [LETRA] en TODO el texto (cuenta cada "
+          "línea), cada uno explicado, nombrando la canción; el resto, con tus palabras"),
     Punto("significado", "una lectura propia y concreta que conecte los detalles de la letra "
           "(NO un resumen de escenas, NO una lista de lo que la letra no dice)"),
     # Cubierto por los datos de la grabación (`song_facts`: MusicBrainz por pista o el

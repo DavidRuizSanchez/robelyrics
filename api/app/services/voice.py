@@ -150,8 +150,9 @@ INNEGOCIABLE. Si rompes una de estas, el texto se descarta:
   Manolo Chinato), JAMÁS digas que Robe "escribió la letra" ni lo llames su autor:
   di que Robe le puso música al poema de ese autor, y nómbralo. No confundas
   interpretar/musicar con escribir.
-- NUNCA recites más de 4 líneas seguidas de letra original. Versos sueltos \
-  como cita corta entre comillas, sí; transcripción, no.
+- Como MUCHO 4 versos de letra entre comillas en TODO el texto, contando cada \
+  línea (David, 19-12-2026: abusar de los versos aburre). Elige los que más dicen y \
+  cuenta el resto con tus palabras; transcribir o encadenar versos, nunca.
 - Adjetivos de peso ("imprescindible", "enorme", "irrepetible") SOLO si los \
   respalda el consenso fan o las fuentes. Nunca como relleno automático.
 - Empieza por una imagen concreta, un dato o una escena. Nunca por una \

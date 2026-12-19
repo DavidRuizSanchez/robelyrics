@@ -42,8 +42,20 @@ def test_bajo_el_piso():
     assert not bajo_el_piso(_propuesta(kind="album-anniversary"), Juicio(True, None, [], 58))
 
 
-def _juzgar_con(monkeypatch, veredictos, *, repeticiones=None):
+def _sin_metodo3(monkeypatch):
+    """Los tests de antes del método 3 (18-12-2026): dos vueltas, piso 70 y un juicio."""
     from app.services import draft_generator as dg
+
+    monkeypatch.setattr(dg, "MAX_REESCRITURAS_POR_TIPO", {})
+    monkeypatch.setattr(dg, "OBJETIVO_POR_TIPO", {})
+    monkeypatch.setattr(dg, "CONFIRMACIONES_POR_TIPO", {})
+
+
+def _juzgar_con(monkeypatch, veredictos, *, repeticiones=None, metodo3=False):
+    from app.services import draft_generator as dg
+
+    if not metodo3:
+        _sin_metodo3(monkeypatch)
 
     vistos = []
 
@@ -54,7 +66,7 @@ def _juzgar_con(monkeypatch, veredictos, *, repeticiones=None):
 
     seq = iter(veredictos)
     monkeypatch.setattr(dg, "hechos_de_propuesta", lambda db, p: "")
-    monkeypatch.setattr(dg, "_juzgar", lambda db, p, hard: next(seq))
+    monkeypatch.setattr(dg, "_juzgar", lambda db, p, hard, **kw: next(seq))
     monkeypatch.setattr(dg, "generate_proposal_draft", regenera)
     monkeypatch.setattr(dg, "_corta", lambda p: False)
     monkeypatch.setattr(dg, "repeticiones_para_el_redactor",
@@ -309,7 +321,7 @@ def _limpiar_con(monkeypatch, veredictos, *, limpiar=True, cuerpo=CUERPO_466):
     vistos = []
     seq = iter(veredictos)
 
-    def juzgar(db, p, hard):
+    def juzgar(db, p, hard, **kw):
         vistos.append(p.body_md)
         j = next(seq)
         j.cuerpo = j.cuerpo or p.body_md
@@ -357,7 +369,79 @@ def test_juzgar_borrador_limpia_antes_de_decidir(monkeypatch):
     seq = iter([Juicio(False, "facts", ["Hammond"], 82, sin_confirmar=[HAMMOND]),
                 Juicio(True, None, [], 82)])
 
-    def juzgar(db, p, hard):
+    def juzgar(db, p, hard, **kw):
+        j = next(seq)
+        j.cuerpo = p.body_md
+        return j
+
+    _sin_metodo3(monkeypatch)
+    monkeypatch.setattr(dg, "hechos_de_propuesta", lambda db, p: "")
+    monkeypatch.setattr(dg, "_juzgar", juzgar)
+    monkeypatch.setattr(dg, "_corta", lambda p: False)
+    p = _propuesta(body_md=CUERPO_466)
+    dg.juzgar_borrador(None, p)
+    assert p.review_verdict == "pasa" and "Hammond" not in p.body_md
+
+
+# --------------------------------------------------------------------------- #
+# Método 3 (18-12-2026): objetivo 78, hasta cuatro vueltas y la decisión de la medición
+# --------------------------------------------------------------------------- #
+def test_decide_con_tres_juicios_del_texto_que_se_guarda(monkeypatch):
+    """Entre interiores: 58 en el bucle (borrador en crudo), 82/82/82 su versión tensada."""
+    from app.services import draft_generator as dg
+
+    vistos = []
+
+    def juzgar(db, p, hard, tensar=None):
+        vistos.append((p.body_md, tensar))
+        if tensar is False:
+            return Juicio(True, None, [], 82, "re-tensado")
+        return Juicio(True, None, ["plana"], 58, "tensado")
+
+    monkeypatch.setattr(dg, "MAX_REESCRITURAS_POR_TIPO", {})
+    monkeypatch.setattr(dg, "OBJETIVO_POR_TIPO", {})
+    monkeypatch.setattr(dg, "hechos_de_propuesta", lambda db, p: "")
+    monkeypatch.setattr(dg, "_juzgar", juzgar)
+    monkeypatch.setattr(dg, "_corta", lambda p: False)
+    monkeypatch.setattr(dg, "generate_proposal_draft", lambda *a, **k: False)
+    p = _propuesta(body_md="crudo")
+    dg.juzgar_borrador(None, p)
+    # Se juzga y se guarda la versión tensada, sin volver a tensarla.
+    assert vistos[1:] == [("tensado", False)] * 3
+    assert p.body_md == "tensado" and p.review_verdict == "pasa" and p.review_score == 82
+
+
+def test_cuenta_el_peor_de_los_tres(monkeypatch):
+    p, _ = _juzgar_con(monkeypatch, [
+        Juicio(True, None, [], 80, "v0"),
+        Juicio(True, None, [], 82, "x"), Juicio(True, None, [], 68, "x"),
+        Juicio(True, None, [], 80, "x"),
+    ], metodo3=True)
+    assert p.review_score == 68 and p.body_md == "v0"
+
+
+def test_un_juicio_que_no_pasa_lo_retiene(monkeypatch):
+    p, _ = _juzgar_con(monkeypatch, [
+        Juicio(True, None, [], 80, "v0"),
+        Juicio(True, None, [], 78, "x"),
+        Juicio(False, "rigor", ["no dice cómo suena"], 60, "x"),
+    ], metodo3=True)
+    assert p.review_verdict != "pasa"
+
+
+def test_lo_que_un_juicio_no_confirma_se_quita(monkeypatch):
+    """Cabezabajo, 18-12-2026: solo un juicio de tres cazó a Milindris."""
+    from app.services import draft_generator as dg
+
+    milindris = "Milindris toca otro instrumento en «Cabezabajo»."
+    cuerpo = ("La canción abre con la tempestad y no la suelta en toda la letra. " * 6
+              + milindris + " " + "Y vuelve la tempestad al final de cada estrofa. " * 6)
+    seq = iter([Juicio(True, None, [], 80),
+                Juicio(False, "facts", ["sin confirmar"], 80, sin_confirmar=[milindris]),
+                Juicio(True, None, [], 80), Juicio(True, None, [], 80),
+                Juicio(True, None, [], 82)])
+
+    def juzgar(db, p, hard, **kw):
         j = next(seq)
         j.cuerpo = p.body_md
         return j
@@ -365,6 +449,98 @@ def test_juzgar_borrador_limpia_antes_de_decidir(monkeypatch):
     monkeypatch.setattr(dg, "hechos_de_propuesta", lambda db, p: "")
     monkeypatch.setattr(dg, "_juzgar", juzgar)
     monkeypatch.setattr(dg, "_corta", lambda p: False)
-    p = _propuesta(body_md=CUERPO_466)
+    p = _propuesta(body_md=cuerpo)
     dg.juzgar_borrador(None, p)
-    assert p.review_verdict == "pasa" and "Hammond" not in p.body_md
+    assert p.review_verdict == "pasa" and "Milindris" not in p.body_md
+
+
+# --------------------------------------------------------------------------- #
+# Como mucho cuatro versos en todo el texto (David, 19-12-2026)
+# --------------------------------------------------------------------------- #
+LETRA_POEMA = """Quise mirar
+Y entré dentro de mi interior
+Si se va
+Mi cuerpo se evapora y pierde solidez
+Y flota en el vacío de la soledad
+En cada bocanada
+Salgo desde nada (Eh-eh-eh-eh, eh-ah)
+Para que veas el mar
+Para que veas el mal
+Si se va
+Mi cuerpo se evapora y pierde solidez"""
+
+
+def test_versos_citados_cuenta_lineas_distintas():
+    from app.services.historias_disco import versos_citados
+
+    texto = ("Arranca con «Quise mirar / Y entré dentro de mi interior». El estribillo, «Si se "
+             "va», vuelve con «Mi cuerpo se evapora y pierde solidez» y otra vez «Si se va».")
+    assert len(versos_citados(texto, LETRA_POEMA)) == 4   # el estribillo repetido cuenta una
+
+
+def test_versos_citados_no_cuenta_titulos_ni_palabras_sueltas():
+    from app.services.historias_disco import versos_citados
+
+    texto = ("«[Poema sobrecogido](https://x/poema)» va antes de «Manué IV». De «mar» a "
+             "«mal» hay una letra. «En cada bocanada / Salgo desde nada».")
+    assert versos_citados(texto, LETRA_POEMA, ["Poema sobrecogido", "Manué IV"]) == [
+        "en cada bocanada", "salgo desde nada eh eh eh eh eh ah"]
+
+
+def test_versos_citados_sin_letra_no_cuenta_nada():
+    from app.services.historias_disco import versos_citados
+
+    assert versos_citados("«Quise mirar»", "") == []
+
+
+def _con_tope(monkeypatch, cuerpo, *, juicio_cuerpo=""):
+    from app.services import draft_generator as dg
+
+    monkeypatch.setattr(dg, "_titulos_de_la_cancion", lambda db, p: [])
+    p = _propuesta(body_md=cuerpo)
+    return dg.con_tope_de_versos(None, p, Juicio(True, None, ["bien"], 82, juicio_cuerpo),
+                                 LETRA_POEMA)
+
+
+CINCO_VERSOS = ("«Quise mirar / Y entré dentro de mi interior». «Si se va». «En cada bocanada "
+                "/ Salgo desde nada».")
+
+
+def test_mas_de_cuatro_versos_no_pasa(monkeypatch):
+    j = _con_tope(monkeypatch, CINCO_VERSOS)
+    assert not j.pasa and j.bloquea == "versos" and j.score == 82
+    assert j.motivos[0].startswith("cita 5 versos") and j.motivos[1:] == ["bien"]
+
+
+def test_cuatro_versos_pasan_igual(monkeypatch):
+    j = _con_tope(monkeypatch, "«Quise mirar». «Si se va». «En cada bocanada / Salgo desde nada».")
+    assert j.pasa and j.bloquea is None and j.motivos == ["bien"]
+
+
+def test_tambien_cuenta_lo_que_se_guardaria(monkeypatch):
+    j = _con_tope(monkeypatch, "«Quise mirar».", juicio_cuerpo=CINCO_VERSOS)
+    assert not j.pasa and j.bloquea == "versos"
+
+
+def test_sin_letra_no_se_cuenta(monkeypatch):
+    from app.services import draft_generator as dg
+
+    j = dg.con_tope_de_versos(None, _propuesta(body_md=CINCO_VERSOS),
+                              Juicio(True, None, [], 82), "")
+    assert j.pasa
+
+
+def test_los_versos_de_mas_se_devuelven_al_redactor(monkeypatch):
+    motivo = "cita 9 versos de la letra y el máximo en todo el texto son 4"
+    p, vistos = _juzgar_con(monkeypatch, [
+        Juicio(False, "versos", [motivo], 80, "v0"),
+        Juicio(True, None, [], 80, "v1"),
+    ])
+    assert vistos == [motivo]
+    assert p.review_verdict == "pasa" and p.body_md == "v1"
+
+
+def test_si_no_baja_de_cuatro_versos_queda_retenida(monkeypatch):
+    motivo = "cita 9 versos de la letra y el máximo en todo el texto son 4"
+    p, vistos = _juzgar_con(monkeypatch, [Juicio(False, "versos", [motivo], 80, "v")] * 3)
+    assert len(vistos) == 2 and p.review_verdict == "retenida"
