@@ -452,3 +452,95 @@ def test_lo_que_un_juicio_no_confirma_se_quita(monkeypatch):
     p = _propuesta(body_md=cuerpo)
     dg.juzgar_borrador(None, p)
     assert p.review_verdict == "pasa" and "Milindris" not in p.body_md
+
+
+# --------------------------------------------------------------------------- #
+# Como mucho cuatro versos en todo el texto (David, 19-12-2026)
+# --------------------------------------------------------------------------- #
+LETRA_POEMA = """Quise mirar
+Y entré dentro de mi interior
+Si se va
+Mi cuerpo se evapora y pierde solidez
+Y flota en el vacío de la soledad
+En cada bocanada
+Salgo desde nada (Eh-eh-eh-eh, eh-ah)
+Para que veas el mar
+Para que veas el mal
+Si se va
+Mi cuerpo se evapora y pierde solidez"""
+
+
+def test_versos_citados_cuenta_lineas_distintas():
+    from app.services.historias_disco import versos_citados
+
+    texto = ("Arranca con «Quise mirar / Y entré dentro de mi interior». El estribillo, «Si se "
+             "va», vuelve con «Mi cuerpo se evapora y pierde solidez» y otra vez «Si se va».")
+    assert len(versos_citados(texto, LETRA_POEMA)) == 4   # el estribillo repetido cuenta una
+
+
+def test_versos_citados_no_cuenta_titulos_ni_palabras_sueltas():
+    from app.services.historias_disco import versos_citados
+
+    texto = ("«[Poema sobrecogido](https://x/poema)» va antes de «Manué IV». De «mar» a "
+             "«mal» hay una letra. «En cada bocanada / Salgo desde nada».")
+    assert versos_citados(texto, LETRA_POEMA, ["Poema sobrecogido", "Manué IV"]) == [
+        "en cada bocanada", "salgo desde nada eh eh eh eh eh ah"]
+
+
+def test_versos_citados_sin_letra_no_cuenta_nada():
+    from app.services.historias_disco import versos_citados
+
+    assert versos_citados("«Quise mirar»", "") == []
+
+
+def _con_tope(monkeypatch, cuerpo, *, juicio_cuerpo=""):
+    from app.services import draft_generator as dg
+
+    monkeypatch.setattr(dg, "_titulos_de_la_cancion", lambda db, p: [])
+    p = _propuesta(body_md=cuerpo)
+    return dg.con_tope_de_versos(None, p, Juicio(True, None, ["bien"], 82, juicio_cuerpo),
+                                 LETRA_POEMA)
+
+
+CINCO_VERSOS = ("«Quise mirar / Y entré dentro de mi interior». «Si se va». «En cada bocanada "
+                "/ Salgo desde nada».")
+
+
+def test_mas_de_cuatro_versos_no_pasa(monkeypatch):
+    j = _con_tope(monkeypatch, CINCO_VERSOS)
+    assert not j.pasa and j.bloquea == "versos" and j.score == 82
+    assert j.motivos[0].startswith("cita 5 versos") and j.motivos[1:] == ["bien"]
+
+
+def test_cuatro_versos_pasan_igual(monkeypatch):
+    j = _con_tope(monkeypatch, "«Quise mirar». «Si se va». «En cada bocanada / Salgo desde nada».")
+    assert j.pasa and j.bloquea is None and j.motivos == ["bien"]
+
+
+def test_tambien_cuenta_lo_que_se_guardaria(monkeypatch):
+    j = _con_tope(monkeypatch, "«Quise mirar».", juicio_cuerpo=CINCO_VERSOS)
+    assert not j.pasa and j.bloquea == "versos"
+
+
+def test_sin_letra_no_se_cuenta(monkeypatch):
+    from app.services import draft_generator as dg
+
+    j = dg.con_tope_de_versos(None, _propuesta(body_md=CINCO_VERSOS),
+                              Juicio(True, None, [], 82), "")
+    assert j.pasa
+
+
+def test_los_versos_de_mas_se_devuelven_al_redactor(monkeypatch):
+    motivo = "cita 9 versos de la letra y el máximo en todo el texto son 4"
+    p, vistos = _juzgar_con(monkeypatch, [
+        Juicio(False, "versos", [motivo], 80, "v0"),
+        Juicio(True, None, [], 80, "v1"),
+    ])
+    assert vistos == [motivo]
+    assert p.review_verdict == "pasa" and p.body_md == "v1"
+
+
+def test_si_no_baja_de_cuatro_versos_queda_retenida(monkeypatch):
+    motivo = "cita 9 versos de la letra y el máximo en todo el texto son 4"
+    p, vistos = _juzgar_con(monkeypatch, [Juicio(False, "versos", [motivo], 80, "v")] * 3)
+    assert len(vistos) == 2 and p.review_verdict == "retenida"

@@ -126,7 +126,8 @@ _RUBRIC: dict[str, str] = {
         "'rindió homenaje') sin detalles → reject."
     ),
     "spotlight": (
-        "Análisis de canción. Exige versos citados textualmente, significado "
+        "Análisis de canción. Exige versos citados textualmente (pocos: como mucho "
+        "cuatro en todo el texto; recitar la letra no es analizarla), significado "
         "concreto de la letra, música/contexto del disco. Sin versos ni lectura "
         "propia → reject."
     ),

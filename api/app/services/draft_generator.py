@@ -383,7 +383,9 @@ ENCARGO_ANALISIS_CANCION = (
     "cifras de decibelios. La tonalidad y el tempo, si vienen, tal cual y en el párrafo "
     "de cómo está hecha la canción, junto a quién toca: nunca abren el texto ni una "
     "sección. Nunca un instrumento que el material no nombre. "
-    "(3) Comprométete con una lectura: di qué construyen los versos que citas. Interpretar "
+    "(3) Como mucho CUATRO versos entre comillas en todo el texto: los que más dicen. "
+    "Lo demás de la letra, contado con tus palabras y sin calcarla. "
+    "Comprométete con una lectura: di qué construyen los versos que citas. Interpretar "
     "está permitido si sale de los versos citados; NO escribas «no tiene un sentido "
     "preciso», «no hay un sentido único», «sugiere un límite o un paso» ni cautelas por el "
     "estilo. (4) No compares con otras canciones salvo que digas el rasgo concreto que "
@@ -790,9 +792,10 @@ def generate_body(db, p: ContentProposal) -> dict | None:
             framing=(
                 f"Análisis a fondo de la canción «{song.title}»"
                 + (f" del disco «{album.title}»" if album else "")
-                + ". CITA versos textuales concretos entre comillas (copiados LITERAL "
-                "de la letra real que tienes en el material [LETRA]; nunca inventes un "
-                "verso), explica su significado, la música y su contexto. Nada genérico. "
+                + ". CITA pocos versos textuales entre comillas, COMO MUCHO "
+                "CUATRO en todo el texto contando cada línea (copiados LITERAL de la letra "
+                "real que tienes en el material [LETRA]; nunca inventes un verso); el resto "
+                "de la letra se cuenta con tus palabras. Explica su significado, la música y su contexto. Nada genérico. "
                 "Nunca enumeres lo que la letra NO dice, NO aclara o NO explica: di lo que "
                 "sí dice y lo que significa."
                 + ENCARGO_ANALISIS_CANCION
@@ -1306,11 +1309,49 @@ def _juzgar(db, p: ContentProposal, hard: str, *, tensar: bool | None = None):
 
     if tensar is None:
         tensar = not escrita_por_historias(p)
-    return cascada_en_seco(db, kind=p.kind, subject=(p.target_keyword or p.title or "").strip(),
-                           title=p.title or "", body_md=p.body_md or "", hard_facts=hard,
-                           tipo_pieza=tipo_pieza_de(p),
-                           material_propio=material_propio_de_propuesta(db, p),
-                           tensar=tensar, cancion=cancion_de(db, p), letra=letra_de(db, p))
+    letra = letra_de(db, p)
+    juicio = cascada_en_seco(db, kind=p.kind, subject=(p.target_keyword or p.title or "").strip(),
+                             title=p.title or "", body_md=p.body_md or "", hard_facts=hard,
+                             tipo_pieza=tipo_pieza_de(p),
+                             material_propio=material_propio_de_propuesta(db, p),
+                             tensar=tensar, cancion=cancion_de(db, p), letra=letra)
+    return con_tope_de_versos(db, p, juicio, letra)
+
+
+def _titulos_de_la_cancion(db, p: ContentProposal) -> list[str]:
+    """La canción, su disco y las otras pistas del disco: citarlos no es recitar letra."""
+    try:
+        song = db.get(Song, p.source_id)
+        if song is None:
+            return []
+        titulos = [song.title or ""]
+        if song.album_id:
+            album = db.get(Album, song.album_id)
+            titulos.append(getattr(album, "title", "") or "")
+            titulos += [t for (t,) in db.execute(
+                select(Song.title).where(Song.album_id == song.album_id)).all()]
+        return [t for t in titulos if t]
+    except Exception:  # noqa: BLE001 — sin títulos se cuenta igual; un título es raro como verso
+        return []
+
+
+def con_tope_de_versos(db, p: ContentProposal, juicio, letra: str):
+    """Un análisis de canción no pasa de `MAX_VERSOS_TEXTO` versos en todo el texto
+    (David, 19-12-2026). Se cuenta sobre lo que se juzgó y sobre lo que se guardaría (el
+    juez puede tensar), y si sobra, la pieza no pasa: el bucle de `juzgar_borrador` se la
+    devuelve al redactor con el motivo, y si no lo arregla, queda retenida."""
+    from dataclasses import replace
+
+    from app.services.historias_disco import exceso_de_versos
+
+    if not letra:
+        return juicio
+    titulos = _titulos_de_la_cancion(db, p)
+    motivo = (exceso_de_versos(p.body_md or "", letra, titulos)
+              or exceso_de_versos(juicio.cuerpo or "", letra, titulos))
+    if not motivo:
+        return juicio
+    return replace(juicio, pasa=False, bloquea="versos", motivos=[motivo, *juicio.motivos])
 
 
 def _confirmar(db, p: ContentProposal, hard: str, veces: int):
@@ -1515,7 +1556,7 @@ def juzgar_borrador(db, p: ContentProposal, *, reescribir: bool = True):
     max_reescrituras = MAX_REESCRITURAS_POR_TIPO.get(tipo_pieza_de(p), MAX_REESCRITURAS)
     while (not corta and reescribir and intentos <= max_reescrituras
            and ((not juicio.pasa and juicio.bloquea in ("rigor", "foco", "fuentes",
-                                                        "completeness"))
+                                                        "completeness", "versos"))
                 or bajo_el_piso(p, juicio) or bajo_el_objetivo(p, juicio))):
         # Solo los motivos de ESTILO van al redactor. Pedirle «falta el sello» sin
         # material nuevo le enseña a esquivar o a inventar (asesor, 18-11-2026): los

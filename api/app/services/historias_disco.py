@@ -1370,6 +1370,48 @@ def limpiar_cancion(texto: str, letra: str, pos: Posicion) -> tuple[str, list[st
     return (limpio, [f"{f} → {m}" for f, m in malas]) if limpio else (texto, [])
 
 
+# Versos de la letra en TODO el texto (David, 19-12-2026: «no podemos utilizar los versos
+# de manera tan recurrente»). Las piezas medidas el 18-12 citaban de 12 a 31, y la regla de
+# la voz solo prohibía «más de 4 líneas seguidas»: nada contaba el total.
+MAX_VERSOS_TEXTO = 4
+_CITA_CUALQUIERA = re.compile(r"«([^«»]+)»")
+_ENLACE_MD = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+
+
+def versos_citados(texto: str, letra: str, titulos: list[str] | None = None) -> list[str]:
+    """Los versos DISTINTOS de `letra` que el texto cita entre «». Un verso es una línea de
+    la letra: una cita de varias líneas (« / ») cuenta una por línea, y un estribillo que
+    se repite en la letra cuenta una vez. Un trozo de una palabra solo cuenta si es la
+    línea entera («mar» frente a «mal» no recita nada), y un título no es un verso."""
+    lineas = [_clave_verso(x) for x in (letra or "").splitlines() if x.strip()]
+    lineas = [x for x in lineas if x]
+    if not lineas:
+        return []
+    planos_titulos = {_clave_verso(t) for t in (titulos or []) if t}
+    vistos: list[str] = []
+    for cita in _CITA_CUALQUIERA.findall(_ENLACE_MD.sub(r"\1", texto or "")):
+        for trozo in re.split(r"\s*/\s*", cita):
+            clave = _clave_verso(trozo)
+            if not clave or clave in planos_titulos:
+                continue
+            casa = next((ln for ln in lineas if clave == ln), None)
+            if casa is None and len(clave.split()) >= 2:
+                casa = next((ln for ln in lineas if clave in ln or ln in clave), None)
+            if casa is not None and casa not in vistos:
+                vistos.append(casa)
+    return vistos
+
+
+def exceso_de_versos(texto: str, letra: str, titulos: list[str] | None = None) -> str | None:
+    """El motivo para el redactor si el texto pasa de `MAX_VERSOS_TEXTO` versos."""
+    n = len(versos_citados(texto, letra, titulos))
+    if n <= MAX_VERSOS_TEXTO:
+        return None
+    return (f"cita {n} versos de la letra y el máximo en todo el texto son "
+            f"{MAX_VERSOS_TEXTO}: deja entre comillas solo los {MAX_VERSOS_TEXTO} que más "
+            "dicen y cuenta el resto con tus palabras, sin comillas y sin calcar la letra")
+
+
 MAX_CITAS_LECTURA = 6
 
 
