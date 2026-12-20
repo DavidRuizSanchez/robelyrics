@@ -1412,6 +1412,65 @@ def exceso_de_versos(texto: str, letra: str, titulos: list[str] | None = None) -
             "dicen y cuenta el resto con tus palabras, sin comillas y sin calcar la letra")
 
 
+def recortar_versos(texto: str, letra: str,
+                    titulos: list[str] | None = None) -> tuple[str, list[str]] | None:
+    """El texto con `MAX_VERSOS_TEXTO` versos como mucho: se quedan los primeros que cita
+    y se quitan las frases que traen uno más. Devuelve el texto y las frases quitadas, o
+    None si no se puede hacer limpio (se iría más de la mitad, o un verso vive en un
+    encabezado o en una cita partida y el recuento no baja).
+
+    Pedírselo al redactor no bastaba (medido el 19-12-2026): con «deja solo 4» delante en
+    cuatro reescrituras seguidas, 5 de 16 textos seguían citando de 5 a 8, con las tres
+    notas del juez en 76 o más. Un párrafo que no pierde nada queda tal cual, y un
+    encabezado que se queda sin nada debajo se va con su sección."""
+    if len(versos_citados(texto, letra, titulos)) <= MAX_VERSOS_TEXTO:
+        return texto, []
+    quedan_versos: list[str] = []
+    quitadas: list[str] = []
+    total = 0
+    bloques: list[tuple[str, str | None]] = []   # (tipo, texto); None = párrafo vaciado
+    for parrafo in texto.split("\n\n"):
+        if parrafo.lstrip().startswith("#"):
+            bloques.append(("titulo", parrafo))
+            continue
+        quedan: list[str] = []
+        tocado = False
+        for frase in _CORTE_FRASE.split(parrafo.strip()):
+            if not frase.strip():
+                continue
+            total += 1
+            nuevos = [v for v in versos_citados(frase, letra, titulos) if v not in quedan_versos]
+            if len(quedan_versos) + len(nuevos) > MAX_VERSOS_TEXTO:
+                quitadas.append(frase.strip())
+                tocado = True
+                continue
+            quedan_versos.extend(nuevos)
+            quedan.append(frase.strip())
+        if not tocado:
+            bloques.append(("parrafo", parrafo))
+        else:
+            bloques.append(("parrafo", " ".join(quedan) if quedan else None))
+    if not quitadas or len(quitadas) * 2 > total:
+        return None
+    salida: list[str] = []
+    for i, (tipo, contenido) in enumerate(bloques):
+        if tipo == "titulo":
+            # La sección de este encabezado: hasta el siguiente encabezado.
+            seccion = []
+            for t, c in bloques[i + 1:]:
+                if t == "titulo":
+                    break
+                seccion.append(c)
+            if seccion and all(c is None for c in seccion):
+                continue
+        if contenido is not None:
+            salida.append(contenido)
+    limpio = "\n\n".join(salida).strip()
+    if not limpio or len(versos_citados(limpio, letra, titulos)) > MAX_VERSOS_TEXTO:
+        return None
+    return limpio, quitadas
+
+
 MAX_CITAS_LECTURA = 6
 
 
