@@ -544,3 +544,100 @@ def test_si_no_baja_de_cuatro_versos_queda_retenida(monkeypatch):
     motivo = "cita 9 versos de la letra y el máximo en todo el texto son 4"
     p, vistos = _juzgar_con(monkeypatch, [Juicio(False, "versos", [motivo], 80, "v")] * 3)
     assert len(vistos) == 2 and p.review_verdict == "retenida"
+
+
+# --------------------------------------------------------------------------- #
+# Los versos de más se quitan antes de juzgar (19-12-2026)
+# --------------------------------------------------------------------------- #
+def test_recortar_versos_se_queda_con_los_cuatro_primeros():
+    from app.services.historias_disco import recortar_versos, versos_citados
+
+    texto = ("## La letra\n\nArranca con «Quise mirar». Sigue con «Si se va». Luego «En cada "
+             "bocanada / Salgo desde nada». Y remata con «Para que veas el mar». Lo que queda "
+             "es la soledad.\n\n## El sonido\n\nLa voz entra tarde y el final se apaga.")
+    limpio, quitadas = recortar_versos(texto, LETRA_POEMA)
+    assert quitadas == ["Y remata con «Para que veas el mar»."]
+    assert len(versos_citados(limpio, LETRA_POEMA)) == 4
+    assert "Lo que queda es la soledad." in limpio and "## El sonido" in limpio
+
+
+def test_recortar_versos_repetir_uno_ya_citado_no_cuenta():
+    from app.services.historias_disco import recortar_versos
+
+    texto = ("«Quise mirar». «Si se va». «En cada bocanada / Salgo desde nada». Vuelve «Si se "
+             "va», igual. Luego «Para que veas el mal». Y una frase más sin cita. Y otra.")
+    limpio, quitadas = recortar_versos(texto, LETRA_POEMA)
+    assert quitadas == ["Luego «Para que veas el mal»."]
+    assert "Vuelve «Si se va», igual." in limpio
+
+
+def test_recortar_versos_no_toca_parrafos_sin_versos_de_mas():
+    from app.services.historias_disco import recortar_versos
+
+    texto = ("- una lista\n- que no se toca\n\n«Quise mirar». «Si se va». «En cada bocanada / "
+             "Salgo desde nada». Otra frase. Y otra más. «Para que veas el mar».")
+    limpio, _ = recortar_versos(texto, LETRA_POEMA)
+    assert limpio.startswith("- una lista\n- que no se toca\n\n")
+
+
+def test_recortar_versos_quita_el_encabezado_que_se_queda_vacio():
+    from app.services.historias_disco import recortar_versos
+
+    texto = ("## Uno\n\n«Quise mirar». «Si se va». «En cada bocanada / Salgo desde nada». Una "
+             "frase. Otra frase. Y otra.\n\n## Dos\n\n«Para que veas el mar».\n\n## Tres\n\n"
+             "Sin versos aquí.")
+    limpio, _ = recortar_versos(texto, LETRA_POEMA)
+    assert "## Dos" not in limpio and "## Tres" in limpio
+
+
+def test_recortar_versos_no_se_lleva_mas_de_la_mitad():
+    from app.services.historias_disco import recortar_versos
+
+    texto = ("«Quise mirar / Y entré dentro de mi interior / Si se va / Mi cuerpo se evapora y "
+             "pierde solidez». «En cada bocanada». «Para que veas el mar».")
+    assert recortar_versos(texto, LETRA_POEMA) is None
+
+
+def test_recortar_versos_con_cuatro_no_hace_nada():
+    from app.services.historias_disco import recortar_versos
+
+    texto = "«Quise mirar». «Si se va». «En cada bocanada / Salgo desde nada»."
+    assert recortar_versos(texto, LETRA_POEMA) == (texto, [])
+
+
+def _recorte(monkeypatch, cuerpo, *, corta=False):
+    from app.services import draft_generator as dg
+
+    monkeypatch.setattr(dg, "letra_de", lambda db, p: LETRA_POEMA)
+    monkeypatch.setattr(dg, "_titulos_de_la_cancion", lambda db, p: [])
+    monkeypatch.setattr(dg, "_corta", lambda p: corta)
+    p = _propuesta(body_md=cuerpo)
+    return dg.recortar_versos_de_mas(None, p), p
+
+
+SEIS_FRASES = ("«Quise mirar». «Si se va». «En cada bocanada / Salgo desde nada». Una frase. "
+               "Otra. «Para que veas el mar».")
+
+
+def test_recortar_versos_de_mas_cambia_el_cuerpo(monkeypatch):
+    hecho, p = _recorte(monkeypatch, SEIS_FRASES)
+    assert hecho and "Para que veas el mar" not in p.body_md
+
+
+def test_recortar_versos_de_mas_no_deja_la_pieza_corta(monkeypatch):
+    hecho, p = _recorte(monkeypatch, SEIS_FRASES, corta=True)
+    assert not hecho and p.body_md == SEIS_FRASES
+
+
+def test_el_juicio_con_limpieza_recorta_y_sin_limpieza_no(monkeypatch):
+    from app.services import draft_generator as dg
+
+    monkeypatch.setattr(dg, "letra_de", lambda db, p: LETRA_POEMA)
+    monkeypatch.setattr(dg, "_titulos_de_la_cancion", lambda db, p: [])
+    monkeypatch.setattr(dg, "_corta", lambda p: False)
+    monkeypatch.setattr(dg, "_juzgar", lambda db, p, hard, **kw: Juicio(True, None, [], 80))
+    p = _propuesta(body_md=SEIS_FRASES)
+    dg._juzgar_sin_lo_no_confirmado(None, p, "", limpiar=False)
+    assert p.body_md == SEIS_FRASES
+    dg._juzgar_sin_lo_no_confirmado(None, p, "")
+    assert "Para que veas el mar" not in p.body_md

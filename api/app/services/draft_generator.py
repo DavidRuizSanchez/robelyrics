@@ -1354,6 +1354,28 @@ def con_tope_de_versos(db, p: ContentProposal, juicio, letra: str):
     return replace(juicio, pasa=False, bloquea="versos", motivos=[motivo, *juicio.motivos])
 
 
+def recortar_versos_de_mas(db, p: ContentProposal) -> bool:
+    """Deja el análisis de canción en `MAX_VERSOS_TEXTO` versos quitando las frases que
+    traen los que sobran (`historias_disco.recortar_versos`), antes de juzgarlo. Si no se
+    puede limpio o la pieza se quedaría corta, no toca nada y el tope del juicio la
+    devuelve al redactor como antes. Solo corre donde se puede tocar el texto."""
+    from app.services.historias_disco import recortar_versos
+
+    letra = letra_de(db, p)
+    if not letra or not (p.body_md or "").strip():
+        return False
+    recorte = recortar_versos(p.body_md, letra, _titulos_de_la_cancion(db, p))
+    if not recorte or not recorte[1]:
+        return False
+    previo, p.body_md = p.body_md, recorte[0]
+    if _corta(p):
+        p.body_md = previo
+        logger.info("draft: propuesta %s: quitar los versos de más la dejaría corta", p.id)
+        return False
+    logger.info("draft: propuesta %s sin %d frase(s) con versos de más", p.id, len(recorte[1]))
+    return True
+
+
 def _confirmar(db, p: ContentProposal, hard: str, veces: int):
     """`veces` juicios sobre el texto tal cual se va a guardar (sin tensar), y el peor
     manda. Lo que un juicio no confirma se quita y ese juicio se repite; si la pieza se
@@ -1363,6 +1385,7 @@ def _confirmar(db, p: ContentProposal, hard: str, veces: int):
     from app.services.historias_disco import quitar_frases
 
     juicios = []
+    recortar_versos_de_mas(db, p)
     for _ in range(veces):
         j = _juzgar(db, p, hard, tensar=False)
         if not j.pasa and j.bloquea == "facts" and j.sin_confirmar:
@@ -1424,6 +1447,8 @@ def _juzgar_sin_lo_no_confirmado(db, p: ContentProposal, hard: str, *, limpiar: 
     `limpiar=False` (el backlog del cron, que solo juzga) no toca el texto."""
     from app.services.historias_disco import quitar_frases
 
+    if limpiar:
+        recortar_versos_de_mas(db, p)
     juicio = _juzgar(db, p, hard)
     for _ in range(MAX_LIMPIEZAS_HECHOS):
         if (not limpiar or juicio.pasa or juicio.bloquea != "facts"
