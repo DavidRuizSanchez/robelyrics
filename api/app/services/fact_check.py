@@ -744,6 +744,7 @@ def check_body(
     client: OpenAI | None = None,
     use_web: bool = True,
     cancion: str = "",
+    letra: str = "",
 ) -> FactCheckReport:
     """Extrae las afirmaciones del texto y las resuelve en cascada.
 
@@ -766,8 +767,42 @@ def check_body(
             seen.add(key)
     if not claims:
         return FactCheckReport(verdicts=[], extraccion_fallida=fallida)
-    verdicts = [_resolver_con_material(db, c, idx, material, use_web) for c in claims]
+    verdicts = [_resolver_con_material(db, c, idx, material, use_web, cancion=cancion,
+                                       letra=letra) for c in claims]
     return FactCheckReport(verdicts=verdicts, extraccion_fallida=fallida)
+
+
+def _plegar_letra(s: str) -> str:
+    s = unicodedata.normalize("NFKD", (s or "").lower())
+    s = "".join(ch for ch in s if not unicodedata.combining(ch))
+    return re.sub(r"[^\w]+", " ", s).strip()
+
+
+def tramo_de_letra(afirmacion: str, letra: str, cancion: str) -> str:
+    """Las líneas de la letra de la canción de la pieza que contienen algo que la
+    afirmación cita entre comillas, rotuladas con la canción.
+
+    La letra ya va en el material, pero sin decir de qué canción es, y `tramos_con`
+    busca los nombres JUNTOS: «La canción infantil «El patio de mi casa» aparece en «El
+    día de la bestia»» no casaba nunca en la letra (no lleva su propio título) y el juez
+    leía otro tramo, tomaba el título por la película y la dejaba sin confirmar. Estaba
+    en la letra cuatro veces (#678, 22-12-2026)."""
+    if not (letra and cancion):
+        return ""
+    lineas = [x for x in letra.splitlines() if x.strip()]
+    plegadas = [_plegar_letra(x) for x in lineas]
+    elegidas: list[int] = []
+    for cita in re.findall(r"[«\"“]([^«»\"“”]{6,200})[»\"”]", afirmacion or ""):
+        c = _plegar_letra(cita)
+        if len(c.split()) < 2 or c == _plegar_letra(cancion):
+            continue
+        for i, linea in enumerate(plegadas):
+            if c in linea and i not in elegidas:
+                elegidas.append(i)
+    if not elegidas:
+        return ""
+    return f"Letra de la canción «{cancion}» (estos versos son de ella):\n" + "\n".join(
+        lineas[i] for i in sorted(elegidas)[:8])
 
 
 _ORDINALES = {"primer": 1, "primero": 1, "primera": 1, "segundo": 2, "segunda": 2, "tercer": 3,
@@ -908,7 +943,8 @@ def orden_en_discografia_confirmado(material: str, texto: str) -> bool:
     return False
 
 
-def _resolver_con_material(db, claim: Claim, idx, material: str, use_web: bool) -> Verdict:
+def _resolver_con_material(db, claim: Claim, idx, material: str, use_web: bool, *,
+                           cancion: str = "", letra: str = "") -> Verdict:
     """BD primero; después, el MATERIAL PROPIO de la pieza (hechos duros, fichas, letras);
     solo lo que ninguno respalda va a la web. Medido el 18-11-2026: «Hoy al mundo
     renuncio abre Destrozares» o la formación del disco iban a Google, salían «sin
@@ -918,6 +954,11 @@ def _resolver_con_material(db, claim: Claim, idx, material: str, use_web: bool) 
     idx_verdict = _resolve_db(idx, claim)
     if idx_verdict is not None:
         return idx_verdict
+    en_letra = tramo_de_letra(claim.text, letra, cancion)
+    if en_letra:
+        from app.services.web_verify import classify_with_evidence
+        if classify_with_evidence(claim.text, en_letra) == "supported":
+            return Verdict(claim, "confirmed", evidence=en_letra[:300], source="material")
     if material:
         if posicion_confirmada(material, claim.text):
             return Verdict(claim, "confirmed", evidence="posición en el tracklist", source="material")

@@ -222,7 +222,7 @@ def cascada_en_seco(db, *, kind: str, subject: str, title: str, body_md: str,
         from app.services.fact_check import check_body
         rep = check_body(db, cuerpo, use_web=True,
                          material=f"{hard_facts}\n\n{material_propio}".strip(),
-                         cancion=cancion)
+                         cancion=cancion, letra=letra)
         if rep.extraccion_fallida:
             # Sin afirmaciones extraídas no hay comprobación: no es «limpio».
             return Juicio(False, "facts", ["no se pudieron extraer los hechos para comprobarlos"],
