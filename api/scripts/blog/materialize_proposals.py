@@ -479,7 +479,15 @@ def _materialize_one(db, p: ContentProposal, today) -> str:
     except Exception:  # noqa: BLE001 — sin material, la web como siempre
         logger.exception("  no se pudo reunir el material de la propuesta %s", p.id)
         material_dia_d = ""
-    report = check_body(db, post.body_md, use_web=True, material=material_dia_d)
+    # La canción y su letra, como al preparar: sin ellas, «"El patio de mi casa" aparece en
+    # la canción» volvía a quedar sin confirmar el día D (#678, 22-12-2026).
+    try:
+        from app.services.draft_generator import cancion_de, letra_de
+        cancion_dia_d, letra_dia_d = cancion_de(db, p), letra_de(db, p)
+    except Exception:  # noqa: BLE001 — sin ellas, el fact-check como antes
+        cancion_dia_d, letra_dia_d = "", ""
+    report = check_body(db, post.body_md, use_web=True, material=material_dia_d,
+                        cancion=cancion_dia_d, letra=letra_dia_d)
     skipped: list = []
     if report.autofixes:
         fixed, skipped = correct_body(db, post.body_md, report)
