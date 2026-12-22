@@ -80,3 +80,41 @@ def test_sin_letra_no_cambia_nada(monkeypatch):
     vistos, web = _preparar(monkeypatch, claim, "supported")
     fact_check.check_body(None, "x")
     assert vistos == [] and web == [1]
+
+
+def test_el_juez_de_un_analisis_ve_la_biografia_de_su_cancion(monkeypatch):
+    """#678: el juez de rigor no veía el pasaje del libro y tachaba el encargo."""
+    from types import SimpleNamespace
+
+    from app.services import blog_gates
+    from app.services import draft_generator as dg
+
+    visto = {}
+
+    def _cascada(db, **kw):
+        visto["hard"] = kw["hard_facts"]
+        return blog_gates.Juicio(True, None, [], 80, kw["body_md"])
+
+    monkeypatch.setattr(blog_gates, "cascada_en_seco", _cascada)
+    monkeypatch.setattr(dg, "letra_de", lambda db, p: "")
+    monkeypatch.setattr(dg, "material_propio_de_propuesta", lambda db, p: "")
+    monkeypatch.setattr(dg, "cancion_de", lambda db, p: "El día de la bestia")
+    monkeypatch.setattr(dg, "tipo_pieza_de", lambda p: "song-analysis")
+    monkeypatch.setattr("app.services.corpus_for_queries.pasajes_autorizados",
+                        lambda db, t, **k: "[BIOGRAFÍAS] compuesta por encargo para la película")
+    p = SimpleNamespace(id=678, kind="spotlight", source_type="song", source_id=55,
+                        title="«El día de la bestia»", target_keyword=None, body_md="x",
+                        review_reasons=None)
+    dg._juzgar(None, p, "HECHOS DUROS", tensar=False)
+    assert visto["hard"].startswith("HECHOS DUROS")
+    assert "compuesta por encargo para la película" in visto["hard"]
+
+
+def test_sin_cancion_el_juez_sigue_con_los_hechos(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.services import draft_generator as dg
+
+    monkeypatch.setattr(dg, "cancion_de", lambda db, p: "")
+    p = SimpleNamespace(source_id=None)
+    assert dg.biografia_para_el_juez(None, p) == ""

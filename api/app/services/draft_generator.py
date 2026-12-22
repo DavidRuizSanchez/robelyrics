@@ -1304,12 +1304,34 @@ def con_nota(veredicto: dict, previas) -> dict:
     return {**veredicto, **conservar}
 
 
+def biografia_para_el_juez(db, p: ContentProposal) -> str:
+    """Los pasajes de la biografía autorizada sobre la canción de un análisis, para el
+    juez de rigor. Hasta el 22-12-2026 solo los veía el fact-check (`material_propio`) y
+    el juez, que pone la nota, tachaba como «no consta» lo que el libro cuenta: el encargo
+    de «El día de la bestia» para la película y su versión de «Agila» sin Albert Pla (#678,
+    de 78 a 35 y 58 al escribirlo bien)."""
+    song_id = getattr(p, "source_id", None)
+    titulo = cancion_de(db, p)
+    if not (titulo and song_id):
+        return ""
+    from app.services.corpus_for_queries import pasajes_autorizados
+
+    try:
+        return pasajes_autorizados(db, titulo, song_id=song_id)
+    except Exception as exc:  # noqa: BLE001 — sin libro, el juez sigue con los hechos duros
+        logger.warning("draft: biografía para el juez de «%s»: %s", titulo, exc)
+        return ""
+
+
 def _juzgar(db, p: ContentProposal, hard: str, *, tensar: bool | None = None):
     from app.services.blog_gates import cascada_en_seco
 
     if tensar is None:
         tensar = not escrita_por_historias(p)
     letra = letra_de(db, p)
+    bio = biografia_para_el_juez(db, p)
+    if bio and bio not in (hard or ""):
+        hard = f"{hard}\n\n{bio}".strip()
     juicio = cascada_en_seco(db, kind=p.kind, subject=(p.target_keyword or p.title or "").strip(),
                              title=p.title or "", body_md=p.body_md or "", hard_facts=hard,
                              tipo_pieza=tipo_pieza_de(p),
