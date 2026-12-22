@@ -34,10 +34,32 @@ from app.services import robe_facts
 # cancelada». Aquí hace falta lo contrario: pocas palabras, y que todas
 # signifiquen que murió.
 _MENCIONA_MUERTE = re.compile(
-    r"\b(muri[oó]|muere|ha\s+muerto|falleci[oó]|fallecimiento|defunci[oó]n|"
+    # «se muere» es casi siempre una forma de hablar: «Dani dijo que casi se
+    # muere de los nervios» retuvo el #688 (22-12-2026) como si hablara de Robe.
+    r"\b(muri[oó]|(?<!\bse\s)muere|ha\s+muerto|falleci[oó]|fallecimiento|defunci[oó]n|"
     r"su\s+muerte|la\s+muerte\s+de|tras\s+su\s+muerte|p[oó]stum\w+|"
     r"in\s+memoriam|nos\s+dej[oó])\b",
     re.IGNORECASE,
+)
+
+# Lo DELICADO de su muerte: la enfermedad, la causa, los últimos meses. Desde el
+# primer aniversario (10-12-2026) casi toda noticia dice que Robe murió, y retener
+# cada mención dejó 6 de 9 posts parados una semana con «comprueba el tono» sobre
+# frases como «llega en el primer aniversario de la muerte de Robe». Lo que sí
+# hay que mirar con calma es el #676 («¿Qué enfermedad tenía Robe antes de
+# morir?»). Medido sobre los 616 captions: fuera «entierro», «funeral» y
+# «cenizas», que salen en las letras («el entierro absurdo», #497).
+_MUERTE_DELICADA = re.compile(
+    r"\b(enferm\w*|tromboembol\w*|embolia|c[aá]ncer|tumor\w*|hospital\w*|"
+    r"ingresad[oa]|uci|diagn[oó]stic\w*|causas?\s+de\s+(su|la)\s+muerte|"
+    r"de\s+qu[eé]\s+muri[oó]|c[oó]mo\s+muri[oó]|antes\s+de\s+morir|"
+    r"[uú]ltimos\s+(d[ií]as|meses|semanas)|agon[ií]a|autopsia|(su|la)\s+salud|"
+    r"salud\s+de|problemas\s+de\s+salud|estado\s+de\s+salud|velatorio|"
+    r"capilla\s+ardiente)\b",
+    re.IGNORECASE,
+)
+_TITULAR_DE_MUERTE = re.compile(
+    r"\b(muerte|muri[oó]|muere|morir|falleci\w+|defunci[oó]n)\b", re.IGNORECASE
 )
 
 # Señales de que el texto hace RECORRIDO, no una mención de pasada.
@@ -159,6 +181,20 @@ def menciona_fallecimiento(texto: str) -> bool:
     que es justo lo que pasaba en el post que destapó todo esto.
     """
     return bool(_MENCIONA_MUERTE.search(texto or ""))
+
+
+def muerte_delicada(texto: str, titular: str = "") -> str | None:
+    """¿Hay que mirar el tono a mano? Devuelve el motivo, o None.
+
+    Mencionar de pasada que Robe murió, con su fecha, es un dato y no pide
+    persona. Sí la pide hablar de la enfermedad, la causa o los últimos meses
+    (en cualquier parte del texto), o un post cuyo TITULAR va de su muerte.
+    """
+    if _MUERTE_DELICADA.search(texto or "") or _MUERTE_DELICADA.search(titular or ""):
+        return "habla de la enfermedad o de la causa de la muerte de Robe"
+    if _TITULAR_DE_MUERTE.search(titular or ""):
+        return "tiene por tema la muerte de Robe"
+    return None
 
 
 def en_perimetro(subject: str, texto: str, entity_slug: str | None = None) -> bool:

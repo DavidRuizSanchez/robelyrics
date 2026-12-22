@@ -54,6 +54,10 @@ _SYS_RELACIONES = (
 )
 
 
+# Informativo: no retiene (está en `publisher.AVISOS_INFORMATIVOS`).
+AVISO_MUERTE_DE_PASADA = "Menciona la muerte de Robe de pasada: sale sin retener."
+
+
 @dataclass
 class Veredicto:
     """Qué impide publicar esto, y qué solo hay que mirar.
@@ -331,6 +335,7 @@ def contradice_la_identidad(
 def revisar(
     db, texto: str, material: str, entidades: list[ne.ResolvedEntity],
     *, verificar_rel: bool = True, material_verificable: str | None = None,
+    titular: str = "",
 ) -> Veredicto:
     """Pasa el caption por todas las guardas. Determinista y gratis primero.
 
@@ -421,7 +426,12 @@ def revisar(
         v.claims.extend(claims)
 
     # 7. Avisos que NO bloquean: los mira una persona.
-    if sensitive_topics.menciona_fallecimiento(texto):
-        v.avisos.append("El texto menciona el fallecimiento de Robe: comprueba el tono.")
+    #    Solo retiene lo delicado (enfermedad, causa, un titular sobre su muerte);
+    #    la mención de pasada queda anotada y sale (David, 22-12-2026).
+    delicada = sensitive_topics.muerte_delicada(texto, titular)
+    if delicada:
+        v.avisos.append(f"El texto {delicada}: comprueba el tono.")
+    elif sensitive_topics.menciona_fallecimiento(texto):
+        v.avisos.append(AVISO_MUERTE_DE_PASADA)
 
     return v

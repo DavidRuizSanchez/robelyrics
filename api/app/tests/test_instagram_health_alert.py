@@ -213,3 +213,56 @@ def test_un_retenido_sin_motivo_lo_dice(db_ev):
 def test_recorta_por_palabra():
     assert nh._recorta("uno dos tres cuatro", 12) == "uno dos…"
     assert nh._recorta("corto", 90) == "corto"
+
+
+# --- 22-12-2026: el correo repetía los retenidos que ya había contado -----------
+
+def _retenido(db, motivo="El texto habla de la enfermedad: comprueba el tono.", **kw):
+    return _item(db, status="prepared", needs_human=True, error=motivo, **kw)
+
+
+def _como_si_se_hubiera_avisado(db):
+    """Lo que hace `main` tras mandar el correo."""
+    for item_id, _t, motivo in nh._gather(db)["retenidos"]:
+        db.add(NotificationDigest(
+            kind=nh._KIND_RETENIDO, signature=nh._clave_retenido(item_id, motivo),
+            sent_at=_hace(1),
+        ))
+    db.commit()
+
+
+def test_un_retenido_ya_avisado_no_vuelve_a_contarse(db):
+    # Como en prod: la cola va bien, lo único son los retenidos.
+    _item(db, status="published", published_at=_hace(2), position=9)
+    _item(db, status="prepared", position=8)
+    viejo = _retenido(db, position=1)
+    _como_si_se_hubiera_avisado(db)
+
+    data = nh._gather(db)
+    assert data["retenidos"] == []
+    assert [i for i, _t, _m in data["retenidos_conocidos"]] == [viejo.id]
+    assert not any(p.startswith(f"#{viejo.id} ") for p in nh._problemas(data))
+
+    nuevo = _retenido(db, position=2)
+    data = nh._gather(db)
+    problemas = nh._problemas(data)
+    assert [p.split(" ")[0] for p in problemas if p.startswith("#")] == [f"#{nuevo.id}"]
+    assert nh._asunto(data, problemas).startswith(f"#{nuevo.id} retenido:")
+    html = nh._build_html(data, problemas)
+    assert f"#{viejo.id}" in html and "ya te conté" in html
+
+
+def test_un_retenido_por_otro_motivo_vuelve_a_avisar(db):
+    it = _retenido(db, position=1)
+    _como_si_se_hubiera_avisado(db)
+    it.error = "cita un verso ajeno"
+    db.commit()
+    assert [i for i, _t, _m in nh._gather(db)["retenidos"]] == [it.id]
+
+
+def test_los_retenidos_no_cambian_la_firma(db):
+    """Si la firma los llevara, un retenido nuevo reenviaría lo demás."""
+    _item(db, status="prepared", position=0)
+    a = nh._signature(nh._gather(db))
+    _retenido(db, position=1)
+    assert nh._signature(nh._gather(db)) == a

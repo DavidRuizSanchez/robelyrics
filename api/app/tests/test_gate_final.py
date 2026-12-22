@@ -229,6 +229,9 @@ def test_material_como_palabra_normal_pasa(texto):
     ("La foto no se ha podido comprobar con visión: revísala.", False),
     ("Verso posiblemente mal atribuido: Y no lo siento", False),
     ("El texto menciona el fallecimiento de Robe: comprueba el tono.", False),
+    ("El texto habla de la enfermedad o de la causa de la muerte de Robe: "
+     "comprueba el tono.", False),
+    ("Menciona la muerte de Robe de pasada: sale sin retener.", True),
 ])
 def test_solo_los_avisos_que_piden_persona_retienen(aviso, informativo):
     """La IA como último recurso sale sin aprobación (David, 09-11-2026); un

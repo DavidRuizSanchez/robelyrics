@@ -48,6 +48,11 @@ logger = logging.getLogger(__name__)
 
 _SITE = "https://entreinteriores.com"
 _KIND = "instagram_health"
+# Un retenido avisa UNA vez. Hasta el 22-12-2026 la firma llevaba la LISTA de
+# retenidos y cada post nuevo cambiaba la lista: el correo volvía a contar los
+# de días anteriores (#684 y #685 el 19, el 20 y el 22). Ahora cada aviso deja
+# una fila por post y motivo, y solo se cuenta lo que no tiene fila.
+_KIND_RETENIDO = "instagram_retenido"
 
 # Cada cuánto se repite un aviso que no ha cambiado. Más corto que el del digest
 # editorial (14 días): esto es una avería, no una tarea que pueda esperar.
@@ -90,6 +95,12 @@ def _motivos_de_retencion(db, ids: list[int]) -> dict[int, str]:
         if retienen:
             motivos[int(item_id)] = " · ".join(retienen)
     return motivos
+
+
+def _clave_retenido(item_id: int, motivo: str) -> str:
+    """Post y motivo: si se rehace y se retiene por OTRA cosa, se vuelve a avisar."""
+    huella = hashlib.sha256((motivo or "").encode()).hexdigest()[:16]
+    return f"{item_id}:{huella}"
 
 
 def _recorta(texto: str, tope: int) -> str:
@@ -172,12 +183,25 @@ def _gather(db) -> dict:
     con_origen = sum(n for _o, n in origenes)
     con_ia = sum(n for o, n in origenes if o == "ia")
 
+    todos = [
+        (int(i), t or "", e or motivos.get(int(i), "")) for i, t, e in retenidos
+    ]
+    claves = {_clave_retenido(i, m) for i, _t, m in todos}
+    avisados = set(
+        db.execute(
+            select(NotificationDigest.signature).where(
+                NotificationDigest.kind == _KIND_RETENIDO,
+                NotificationDigest.signature.in_(claves or {""}),
+            )
+        ).scalars()
+    )
+
     return {
         "ia_semana": (con_ia, con_origen),
-        "retenidos": [
-            (int(i), t or "", e or motivos.get(int(i), ""))
-            for i, t, e in retenidos
-        ],
+        # Los que aún no se han contado en un correo. Los ya avisados siguen
+        # esperando, pero no hacen sonar otro correo.
+        "retenidos": [r for r in todos if _clave_retenido(r[0], r[2]) not in avisados],
+        "retenidos_conocidos": [r for r in todos if _clave_retenido(r[0], r[2]) in avisados],
         "bloqueado": bloqueado,
         "motivo": motivo,
         "desde": desde,
@@ -246,8 +270,7 @@ def _signature(data: dict) -> str:
         f"t:{_tramo(data['horas_sin_publicar'] / 24)}",
         f"c:{data['condenados']}",
         f"v:{int(data['publicables'] == 0)}",
-        # Por IDs: un item retenido avisa UNA vez, no en cada pasada del cron.
-        "r:" + ",".join(str(i) for i, _, _ in data.get("retenidos", [])),
+        # Sin los retenidos: van aparte (`_KIND_RETENIDO`) y cada uno suena una vez.
         "ia:" + str(int(data.get("ia_semana", (0, 0))[0] * 2
                         > data.get("ia_semana", (0, 0))[1] >= 4)),
     ]
@@ -281,6 +304,13 @@ def _build_html(data: dict, problemas: list[str]) -> str:
     p = ["<ul style='line-height:1.7;margin:0 0 16px;padding:0 0 0 20px'>"]
     p += [f"<li>{x}</li>" for x in problemas]
     p.append("</ul>")
+    conocidos = data.get("retenidos_conocidos") or []
+    if conocidos:
+        ids = ", ".join(f"#{i}" for i, _t, _m in conocidos)
+        p.append(
+            f"<p style='color:#9a8f80'>Y {len(conocidos)} retenido(s) que ya te "
+            f"conté siguen esperando: {ids}.</p>"
+        )
     p.append(
         f"<p style='color:#9a8f80'>Última publicación: <b>{fecha}</b> · "
         f"en cola: <b>{data['publicables']}</b> · "
@@ -345,6 +375,8 @@ def main() -> None:
         problemas = _problemas(data)
         signature = _signature(data)
         send, why = _should_send(db, problemas, signature)
+        if data["retenidos"] and not send:
+            send, why = True, "retenido nuevo"
         logger.info(
             "IG: %.1f h sin publicar · %d en cola · %d sin intentos · bloqueado=%s",
             data["horas_sin_publicar"], data["publicables"], data["condenados"],
@@ -367,12 +399,13 @@ def main() -> None:
         from app.services.email import send_email
 
         mid = send_email(to, subject, html)
-        db.add(
-            NotificationDigest(
-                kind=_KIND, signature=signature,
-                sent_at=datetime.now(UTC),
-            )
-        )
+        ahora = datetime.now(UTC)
+        db.add(NotificationDigest(kind=_KIND, signature=signature, sent_at=ahora))
+        for item_id, _titulo, motivo in data["retenidos"]:
+            db.add(NotificationDigest(
+                kind=_KIND_RETENIDO, signature=_clave_retenido(item_id, motivo),
+                sent_at=ahora,
+            ))
         db.commit()
         logger.info("Aviso enviado a %s (%s, id=%s)", to, why, mid)
     finally:

@@ -170,6 +170,7 @@ def escribir(
         veredicto = caption_guard.revisar(
             db, texto, material, entidades, verificar_rel=verificar_rel,
             material_verificable=material_verificable,
+            titular=topic.get("headline") or "",
         )
         # ¿Es verdad? lo decide `caption_guard`. ¿Merece leerse? esto. Un post
         # puede pasar lo primero y seguir siendo humo, que es lo que pasaba.

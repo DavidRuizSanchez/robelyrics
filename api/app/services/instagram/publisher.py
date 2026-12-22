@@ -547,6 +547,7 @@ AVISOS_INFORMATIVOS = (
     "Sin foto acreditada de",
     "una slide repite",
     "Las slides no pasaron las guardas: el post va con el texto de siempre",
+    "Menciona la muerte de Robe de pasada",
 )
 
 
