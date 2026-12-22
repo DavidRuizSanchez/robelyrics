@@ -32,9 +32,10 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -51,6 +52,14 @@ REESCRIBIR_POR_DIA = 3
 # Lo que «Publicar tal cual» salta (`force_publish`): el juicio de estilo. Lo demás
 # (citas, hechos, fuentes, artículo) frena igual, así que con eso no se ofrece.
 BLOQUEOS_DE_ESTILO = ("rigor", "foco")
+# Una noticia sin evento por delante caduca: el 21-12-2026 iba a salir la #641, creada
+# el 14-12, contando en presente un acto del 10-12 («de 10.00 a 14.00 los seguidores
+# pueden dejar mensajes»). Ninguna guarda la miraba porque no tenía `event_date`.
+MAX_DIAS_NOTICIA = 5
+# Dos piezas de disco entero (su historia, su aniversario) sobre el mismo disco no salen
+# tan seguidas: la #578 («Cómo se hizo Se nos lleva el aire», 21-12) calcaba el post 83
+# (el aniversario del mismo disco, 15-12): mismas secciones y mismas citas de Robe.
+DIAS_ENTRE_PIEZAS_DE_DISCO = 60
 
 
 @dataclass
@@ -65,6 +74,7 @@ class Revision:
     desprogramadas: list[str] = field(default_factory=list)
     adelantadas: list[str] = field(default_factory=list)
     reescritas: list[str] = field(default_factory=list)
+    descartadas: list[str] = field(default_factory=list)
     avisos: list[Aviso] = field(default_factory=list)
 
     def firma(self) -> str:
@@ -72,7 +82,8 @@ class Revision:
         return hashlib.sha256("|".join(claves).encode()).hexdigest()[:64]
 
     def hay_algo(self) -> bool:
-        return bool(self.desprogramadas or self.adelantadas or self.reescritas or self.avisos)
+        return bool(self.desprogramadas or self.adelantadas or self.reescritas
+                    or self.descartadas or self.avisos)
 
 
 def _motivo(p: ContentProposal) -> str:
@@ -80,6 +91,79 @@ def _motivo(p: ContentProposal) -> str:
     motivos = "; ".join(rr.get("motivos") or [])
     nota = f"nota {p.review_score}, " if p.review_score is not None else ""
     return f"{nota}{rr.get('bloquea') or 'juez'}: {motivos[:240] or 'sin motivo'}"
+
+
+def _dia(x) -> date | None:
+    if x is None:
+        return None
+    return x.date() if isinstance(x, datetime) else x
+
+
+def noticia_caducada(p: ContentProposal, dia: date) -> str:
+    """Motivo si la noticia `p` ya no es noticia el `dia` que le toca, o "".
+
+    Lo que cuenta es cuándo entró la noticia (`created_at`: el agregador la recoge el día
+    que sale el artículo). Un evento que aún no ha pasado la mantiene viva; uno que ya
+    pasó, no."""
+    if p.kind != "news" or p.force_publish:
+        return ""
+    evento = _dia(p.event_date)
+    if evento is not None and evento >= dia:
+        return ""
+    entro = _dia(p.created_at)
+    if entro is None or (dia - entro).days <= MAX_DIAS_NOTICIA:
+        return ""
+    return (f"noticia caducada: entró el {entro:%d-%m} y saldría el {dia:%d-%m}, "
+            f"más de {MAX_DIAS_NOTICIA} días después"
+            + (f", con el evento ya pasado ({evento:%d-%m})" if evento else ""))
+
+
+_CLAVE_CATALOGO = re.compile(r"^catalogo:album_(\d+):")
+_CLAVE_ANIVERSARIO = re.compile(r"^album-anniversary:(.+)_(\d{4})$")
+
+
+def disco_entero(db: Session, content_key: str | None) -> int | None:
+    """El id del disco si la pieza va de un disco ENTERO (su historia o su aniversario),
+    o None. Un análisis de canción no cuenta: dos canciones del mismo disco son dos
+    piezas distintas."""
+    ck = content_key or ""
+    m = _CLAVE_CATALOGO.match(ck)
+    if m:
+        return int(m.group(1))
+    m = _CLAVE_ANIVERSARIO.match(ck)
+    if m:
+        from app.db.models import Album
+
+        al = db.query(Album).filter(Album.slug == m.group(1)).first()
+        return al.id if al is not None else None
+    return None
+
+
+def repite_disco(db: Session, p: ContentProposal, dia: date) -> str:
+    """Motivo si `p` es una pieza de disco entero y ese disco ya tuvo otra publicada
+    hace menos de `DIAS_ENTRE_PIEZAS_DE_DISCO`, o ""."""
+    from app.db.models import Post
+
+    disco = disco_entero(db, p.content_key)
+    if disco is None:
+        return ""
+    desde = dia - timedelta(days=DIAS_ENTRE_PIEZAS_DE_DISCO)
+    recientes = (
+        db.query(Post)
+        .filter(Post.status == "published")
+        .filter(Post.published_at.isnot(None))
+        .filter(Post.content_key.isnot(None))
+        .order_by(Post.published_at.desc())
+        .all()
+    )
+    for post in recientes:
+        publicado = _dia(post.published_at)
+        if publicado is None or publicado < desde:
+            break
+        if post.content_key != p.content_key and disco_entero(db, post.content_key) == disco:
+            return (f"repite disco: el post {post.id} («{post.title}», {publicado:%d-%m}) "
+                    f"ya va del mismo disco entero")
+    return ""
 
 
 def _programadas(db: Session, desde: date, hasta: date) -> list[ContentProposal]:
@@ -130,6 +214,25 @@ def revisar(db: Session, hoy: date, *,
 
     for p in _programadas(db, manana, hoy + timedelta(days=VENTANA_DIAS)):
         dia = p.scheduled_for
+        sobra = noticia_caducada(p, dia) or (
+            "" if p.force_publish else repite_disco(db, p, dia))
+        if sobra:
+            if fecha_atada(p) and p.kind != "news":
+                # Su día es su día (un aniversario): no se descarta solo, se avisa.
+                rev.avisos.append(Aviso(
+                    "repetida",
+                    f"«{p.title}» (#{p.id}) sale el {dia:%d-%m}, pero {sobra}. Decide si "
+                    "sale, se reescribe con otro enfoque o se descarta.",
+                    f"rep:{p.id}"))
+                continue
+            rev.descartadas.append(f"«{p.title}» (#{p.id}, era del {dia}) · {sobra}")
+            if aplicar:
+                p.status, p.scheduled_for = "discarded", None
+                p.discard_reason, p.discarded_by = sobra, "calendario"
+                p.discarded_at = datetime.now().astimezone()
+                db.flush()
+                _tapar(db, dia, rev)
+            continue
         if not sale_sola(p):
             if not fecha_atada(p):
                 rev.desprogramadas.append(f"«{p.title}» (#{p.id}, era del {dia}) · {_motivo(p)}")
@@ -240,8 +343,10 @@ def correo(rev: Revision, site: str) -> tuple[str, str]:
     asunto = f"📅 Blog: {n} cosa(s) que mirar antes de que se caiga un día"
     partes = ["Lo que necesita tu mano:"]
     partes += [f"- {a.texto}" for a in rev.avisos]
-    if rev.desprogramadas or rev.adelantadas or rev.reescritas:
+    if rev.desprogramadas or rev.adelantadas or rev.reescritas or rev.descartadas:
         partes.append("\nLo que ya se ha hecho solo:")
+        partes += [f"- Descartada (se puede recuperar en el panel): {t}"
+                   for t in rev.descartadas]
         partes += [f"- Fuera del calendario (no pasa el juez): {t}" for t in rev.desprogramadas]
         partes += [f"- Adelantada para tapar el hueco: {t}" for t in rev.adelantadas]
         partes += [f"- Mandada a reescribir: {t}" for t in rev.reescritas]
