@@ -143,7 +143,14 @@ def tramos_autorizados(filas: list[tuple], titulo: str, *, song_id: int | None =
         return ""
     if song_id is not None:
         elegidas = [c for _t, c, ids in filas if song_id in (ids or [])]
-        patron = re.compile(r"«\s*" + re.escape(titulo) + r"\s*»", re.I)
+        # El libro cita el título sin su subtítulo: «Villancico del rey de Extremadura» y no
+        # «… (Vaya puta mierda de villancico, colega)», que es como está en la BD. Con el
+        # título entero no salía ni un pasaje, ni para el juez ni para el fact-check
+        # (22-12-2026).
+        corto = re.sub(r"\s*\([^()]*\)\s*$", "", titulo).strip()
+        variantes = [titulo] + ([corto] if len(corto) >= 3 and corto != titulo else [])
+        patron = re.compile(r"«\s*(?:" + "|".join(re.escape(v) for v in variantes) + r")\s*»",
+                            re.I)
     else:
         elegidas = [c for t, c, _ids in filas
                     if re.search(re.escape(titulo), (t or "").split(" · ", 1)[-1], re.I)]

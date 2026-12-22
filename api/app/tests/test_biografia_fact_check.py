@@ -36,3 +36,17 @@ def test_un_pasaje_lejano_entra_con_el_tope_nuevo():
                                    maximo=dg.MAX_BIOGRAFIA_FACT_CHECK)
     assert "Plàstic" not in corto
     assert "Plàstic" in largo
+
+
+def test_el_titulo_con_subtitulo_encuentra_el_pasaje():
+    """La BD guarda «Villancico del rey de Extremadura (Vaya puta mierda de villancico,
+    colega)» y el libro lo cita sin el paréntesis: salían 0 pasajes (22-12-2026)."""
+    from app.services import corpus_for_queries as cfq
+
+    filas = [("De profundis · Canciones prohibidas",
+              "Cierra el disco esa oda al exceso que es «Villancico del rey de Extremadura», "
+              "a la que en el libreto se le añade una coletilla.", [86])]
+    largo = "Villancico del rey de Extremadura (Vaya puta mierda de villancico, colega)"
+    assert "oda al exceso" in cfq.tramos_autorizados(filas, largo, song_id=86)
+    # Sin canción enlazada, nada: el título corto no abre la puerta a otra sección.
+    assert cfq.tramos_autorizados(filas, largo, song_id=99) == ""
